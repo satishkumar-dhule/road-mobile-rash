@@ -1,0 +1,380 @@
+name: Release CD
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      play_track:
+        description: "Google Play release track"
+        type: choice
+        default: internal
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      release_status:
+        description: "Google Play release status"
+        type: choice
+        default: draft
+        options:
+          - draft
+          - completed
+          - halted
+          - inProgress
+      version_code_override:
+        description: "Optional versionCode override (informational until app/build.gradle.kts reads -PversionCode)"
+        type: string
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run (build & verify only; skip GitHub Release and Play Store upload)"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-cd-${{ github.ref }}-${{ inputs.play_track || 'internal' }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, Verify & Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: play-${{ inputs.play_track || 'internal' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release metadata and secret availability
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TRACK: ${{ inputs.play_track }}
+          INPUT_STATUS: ${{ inputs.release_status }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_VERSION_CODE_OVERRIDE: ${{ inputs.version_code_override }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            IS_DRY_RUN="false"
+            PLAY_TRACK="internal"
+            RELEASE_STATUS="draft"
+          else
+            if [ "${INPUT_DRY_RUN:-true}" = "false" ]; then
+              IS_DRY_RUN="false"
+            else
+              IS_DRY_RUN="true"
+            fi
+            PLAY_TRACK="${INPUT_TRACK:-internal}"
+            RELEASE_STATUS="${INPUT_STATUS:-draft}"
+          fi
+
+          GRADLE_VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/' || true)"
+          GRADLE_VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+          GRADLE_VERSION_CODE="${GRADLE_VERSION_CODE:-unknown}"
+          GRADLE_VERSION_NAME="${GRADLE_VERSION_NAME:-unknown}"
+
+          if [[ "$REF_NAME" == v* ]]; then
+            VERSION_NAME="${REF_NAME#v}"
+            RELEASE_TAG="$REF_NAME"
+          else
+            VERSION_NAME="$GRADLE_VERSION_NAME"
+            RELEASE_TAG="v${GRADLE_VERSION_NAME}"
+          fi
+
+          if [[ "$REF_NAME" == v* ]] && [ "$GRADLE_VERSION_NAME" != "unknown" ] && [ "$VERSION_NAME" != "$GRADLE_VERSION_NAME" ]; then
+            echo "::warning::Tag versionName (${VERSION_NAME}) differs from app/build.gradle.kts versionName (${GRADLE_VERSION_NAME}). Compiled APK/AAB will report ${GRADLE_VERSION_NAME}."
+          fi
+
+          if [ -n "$INPUT_VERSION_CODE_OVERRIDE" ]; then
+            echo "::warning::version_code_override=${INPUT_VERSION_CODE_OVERRIDE} was requested, but app/build.gradle.kts currently hardcodes versionCode = ${GRADLE_VERSION_CODE}. Update app/build.gradle.kts to read -PversionCode for automatic overrides."
+          fi
+
+          MISSING_SIGNING=()
+          [ -z "${RELEASE_KEYSTORE_BASE64:-}" ] && MISSING_SIGNING+=("RELEASE_KEYSTORE_BASE64")
+          [ -z "${STORE_PASSWORD:-}" ] && MISSING_SIGNING+=("STORE_PASSWORD")
+          [ -z "${KEY_ALIAS:-}" ] && MISSING_SIGNING+=("KEY_ALIAS")
+          [ -z "${KEY_PASSWORD:-}" ] && MISSING_SIGNING+=("KEY_PASSWORD")
+
+          if [ "${#MISSING_SIGNING[@]}" -eq 0 ]; then
+            HAS_SIGNING="true"
+          else
+            HAS_SIGNING="false"
+          fi
+
+          if [ -n "${PLAY_SERVICE_ACCOUNT_JSON:-}" ]; then
+            HAS_PLAY_KEY="true"
+          else
+            HAS_PLAY_KEY="false"
+          fi
+
+          if [ "$IS_DRY_RUN" = "false" ] && [ "$HAS_SIGNING" = "false" ]; then
+            echo "::error::Missing required release signing secret(s): ${MISSING_SIGNING[*]}. Configure them in repository/environment secrets before running a real release."
+            exit 1
+          fi
+
+          {
+            echo "is_dry_run=${IS_DRY_RUN}"
+            echo "play_track=${PLAY_TRACK}"
+            echo "release_status=${RELEASE_STATUS}"
+            echo "version_name=${VERSION_NAME}"
+            echo "gradle_version_name=${GRADLE_VERSION_NAME}"
+            echo "gradle_version_code=${GRADLE_VERSION_CODE}"
+            echo "version_code_override=${INPUT_VERSION_CODE_OVERRIDE}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "has_signing=${HAS_SIGNING}"
+            echo "has_play_key=${HAS_PLAY_KEY}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Apex Rash Release Metadata"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Event | \`${EVENT_NAME}\` |"
+            echo "| Ref / Tag | \`${REF_NAME}\` (release tag: \`${RELEASE_TAG}\`) |"
+            echo "| Dry Run | \`${IS_DRY_RUN}\` |"
+            echo "| Derived \`versionName\` | \`${VERSION_NAME}\` |"
+            echo "| Gradle \`versionName\` | \`${GRADLE_VERSION_NAME}\` |"
+            echo "| Gradle \`versionCode\` | \`${GRADLE_VERSION_CODE}\` |"
+            echo "| Requested \`version_code_override\` | \`${INPUT_VERSION_CODE_OVERRIDE:-none}\` |"
+            echo "| Play Track | \`${PLAY_TRACK}\` |"
+            echo "| Play Release Status | \`${RELEASE_STATUS}\` |"
+            echo "| Signing Secrets Configured | \`${HAS_SIGNING}\` |"
+            echo "| Play Service Account Configured | \`${HAS_PLAY_KEY}\` |"
+            if [ "${#MISSING_SIGNING[@]}" -gt 0 ]; then
+              echo ""
+              echo "> **Note:** Missing signing secret(s): \`${MISSING_SIGNING[*]}\`. Building unsigned artifact for dry-run verification."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Decode upload keystore into RUNNER_TEMP
+        if: steps.meta.outputs.has_signing == 'true'
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE_FILE="${RUNNER_TEMP}/upload.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+          if [ ! -s "$KEYSTORE_FILE" ]; then
+            echo "::error::Decoded upload keystore is empty."
+            rm -f "$KEYSTORE_FILE"
+            exit 1
+          fi
+          echo "Decoded upload keystore outside workspace at \$RUNNER_TEMP/upload.jks."
+
+      - name: Build release AAB and APK
+        shell: bash
+        env:
+          HAS_SIGNING: ${{ steps.meta.outputs.has_signing }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_SIGNING" = "true" ]; then
+            export KEYSTORE_PATH="${RUNNER_TEMP}/upload.jks"
+            echo "Building signed release artifacts..."
+          else
+            unset KEYSTORE_PATH STORE_PASSWORD KEY_ALIAS KEY_PASSWORD || true
+            echo "Building unsigned release artifacts (dry-run without signing secrets)..."
+          fi
+          ./gradlew bundleRelease assembleRelease --stacktrace
+
+      - name: Locate release artifacts and generate SHA256SUMS.txt
+        id: artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB_PATH="$(find app/build/outputs/bundle/release -maxdepth 1 -type f -name '*.aab' | sort | head -n 1)"
+          APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort | head -n 1)"
+          MAPPING_PATH="app/build/outputs/mapping/release/mapping.txt"
+
+          if [ -z "$AAB_PATH" ]; then
+            echo "::error::No release AAB found under app/build/outputs/bundle/release."
+            exit 1
+          fi
+          if [ -z "$APK_PATH" ]; then
+            echo "::error::No release APK found under app/build/outputs/apk/release."
+            exit 1
+          fi
+          if [ ! -f "$MAPPING_PATH" ]; then
+            echo "::error::Expected R8 mapping file not found at $MAPPING_PATH."
+            exit 1
+          fi
+
+          sha256sum "$AAB_PATH" "$APK_PATH" "$MAPPING_PATH" > SHA256SUMS.txt
+
+          {
+            echo "aab_path=${AAB_PATH}"
+            echo "apk_path=${APK_PATH}"
+            echo "mapping_path=${MAPPING_PATH}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo ""
+            echo "### Checksums (\`SHA256SUMS.txt\`)"
+            echo '```text'
+            cat SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify release bundle signature
+        shell: bash
+        env:
+          HAS_SIGNING: ${{ steps.meta.outputs.has_signing }}
+          AAB_PATH: ${{ steps.artifacts.outputs.aab_path }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_SIGNING" != "true" ]; then
+            echo "Skipping jarsigner verification because the release bundle was built unsigned (dry-run)."
+            exit 0
+          fi
+          VERIFY_OUT="$(jarsigner -verify "$AAB_PATH")"
+          echo "$VERIFY_OUT"
+          if ! grep -q "jar verified." <<< "$VERIFY_OUT"; then
+            echo "::error::Bundle signature verification failed for $AAB_PATH."
+            exit 1
+          fi
+          echo "OK: Verified signature for $AAB_PATH."
+
+      - name: Verify 16 KB ELF alignment for native libraries
+        shell: bash
+        env:
+          AAB_PATH: ${{ steps.artifacts.outputs.aab_path }}
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          unzip -q "$AAB_PATH" 'base/lib/*' -d "$TMP_DIR" || true
+          mapfile -t SO_FILES < <(find "$TMP_DIR" -type f -name '*.so' | sort)
+          if [ "${#SO_FILES[@]}" -eq 0 ]; then
+            echo "OK: No native .so libraries found in $AAB_PATH (pure Kotlin/Compose build)."
+          else
+            FAILED=0
+            for SO in "${SO_FILES[@]}"; do
+              echo "Checking $SO"
+              while read -r ALIGN; do
+                ALIGN_DEC=$((ALIGN))
+                if [ "$ALIGN_DEC" -lt 16384 ]; then
+                  echo "::error::$SO has LOAD alignment $ALIGN (< 0x4000)"
+                  FAILED=1
+                fi
+              done < <(readelf -lW "$SO" | awk '/^[[:space:]]*LOAD[[:space:]]/ { print $NF }')
+            done
+            if [ "$FAILED" -ne 0 ]; then
+              exit 1
+            fi
+            echo "OK: All ${#SO_FILES[@]} native libraries satisfy 16 KB ELF alignment."
+          fi
+
+      - name: Upload workflow release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: apex-rash-release-${{ steps.meta.outputs.release_tag }}-${{ steps.meta.outputs.has_signing == 'true' && 'signed' || 'unsigned' }}
+          if-no-files-found: error
+          path: |
+            ${{ steps.artifacts.outputs.aab_path }}
+            ${{ steps.artifacts.outputs.apk_path }}
+            ${{ steps.artifacts.outputs.mapping_path }}
+            SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.is_dry_run == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/mapping/release/mapping.txt
+            SHA256SUMS.txt
+
+      - name: Upload bundle to Google Play
+        id: play_upload
+        if: steps.meta.outputs.is_dry_run == 'false' && steps.meta.outputs.has_play_key == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.satishkumardhule.apexrash
+          releaseFiles: ${{ steps.artifacts.outputs.aab_path }}
+          track: ${{ steps.meta.outputs.play_track }}
+          status: ${{ steps.meta.outputs.release_status }}
+          mappingFile: ${{ steps.artifacts.outputs.mapping_path }}
+
+      - name: Summarize release & Play Store upload outcome
+        if: always()
+        shell: bash
+        env:
+          IS_DRY_RUN: ${{ steps.meta.outputs.is_dry_run }}
+          HAS_PLAY_KEY: ${{ steps.meta.outputs.has_play_key }}
+          PLAY_TRACK: ${{ steps.meta.outputs.play_track }}
+          RELEASE_STATUS: ${{ steps.meta.outputs.release_status }}
+          PLAY_OUTCOME: ${{ steps.play_upload.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          set -euo pipefail
+          {
+            echo ""
+            echo "### Release Outcome (\`${JOB_STATUS}\`)"
+            if [ "$IS_DRY_RUN" = "true" ]; then
+              echo "- **GitHub Release:** Skipped (\`dry_run=true\`)."
+              echo "- **Google Play upload:** Skipped (\`dry_run=true\`)."
+            elif [ "$HAS_PLAY_KEY" != "true" ]; then
+              echo "- **GitHub Release:** Executed for non-dry-run release."
+              echo "- **Google Play upload:** Skipped (\`PLAY_SERVICE_ACCOUNT_JSON\` secret is not configured)."
+            elif [ "$PLAY_OUTCOME" = "success" ]; then
+              echo "- **GitHub Release:** Executed for non-dry-run release."
+              echo "- **Google Play upload:** Uploaded to track \`${PLAY_TRACK}\` with status \`${RELEASE_STATUS}\` (including R8 \`mapping.txt\`)."
+            else
+              echo "- **Google Play upload:** Outcome \`${PLAY_OUTCOME:-skipped}\` (track \`${PLAY_TRACK}\`, status \`${RELEASE_STATUS}\`)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Securely delete decoded keystore
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE_FILE="${RUNNER_TEMP}/upload.jks"
+          if [ -f "$KEYSTORE_FILE" ]; then
+            if command -v shred >/dev/null 2>&1; then
+              shred -u "$KEYSTORE_FILE" || rm -f "$KEYSTORE_FILE"
+            else
+              rm -f "$KEYSTORE_FILE"
+            fi
+            echo "Deleted temporary upload keystore from RUNNER_TEMP."
+          fi

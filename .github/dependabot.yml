@@ -1,0 +1,58 @@
+version: 2
+
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "gradle"
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      testing:
+        patterns:
+          - "junit:*"
+          - "androidx.test*:*"
+          - "androidx.compose.ui:ui-test*"
+          - "org.robolectric:*"
+          - "org.jetbrains.kotlinx:kotlinx-coroutines-test"
+      compose:
+        patterns:
+          - "androidx.compose*:*"
+        exclude-patterns:
+          - "androidx.compose.ui:ui-test*"
+      androidx:
+        patterns:
+          - "androidx.*:*"
+        exclude-patterns:
+          - "androidx.compose*:*"
+          - "androidx.test*:*"
+      kotlinx:
+        patterns:
+          - "org.jetbrains.kotlinx:*"
+        exclude-patterns:
+          - "org.jetbrains.kotlinx:kotlinx-coroutines-test"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "03:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

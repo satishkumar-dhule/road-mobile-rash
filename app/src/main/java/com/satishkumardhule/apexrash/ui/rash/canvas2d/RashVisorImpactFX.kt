@@ -1,0 +1,284 @@
+package com.satishkumardhule.apexrash.ui.rash.canvas2d
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Pre-computed spiderweb helmet-visor fractures cached once per viewport size (zero per-frame allocations).
+ * Placed strictly along outer/corner glass zones so the central racing line stays razor clear!
+ */
+internal class VisorCrackCache {
+    private var lastW = 0f
+    private var lastH = 0f
+    val zone1 = Path() // Primary upper-left spiderweb fracture
+    val zone2 = Path() // Secondary right-edge impact fracture
+    val zone3 = Path() // Severe lower-left web shards
+
+    fun ensureBuilt(w: Float, h: Float) {
+        if (lastW == w && lastH == h) return
+        lastW = w
+        lastH = h
+        buildWeb(zone1, w * 0.14f, h * 0.24f, minOf(w, h) * 0.28f, arms = 7, seed = 1.1f)
+        buildWeb(zone2, w * 0.87f, h * 0.34f, minOf(w, h) * 0.25f, arms = 6, seed = 2.4f)
+        buildWeb(zone3, w * 0.16f, h * 0.72f, minOf(w, h) * 0.24f, arms = 6, seed = 3.7f)
+    }
+
+    private fun buildWeb(path: Path, cx: Float, cy: Float, maxR: Float, arms: Int, seed: Float) {
+        path.reset()
+        val endXs = FloatArray(arms)
+        val endYs = FloatArray(arms)
+        val midXs = FloatArray(arms)
+        val midYs = FloatArray(arms)
+        for (i in 0 until arms) {
+            val jitter = sin(i * 2.13f + seed) * 0.24f
+            val ang = i * (2f * Math.PI.toFloat() / arms) + jitter
+            val len = maxR * (0.68f + abs(cos(i * 1.7f + seed)) * 0.38f)
+            val mx = cx + cos(ang) * len * 0.42f + sin(i * 3.1f + seed) * 12f
+            val my = cy + sin(ang) * len * 0.42f + cos(i * 2.7f + seed) * 10f
+            val ex = cx + cos(ang) * len
+            val ey = cy + sin(ang) * len
+            midXs[i] = mx; midYs[i] = my
+            endXs[i] = ex; endYs[i] = ey
+            path.moveTo(cx, cy)
+            path.lineTo(mx, my)
+            path.lineTo(ex, ey)
+            // Secondary jagged fork branching off outer ray
+            val forkAng = ang + (if (i % 2 == 0) 0.42f else -0.40f)
+            path.moveTo(mx, my)
+            path.lineTo(mx + cos(forkAng) * len * 0.38f, my + sin(forkAng) * len * 0.38f)
+        }
+        // Concentric shattered web rings linking adjacent radial cracks
+        for (i in 0 until arms) {
+            val next = (i + 1) % arms
+            if (i % 2 == 0) {
+                path.moveTo(midXs[i], midYs[i])
+                path.lineTo(midXs[next], midYs[next])
+            }
+            if (i % 3 == 0) {
+                path.moveTo(endXs[i] * 0.72f + cx * 0.28f, endYs[i] * 0.72f + cy * 0.28f)
+                path.lineTo(endXs[next] * 0.72f + cx * 0.28f, endYs[next] * 0.72f + cy * 0.28f)
+            }
+        }
+    }
+}
+
+internal object RashVisorImpactFX {
+
+    /**
+     * Progressive shattered helmet-visor cracks triggered by crashes & low bike integrity.
+     * Drawn as two passes (dark glass refraction bevel + crisp bright specular highlight).
+     */
+    fun DrawScope.drawVisorCracks(
+        cache: VisorCrackCache,
+        w: Float,
+        h: Float,
+        severity: Float, // 0..1
+        impactFlash: Float
+    ) {
+        if (severity <= 0.04f) return
+        cache.ensureBuilt(w, h)
+        val a = (severity * 0.76f).coerceIn(0f, 0.80f)
+        val glowBoost = (1f + impactFlash * 0.6f).coerceAtMost(1.45f)
+
+        val darkStroke = Stroke(width = 2.6f, cap = StrokeCap.Round)
+        val glintStroke = Stroke(width = (1.2f * glowBoost).coerceAtMost(2.0f), cap = StrokeCap.Round)
+
+        // Zone 1 appears on first fall / moderate damage
+        drawPath(cache.zone1, Color(0xFF0A0D12).copy(alpha = 0.36f * a), style = darkStroke)
+        drawPath(cache.zone1, Color(0xFFEAF7FF).copy(alpha = 0.62f * a), style = glintStroke)
+
+        // Zone 2 fractures appear on heavy fall or <65% integrity
+        if (severity > 0.36f) {
+            val a2 = ((severity - 0.36f) / 0.34f).coerceIn(0f, 1f)
+            drawPath(cache.zone2, Color(0xFF0A0D12).copy(alpha = 0.38f * a2), style = darkStroke)
+            drawPath(cache.zone2, Color(0xFFEAF7FF).copy(alpha = 0.65f * a2), style = glintStroke)
+        }
+
+        // Zone 3 critical shatter fractures on severe crashes / <35% integrity
+        if (severity > 0.68f) {
+            val a3 = ((severity - 0.68f) / 0.32f).coerceIn(0f, 1f)
+            drawPath(cache.zone3, Color(0xFF0A0D12).copy(alpha = 0.40f * a3), style = darkStroke)
+            drawPath(cache.zone3, Color(0xFFFFD8D0).copy(alpha = 0.65f * a3), style = glintStroke)
+        }
+    }
+
+    /**
+     * Smooth widescreen cinema letterbox bars & focus tint during bullet-time slo-mo moments
+     * (takedowns, crashes, stunt air hang-time, and blistering near-misses).
+     */
+    fun DrawScope.drawSlowMoCinemaBars(
+        w: Float,
+        h: Float,
+        slowMoTimer: Float
+    ) {
+        if (slowMoTimer <= 0.02f) return
+        val intensity = (slowMoTimer / 0.35f).coerceIn(0f, 1f)
+        val barH = h * 0.085f * intensity
+
+        // Cool desaturated focus wash across frame
+        drawRect(
+            color = Color(0xFF0E1D2E).copy(alpha = 0.16f * intensity),
+            size = Size(w, h)
+        )
+        // Subtle radial tunnel focus spotlight
+        drawRect(
+            brush = Brush.radialGradient(
+                0.35f to Color.Transparent,
+                1.0f to Color(0xFF04070D).copy(alpha = 0.42f * intensity),
+                center = Offset(w * 0.5f, h * 0.52f),
+                radius = maxOf(w, h) * 0.68f
+            ),
+            size = Size(w, h)
+        )
+        // Smooth top/bottom action-cinema letterbox bars
+        drawRect(color = Color(0xFF04060A).copy(alpha = 0.88f * intensity), topLeft = Offset.Zero, size = Size(w, barH))
+        drawRect(color = Color(0xFF04060A).copy(alpha = 0.88f * intensity), topLeft = Offset(0f, h - barH), size = Size(w, barH))
+    }
+
+    /**
+     * Subtle Burnout-style RGB chromatic-split edge pulse during brutal collision frames.
+     */
+    fun DrawScope.drawCrashChromaticSplit(
+        w: Float,
+        h: Float,
+        intensity: Float
+    ) {
+        if (intensity <= 0.04f) return
+        val a = (intensity * 0.24f).coerceIn(0f, 0.26f)
+        val band = w * 0.075f * intensity.coerceIn(0.3f, 1.0f)
+        drawRect(
+            brush = Brush.horizontalGradient(listOf(Color(0xFFFF2442).copy(alpha = a), Color.Transparent), startX = 0f, endX = band),
+            size = Size(band, h)
+        )
+        drawRect(
+            brush = Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF39E6FF).copy(alpha = a)), startX = w - band, endX = w),
+            topLeft = Offset(w - band, 0f),
+            size = Size(band, h)
+        )
+    }
+
+    /**
+     * Flying gravel chunks & metallic debris bursting toward the camera during high-side crashes.
+     */
+    fun DrawScope.drawAsphaltDebris(
+        w: Float,
+        h: Float,
+        crashTimer: Float,
+        crashDuration: Float,
+        timeSec: Float,
+        calmMult: Float
+    ) {
+        if (crashTimer <= 0.15f || calmMult < 0.3f) return
+        val t = ((crashDuration - crashTimer) / crashDuration).coerceIn(0f, 1f)
+        if (t > 0.72f) return
+        val fade = (1f - t / 0.72f).coerceIn(0f, 1f) * calmMult
+        val cx = w * 0.5f
+        val cy = h * 0.72f
+
+        for (i in 0 until 10) {
+            val ang = (i * 0.92f) + sin(i * 3.1f) * 0.4f
+            val dist = (45f + t * (280f + (i % 5) * 95f)) * (if (i % 3 == 0) 1.25f else 0.9f)
+            val gx = cx + cos(ang) * dist
+            val gy = cy + sin(ang) * dist * 0.55f - sin(t * Math.PI.toFloat()) * (60f + (i % 4) * 32f)
+            val r = (3.5f + (i % 3) * 3.0f) * (1f + t * 0.8f)
+            val col = when (i % 4) {
+                0 -> Color(0xFFFFB74D) // glowing hot spark chunk
+                1 -> Color(0xFF3B4048) // dark gravel stone
+                2 -> Color(0xFF707884) // shattered fairing chip
+                else -> Color(0xFF1F2329) // rubber debris
+            }
+            drawCircle(
+                color = col.copy(alpha = fade * (if (i % 4 == 0) 0.92f else 0.78f)),
+                radius = r,
+                center = Offset(gx + sin(timeSec * 8f + i) * 4f, gy)
+            )
+        }
+    }
+
+    /**
+     * Sliding rain / water-puddle spray droplets clinging to the helmet visor and swept outward by airflow.
+     */
+    fun DrawScope.drawVisorWaterDroplets(
+        w: Float,
+        h: Float,
+        splashTimer: Float,
+        isRaining: Boolean,
+        speed: Float,
+        timeSec: Float
+    ) {
+        val baseAmt = when {
+            splashTimer > 0.05f -> splashTimer.coerceIn(0f, 1f)
+            isRaining && speed > 45f -> 0.46f
+            else -> 0f
+        }
+        if (baseAmt <= 0.05f) return
+
+        val count = if (splashTimer > 0.05f) 10 else 7
+        val drift = (speed / 120f).coerceIn(0.4f, 1.8f)
+        for (i in 0 until count) {
+            val side = if (i % 2 == 0) -1f else 1f
+            val cycle = ((timeSec * (0.45f + (i % 3) * 0.14f) * drift + i * 0.29f) % 1f)
+            val sx = w * 0.5f + side * w * (0.20f + cycle * 0.28f)
+            val sy = h * (0.14f + ((i * 37) % 68) / 100f) - cycle * 24f
+            val r = (3.5f + (i % 4) * 2.4f) * (0.7f + baseAmt * 0.4f)
+            val a = baseAmt * sin(cycle * Math.PI.toFloat()).coerceIn(0f, 1f) * 0.55f
+            drawCircle(Color(0xFFCDEEFF).copy(alpha = a * 0.45f), r, Offset(sx, sy))
+            drawCircle(Color.White.copy(alpha = a * 0.85f), r * 0.35f, Offset(sx - r * 0.28f, sy - r * 0.28f))
+        }
+    }
+
+    /**
+     * Sweeping volumetric police helicopter searchlight cone when wanted level reaches 2+ heat stars!
+     */
+    fun DrawScope.drawChopperSpotlight(
+        w: Float,
+        h: Float,
+        horizonBaseY: Float,
+        chopperSearchX: Float,
+        heatStars: Int,
+        timeSec: Float,
+        tempPath: Path
+    ) {
+        if (heatStars < 2) return
+        val sourceX = w * (0.5f + sin(timeSec * 0.35f) * 0.22f)
+        val sourceY = -24f
+        val targetX = (w * (0.5f + chopperSearchX * 0.36f)).coerceIn(w * 0.08f, w * 0.92f)
+        val targetY = horizonBaseY + h * 0.26f
+        val beamHalfW = w * (0.11f + (if (heatStars >= 4) 0.04f else 0f))
+
+        tempPath.reset()
+        tempPath.moveTo(sourceX - 10f, sourceY)
+        tempPath.lineTo(sourceX + 10f, sourceY)
+        tempPath.lineTo(targetX + beamHalfW, targetY)
+        tempPath.lineTo(targetX - beamHalfW, targetY)
+        tempPath.close()
+        drawPath(
+            tempPath,
+            Brush.verticalGradient(
+                0f to Color(0x36DCEFFF),
+                0.65f to Color(0x22EAF6FF),
+                1f to Color.Transparent,
+                startY = sourceY,
+                endY = targetY
+            )
+        )
+        drawOval(
+            brush = Brush.radialGradient(
+                listOf(Color(0x32FFFFFF), Color.Transparent),
+                center = Offset(targetX, targetY - 12f),
+                radius = beamHalfW * 1.15f
+            ),
+            topLeft = Offset(targetX - beamHalfW, targetY - 38f),
+            size = Size(beamHalfW * 2f, 52f)
+        )
+    }
+}

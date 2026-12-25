@@ -1,0 +1,196 @@
+name: PR Checks
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-guards:
+    name: Title, Secret & Asset Guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        id: checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate conventional PR title
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          PATTERN='^(feat|fix|chore|refactor|test|docs|ci|perf|build|style)(\([a-zA-Z0-9._/-]+\))?!?: .+'
+          if [[ "$PR_TITLE" =~ $PATTERN ]]; then
+            echo "OK: PR title follows Conventional Commits: $PR_TITLE"
+          else
+            echo "::error::PR title must follow Conventional Commits format: <type>(<optional scope>)<!>: <description>. Allowed types: feat, fix, chore, refactor, test, docs, ci, perf, build, style. Got: $PR_TITLE"
+            exit 1
+          fi
+
+      - name: Guard against blocked files and secrets
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          mapfile -t CHANGED_FILES < <(git diff --name-only --diff-filter=ACMR "${BASE_SHA}...HEAD")
+          if [ "${#CHANGED_FILES[@]}" -eq 0 ]; then
+            echo "OK: No added or modified files to check."
+            exit 0
+          fi
+
+          BLOCKED=()
+          for FILE in "${CHANGED_FILES[@]}"; do
+            BASE="$(basename "$FILE")"
+            case "$BASE" in
+              *.jks|*.keystore|*.p12|keystore.properties|.env|google-services.json)
+                BLOCKED+=("$FILE")
+                echo "::error file=${FILE}::Blocked sensitive/signing file must not be committed."
+                ;;
+            esac
+          done
+
+          if [ "${#BLOCKED[@]}" -gt 0 ]; then
+            echo "ERROR: Detected ${#BLOCKED[@]} blocked file(s):"
+            printf '  - %s\n' "${BLOCKED[@]}"
+            exit 1
+          fi
+          echo "OK: Scanned ${#CHANGED_FILES[@]} added/modified file(s); no blocked secret/keystore files found."
+
+      - name: Guard against oversized binary assets
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_LABELS_JSON: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          WARN_BYTES = 500 * 1024
+          FAIL_BYTES = 2 * 1024 * 1024
+
+          base_sha = os.environ["BASE_SHA"]
+          labels = set(json.loads(os.environ.get("PR_LABELS_JSON", "[]") or "[]"))
+          allow_large = "allow-large-asset" in labels
+
+          numstat = subprocess.check_output(
+              ["git", "diff", "--numstat", "--diff-filter=ACMR", f"{base_sha}...HEAD"],
+              text=True,
+          )
+
+          warnings = []
+          failures = []
+
+          for line in numstat.splitlines():
+              parts = line.split("\t", 2)
+              if len(parts) != 3:
+                  continue
+              added, deleted, path = parts
+              # Git marks binary files with "-\t-\t<path>".
+              if added != "-" or deleted != "-":
+                  continue
+              if not os.path.isfile(path):
+                  continue
+              size = os.path.getsize(path)
+              size_kb = size / 1024
+              if size > FAIL_BYTES:
+                  msg = f"{path} is {size_kb:.1f} KB (> 2 MB limit)."
+                  if allow_large:
+                      warnings.append(f"{msg} Allowed via 'allow-large-asset' label.")
+                      print(f"::warning file={path}::{msg} Allowed via 'allow-large-asset' label.")
+                  else:
+                      failures.append(msg)
+                      print(f"::error file={path}::{msg} Optimize/compress the asset or apply the 'allow-large-asset' label.")
+              elif size > WARN_BYTES:
+                  msg = f"{path} is {size_kb:.1f} KB (> 500 KB advisory threshold)."
+                  warnings.append(msg)
+                  print(f"::warning file={path}::{msg}")
+
+          if failures:
+              print(f"ERROR: {len(failures)} binary asset(s) exceed the 2 MB limit.")
+              sys.exit(1)
+
+          print(f"OK: Large binary guard passed ({len(warnings)} warning(s), allow-large-asset={allow_large}).")
+          PY
+
+      - name: Write PR diff overview summary
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from collections import Counter
+
+          base_sha = os.environ["BASE_SHA"]
+          pr_title = os.environ.get("PR_TITLE", "")
+          summary_path = os.environ["GITHUB_STEP_SUMMARY"]
+
+          changed = subprocess.check_output(
+              ["git", "diff", "--name-only", f"{base_sha}...HEAD"],
+              text=True,
+          ).splitlines()
+
+          def categorize(path: str) -> str:
+              name = os.path.basename(path)
+              if path.startswith(".github/"):
+                  return "Workflows"
+              if (
+                  path.endswith((".gradle", ".gradle.kts"))
+                  or path.startswith("gradle/")
+                  or name in ("gradle.properties", "gradlew", "gradlew.bat")
+              ):
+                  return "Gradle"
+              if path.endswith((".kt", ".kts")):
+                  return "Kotlin"
+              if "/res/" in path or path.startswith("app/src/main/res/"):
+                  return "res"
+              if path.startswith("docs/") or path.endswith(".md"):
+                  return "Docs"
+              return "Other"
+
+          order = ["Kotlin", "res", "Gradle", "Workflows", "Docs", "Other"]
+          counts = Counter(categorize(p) for p in changed)
+          total = len(changed)
+
+          lines = [
+              "## PR Diff Overview",
+              "",
+              f"**Title:** `{pr_title}`",
+              f"**Total changed files:** {total}",
+              "",
+              "| Category | Files |",
+              "| --- | ---: |",
+          ]
+          for cat in order:
+              lines.append(f"| {cat} | {counts.get(cat, 0)} |")
+
+          with open(summary_path, "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
