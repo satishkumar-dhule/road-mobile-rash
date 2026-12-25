@@ -6,6 +6,7 @@ enum class RashScreen {
     HOME,
     TRACKS,
     GARAGE,
+    PROFILE,
     RACE
 }
 
@@ -410,10 +411,62 @@ data class TrackRecord(
     val unlocked: Boolean = false
 )
 
+enum class RashSteerMode(
+    val label: String,
+    val subtitle: String
+) {
+    JOYSTICK("JOYSTICK", "Analog thumbstick"),
+    BUTTONS("BUTTONS", "Left / Right pads"),
+    TILT("TILT", "Phone gyro tilt")
+}
+
+enum class RashJoystickStyle(
+    val label: String,
+    val subtitle: String
+) {
+    FLOATING("FLOATING", "Anchors where thumb lands"),
+    FIXED("ANCHORED", "Fixed base center")
+}
+
+enum class RashHandedness(
+    val label: String,
+    val subtitle: String
+) {
+    STANDARD("STANDARD", "Steer Left • Combat Right"),
+    LEFT_HANDED("LEFTY", "Combat Left • Steer Right")
+}
+
+enum class RashControlPreset(
+    val label: String,
+    val subtitle: String
+) {
+    PRO_STICK("PRO STICK", "Floating analog + pull brake"),
+    ARCADE_PADS("ARCADE PADS", "Dual pads + road drag"),
+    GYRO_TILT("GYRO TILT", "Tilt handlebars + wide road"),
+    LEFTY_PRO("LEFTY PRO", "Mirrored left-hand thumbstick")
+}
+
+data class RashControlConfig(
+    val steerMode: RashSteerMode = RashSteerMode.JOYSTICK,
+    val joystickStyle: RashJoystickStyle = RashJoystickStyle.FLOATING,
+    val handedness: RashHandedness = RashHandedness.STANDARD,
+    val steerSensitivity: Float = 1.0f,     // 0.60..1.65
+    val steerDeadzone: Float = 0.08f,       // 0.00..0.22
+    val controlScale: Float = 1.0f,         // 0.80..1.25
+    val hudOpacity: Float = 0.90f,          // 0.45..1.00
+    val roadDragEnabled: Boolean = true,
+    val joystickBrakePull: Boolean = true,
+    val invertTilt: Boolean = false,
+    val tiltZeroOffsetDeg: Float = 0f,
+    val steerYOffsetDp: Float = 0f,         // -24..20
+    val actionYOffsetDp: Float = 0f         // -24..20
+)
+
 sealed interface RashOverlay {
     data object None : RashOverlay
     data object Paused : RashOverlay
     data object Settings : RashOverlay
+    data object Controls : RashOverlay
     data class RaceFinish(
         val trackIndex: Int,
         val trackName: String,
@@ -428,14 +481,16 @@ sealed interface RashOverlay {
         val hasNextTrack: Boolean,
         val newBestTime: Boolean = false,
         val bossDefeated: Boolean = false,
-        val dailyBountyBonus: Int = 0
+        val dailyBountyBonus: Int = 0,
+        val stats: RaceStatsBreakdown = RaceStatsBreakdown()
     ) : RashOverlay
     data class RaceFail(
         val trackName: String,
         val reason: String,     // "WRECKED" or "BUSTED"
         val progressPct: Int,
         val takedowns: Int,
-        val cashKept: Int
+        val cashKept: Int,
+        val stats: RaceStatsBreakdown = RaceStatsBreakdown()
     ) : RashOverlay
 }
 
@@ -564,7 +619,17 @@ data class RashUiState(
     val activeForkIndex: Int = -1,
     val upcomingFork: RouteForkZone? = null,
     val aimedBranch: RouteBranch = RouteBranch.RIGHT,
-    val shortcutsTaken: Int = 0
+    val shortcutsTaken: Int = 0,
+    // Mobile Control Customization & Analog Joystick / Tilt Telemetry
+    val controlConfig: RashControlConfig = RashControlConfig(),
+    val joystickDeflectionX: Float = 0f,
+    val joystickDeflectionY: Float = 0f,
+    val liveTiltDeg: Float = 0f,
+    // Storyline, Rider Profile & License / Illegal Race Economy
+    val riderProfile: RashRiderProfile = RashRiderProfile(),
+    val isIllegalRace: Boolean = false,
+    val entryFeePaid: Int = 0,
+    val entryErrorMessage: String? = null
 ) {
     val progress: Float
         get() = (playerZ / trackLength.coerceAtLeast(1f)).coerceIn(0f, 1f)

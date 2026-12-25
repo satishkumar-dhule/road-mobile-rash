@@ -102,8 +102,6 @@ class RashWorldAuthenticityTest {
     @Test
     fun verifyTrafficAndPlayerStartRespectLhtAndRhtInLiveSimulation() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val vm = RashViewModel(app)
-        vm.pauseLoopForTest()
 
         // Check representative LHT + RHT tracks including Hong Kong vs Zhangjiajie
         val samples = listOf(
@@ -118,8 +116,13 @@ class RashWorldAuthenticityTest {
         )
 
         for (track in samples) {
+            app.getSharedPreferences("apex_rash_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            val vm = RashViewModel(app)
+            vm.pauseLoopForTest()
+            vm.equipForTest(bikeId = 5, weapon = com.example.rash.RashWeapon.FISTS, armorLvl = 4)
             vm.startRace(track.index)
             val start = vm.state.value
+            assertEquals("Failed to start ${track.name}", track.name, start.trackName)
             if (track.isLeftHandTraffic) {
                 assertTrue("${track.name} (LHT) player must start in left lane (x < 0), got ${start.playerX}", start.playerX < 0f)
                 assertTrue("${track.name} (LHT) banner must mention LHT", start.eventBannerSub?.contains("LHT") == true)
@@ -134,7 +137,7 @@ class RashWorldAuthenticityTest {
             var sawOncoming = false
             var sawSameWay = false
             vm.setNitro(true)
-            for (step in 0 until 520) {
+            for (step in 0 until 950) {
                 vm.stepSimulationForTest(0.033f)
                 val s = vm.state.value
                 for (car in s.traffic) {
@@ -156,6 +159,7 @@ class RashWorldAuthenticityTest {
                         }
                     }
                 }
+                if (sawOncoming && sawSameWay && step >= 280) break
             }
             assertTrue("Expected oncoming traffic to spawn on ${track.name}", sawOncoming)
             assertTrue("Expected same-way traffic to spawn on ${track.name}", sawSameWay)

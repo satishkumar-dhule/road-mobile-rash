@@ -66,6 +66,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var slowMoTimer = 0f
     private var invulnTimer = 0f
     private var steerBtnInput = 0f
+    private var joystickActive = false
+    private var joystickInputX = 0f
+    private var joystickInputY = 0f
+    private var joystickBraking = false
+    private var tiltRawDeg = 0f
+    private var controlsReturnOverlay: RashOverlay = RashOverlay.None
     private var prevHeatStars = 0
     private var radioCallout: String? = null
     private var radioTimer = 0f
@@ -74,6 +80,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var activeForkIndex: Int = -1
     private var lastForkCommittedIdx: Int = -1
     private var shortcutsTaken: Int = 0
+    private var raceTopSpeedMph: Int = 0
+    private var raceHitsLanded: Int = 0
+    private var raceCopsHit: Int = 0
+    private var raceSignalsJumped: Int = 0
+    private var racePenaltyPoints: Int = 0
+    private var raceEntryFeePaid: Int = 0
+    private var raceIsIllegal: Boolean = false
 
     init {
         loadPersistentData()
@@ -128,6 +141,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         curTrack = RashCatalog.tracks[0]
         simSegments = RashCatalog.buildSegments(curTrack)
         simForks = RashCatalog.buildForks(curTrack)
+        val controlConfig = loadControlConfig()
+        val riderProfile = loadRiderProfile(records)
 
         _state.update {
             it.copy(
@@ -158,9 +173,107 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 segments = simSegments,
                 forks = simForks,
                 trackName = curTrack.name,
-                trackLength = curTrack.lengthMeters
+                trackLength = curTrack.lengthMeters,
+                controlConfig = controlConfig,
+                riderProfile = riderProfile
             )
         }
+    }
+
+    private fun loadRiderProfile(records: Map<Int, TrackRecord>): RashRiderProfile {
+        val statusName = prefs.getString("prof_lic_status", RashLicenseStatus.VALID.name)
+        val pts = prefs.getInt("prof_lic_pts", 0).coerceAtLeast(0)
+        val savedStatus = RashLicenseStatus.entries.firstOrNull { it.name == statusName } ?: RashLicenseStatus.VALID
+        val status = RashStoryline.statusForPoints(pts, savedStatus == RashLicenseStatus.CONFISCATED)
+        val totalWins = prefs.getInt("prof_wins", 0).coerceAtLeast(0)
+        val totalTakedowns = prefs.getInt("total_takedowns", 0).coerceAtLeast(0)
+        val unlockedCount = records.values.count { it.unlocked }
+        val chapter = RashStoryline.computeChapterNumber(unlockedCount, totalWins, totalTakedowns)
+            .coerceAtLeast(prefs.getInt("prof_story_ch", 1))
+        val logRaw = prefs.getString("prof_log", "") ?: ""
+        val logList = if (logRaw.isBlank()) emptyList() else logRaw.split("||").filter { it.isNotBlank() }.take(10)
+        return RashRiderProfile(
+            riderName = (prefs.getString("prof_name", "KAI MERCER") ?: "KAI MERCER").take(18),
+            licenseNumber = prefs.getString("prof_lic_no", "APX-8492-NY") ?: "APX-8492-NY",
+            totalRaces = prefs.getInt("prof_races", 0).coerceAtLeast(0),
+            totalWins = totalWins,
+            totalPodiums = prefs.getInt("prof_podiums", 0).coerceAtLeast(0),
+            totalWrecks = prefs.getInt("prof_wrecks", 0).coerceAtLeast(0),
+            totalArrests = prefs.getInt("prof_arrests", 0).coerceAtLeast(0),
+            totalHitsLanded = prefs.getInt("prof_hits", 0).coerceAtLeast(0),
+            totalNearMisses = prefs.getInt("prof_near_misses", 0).coerceAtLeast(0),
+            totalShortcuts = prefs.getInt("prof_shortcuts", 0).coerceAtLeast(0),
+            illegalRacesRun = prefs.getInt("prof_illegal_runs", 0).coerceAtLeast(0),
+            illegalRacesWon = prefs.getInt("prof_illegal_wins", 0).coerceAtLeast(0),
+            totalBailPaid = prefs.getInt("prof_bail_paid", 0).coerceAtLeast(0),
+            totalCashEarnedCareer = prefs.getInt("prof_cash_earned", 0).coerceAtLeast(0),
+            licensePoints = pts,
+            licenseStatus = status,
+            storyChapter = chapter,
+            recentActivityLog = logList
+        )
+    }
+
+    private fun persistRiderProfile(p: RashRiderProfile) {
+        prefs.edit()
+            .putString("prof_name", p.riderName)
+            .putString("prof_lic_no", p.licenseNumber)
+            .putInt("prof_races", p.totalRaces)
+            .putInt("prof_wins", p.totalWins)
+            .putInt("prof_podiums", p.totalPodiums)
+            .putInt("prof_wrecks", p.totalWrecks)
+            .putInt("prof_arrests", p.totalArrests)
+            .putInt("prof_hits", p.totalHitsLanded)
+            .putInt("prof_near_misses", p.totalNearMisses)
+            .putInt("prof_shortcuts", p.totalShortcuts)
+            .putInt("prof_illegal_runs", p.illegalRacesRun)
+            .putInt("prof_illegal_wins", p.illegalRacesWon)
+            .putInt("prof_bail_paid", p.totalBailPaid)
+            .putInt("prof_cash_earned", p.totalCashEarnedCareer)
+            .putInt("prof_lic_pts", p.licensePoints)
+            .putString("prof_lic_status", p.licenseStatus.name)
+            .putInt("prof_story_ch", p.storyChapter)
+            .putString("prof_log", p.recentActivityLog.take(10).joinToString("||"))
+            .apply()
+    }
+
+    private fun loadControlConfig(): RashControlConfig {
+        val modeName = prefs.getString("ctrl_steer_mode", RashSteerMode.JOYSTICK.name)
+        val joyStyleName = prefs.getString("ctrl_joy_style", RashJoystickStyle.FLOATING.name)
+        val handName = prefs.getString("ctrl_handedness", RashHandedness.STANDARD.name)
+        return RashControlConfig(
+            steerMode = RashSteerMode.entries.firstOrNull { it.name == modeName } ?: RashSteerMode.JOYSTICK,
+            joystickStyle = RashJoystickStyle.entries.firstOrNull { it.name == joyStyleName } ?: RashJoystickStyle.FLOATING,
+            handedness = RashHandedness.entries.firstOrNull { it.name == handName } ?: RashHandedness.STANDARD,
+            steerSensitivity = prefs.getFloat("ctrl_sensitivity", 1.0f).coerceIn(0.60f, 1.65f),
+            steerDeadzone = prefs.getFloat("ctrl_deadzone", 0.08f).coerceIn(0f, 0.22f),
+            controlScale = prefs.getFloat("ctrl_scale", 1.0f).coerceIn(0.80f, 1.25f),
+            hudOpacity = prefs.getFloat("ctrl_opacity", 0.90f).coerceIn(0.45f, 1.0f),
+            roadDragEnabled = prefs.getBoolean("ctrl_road_drag", true),
+            joystickBrakePull = prefs.getBoolean("ctrl_joy_brake", true),
+            invertTilt = prefs.getBoolean("ctrl_invert_tilt", false),
+            tiltZeroOffsetDeg = prefs.getFloat("ctrl_tilt_zero", 0f).coerceIn(-35f, 35f),
+            steerYOffsetDp = prefs.getFloat("ctrl_steer_y", 0f).coerceIn(-24f, 20f),
+            actionYOffsetDp = prefs.getFloat("ctrl_action_y", 0f).coerceIn(-24f, 20f)
+        )
+    }
+
+    private fun persistControlConfig(cfg: RashControlConfig) {
+        prefs.edit()
+            .putString("ctrl_steer_mode", cfg.steerMode.name)
+            .putString("ctrl_joy_style", cfg.joystickStyle.name)
+            .putString("ctrl_handedness", cfg.handedness.name)
+            .putFloat("ctrl_sensitivity", cfg.steerSensitivity)
+            .putFloat("ctrl_deadzone", cfg.steerDeadzone)
+            .putFloat("ctrl_scale", cfg.controlScale)
+            .putFloat("ctrl_opacity", cfg.hudOpacity)
+            .putBoolean("ctrl_road_drag", cfg.roadDragEnabled)
+            .putBoolean("ctrl_joy_brake", cfg.joystickBrakePull)
+            .putBoolean("ctrl_invert_tilt", cfg.invertTilt)
+            .putFloat("ctrl_tilt_zero", cfg.tiltZeroOffsetDeg)
+            .putFloat("ctrl_steer_y", cfg.steerYOffsetDp)
+            .putFloat("ctrl_action_y", cfg.actionYOffsetDp)
+            .apply()
     }
 
     private fun currentDayKey(): Int = (System.currentTimeMillis() / 86_400_000L).toInt()
@@ -369,7 +482,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val effDirtAmount = (curTrack.dirtAmount + (activeBranchSpec?.extraDirt ?: 0f)).coerceIn(0f, 1f)
         val effTrackGrip = (curTrack.gripMult + (activeBranchSpec?.gripDelta ?: 0f)).coerceIn(0.60f, 1.12f)
 
-        val isNitro = nitroHeld && nitroFuel > 0.04f && crashTimer <= 0f && !brakeHeld
+        val effectiveBrake = brakeHeld || joystickBraking
+        val isNitro = nitroHeld && nitroFuel > 0.04f && crashTimer <= 0f && !effectiveBrake
         val offRoad = abs(playerX) > 1.00f
 
         var playerY = s.playerY
@@ -443,7 +557,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val prevGearMin = if (gear <= 1) 0f else topSpeed * gearTopFrac[gear - 2] * 0.78f
             rpm = ((speed - prevGearMin) / (gearMaxMph - prevGearMin).coerceAtLeast(18f)).coerceIn(0.18f, 1.0f)
 
-            if (rpm >= 0.96f && gear < 6 && !brakeHeld && playerY <= 0.05f) {
+            if (rpm >= 0.96f && gear < 6 && !effectiveBrake && playerY <= 0.05f) {
                 gear++
                 shiftFlash = 1f
                 sfx.playUpshiftPop()
@@ -457,7 +571,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val bikeMassKg = bike.massKg.coerceIn(130f, 450f)
             val cdA = when {
                 drafting -> 0.22f // 38% slipstream aero wake drag reduction!
-                brakeHeld -> 0.48f // rider sits upright air-braking
+                effectiveBrake -> 0.48f // rider sits upright air-braking
                 else -> 0.34f      // tucked MotoGP stance
             }
             val aeroDragMps2 = (0.5f * 1.225f * cdA * vMps * vMps) / bikeMassKg
@@ -470,7 +584,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 isNitro -> topSpeed + 42f
                 drafting -> topSpeed + 18f
                 offRoad -> topSpeed * 0.62f
-                brakeHeld -> 0f
+                effectiveBrake -> 0f
                 else -> topSpeed
             }
             val torqueMult = (0.72f + 0.52f * (1f - abs(rpm - 0.72f))).coerceIn(0.55f, 1.24f)
@@ -483,7 +597,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 val branchNitroBonus = activeBranchSpec?.nitroGainBonus ?: 0f
                 nitroFuel = (nitroFuel + (0.08f + branchNitroBonus) * rawDt).coerceAtMost(1f)
-                if (brakeHeld && playerY <= 0.05f) {
+                if (effectiveBrake && playerY <= 0.05f) {
                     // Progressive ABS brakes scaled by road surface grip (crisp & controllable!)
                     val brakeForce = 195f * surfaceGrip * bike.brakeMult
                     speed = (speed - brakeForce * rawDt + dragAndHillMphS * 0.40f * rawDt).coerceAtLeast(0f)
@@ -505,7 +619,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val accelG = ((speed - prevSpeed) / rawDt.coerceAtLeast(0.005f)) / 95f
 
             // Weight transfer pitch (wheelie squat on hard accel/nitro, dive on hard braking!)
-            val desiredPitch = (accelG * 0.9f + if (isNitro) 0.38f else if (brakeHeld) -0.82f else 0f).coerceIn(-1f, 1f)
+            val desiredPitch = (accelG * 0.9f + if (isNitro) 0.38f else if (effectiveBrake) -0.82f else 0f).coerceIn(-1f, 1f)
             pitch += (desiredPitch - pitch) * min(1f, rawDt * 9f)
 
             // 3. Crest Airtime & Ballistic Suspension Gravity!
@@ -546,9 +660,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             suspOffset = (suspOffset + suspVel * rawDt).coerceIn(-0.08f, 0.08f)
 
             // 4. Critically Damped Superbike Counter-Steering & Planted High-Speed Grip (ZERO wobble!)
+            val ctrl = s.controlConfig
+            val tiltAngleNorm = if (ctrl.steerMode == RashSteerMode.TILT) {
+                val adj = (tiltRawDeg - ctrl.tiltZeroOffsetDeg) * (if (ctrl.invertTilt) -1f else 1f)
+                (adj / 28f).coerceIn(-1f, 1f)
+            } else 0f
             val targetSteer = when {
                 steerBtnInput != 0f -> steerBtnInput
-                draggingSteer -> steerInput
+                joystickActive -> applySteerResponseCurve(joystickInputX, ctrl.steerDeadzone, ctrl.steerSensitivity)
+                draggingSteer -> applySteerResponseCurve(steerInput, ctrl.steerDeadzone, ctrl.steerSensitivity)
+                ctrl.steerMode == RashSteerMode.TILT -> applySteerResponseCurve(tiltAngleNorm, ctrl.steerDeadzone, ctrl.steerSensitivity)
                 else -> 0f
             }
             val speedNorm = (speed / 150f).coerceIn(0f, 1.45f)
@@ -568,7 +689,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             // Smooth, fair curve centrifugal drift (gentle enough to hold line effortlessly like NFS 6!)
             val centrifugal = seg.curve * 0.13f * speedNorm * speedNorm
             val rawLatDemand = abs(lean) * 0.92f + abs(centrifugal) * 0.90f
-            val rawLongDemand = abs(accelG) * 0.65f + (if (brakeHeld && speed > 60f) 0.55f else 0f)
+            val rawLongDemand = abs(accelG) * 0.65f + (if (effectiveBrake && speed > 60f) 0.55f else 0f)
             gripLoad = (sqrt(rawLatDemand * rawLatDemand + rawLongDemand * rawLongDemand) / surfaceGrip).coerceIn(0f, 1.35f)
 
             val overLimit = (gripLoad - 0.95f).coerceAtLeast(0f)
@@ -625,6 +746,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             (1f / activeBranchSpec.lengthFactor.coerceIn(0.75f, 1.10f))
         } else 1.0f
         playerZ += metersPerSec * branchProgressMult * rawDt
+        if (speed.toInt() > raceTopSpeedMph) raceTopSpeedMph = speed.toInt()
         if (speed.toInt() > topSpeedEver) topSpeedEver = speed.toInt()
         val skyOffset = s.skyOffset - seg.curve * (speed / 160f) * rawDt * 0.72f
         val comboTimer = (s.comboTimer - rawDt).coerceAtLeast(0f)
@@ -797,11 +919,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             triggered = true
                             hp = (hp - 15).coerceAtLeast(0)
                             copHeat = (copHeat + 0.55f).coerceAtMost(1.0f)
+                            raceSignalsJumped++
+                            racePenaltyPoints += 2
                             crashTimer = 1.18f
                             shakeAmp = 0.64f
                             if (!s.calmMode) slowMoTimer = 0.52f
                             sfx.playRashSiren()
-                            pushBanner("PEDESTRIAN HIT!", "POLICE ALERTED!", Color(0xFFFF3852), 1.2f)
+                            pushBanner("PEDESTRIAN HIT!", "POLICE ALERTED! +2 PTS", Color(0xFFFF3852), 1.2f)
                         } else if (dx in 0.17f..0.40f && speed > 70f && crashTimer <= 0f) {
                             triggered = true
                             raceCash += 30
@@ -829,12 +953,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             triggered = true
                             hp = (hp - 10).coerceAtLeast(1)
                             copHeat = 1.0f
+                            raceSignalsJumped++
+                            racePenaltyPoints += 2
                             shakeAmp = max(shakeAmp, 0.20f)
                             speed = (speed * 0.84f).coerceAtLeast(35f)
                             emitSparks(0.5f, 0.76f, 16, Color(0xFFFF3852))
                             sfx.playRashChainClang()
                             sfx.playRashSiren()
-                            pushBanner("CHECKPOINT BREACHED!", "PURSUIT ENGAGED", Color(0xFFFF3852), 1.4f)
+                            pushBanner("CHECKPOINT BREACHED!", "PURSUIT ENGAGED • +2 PTS", Color(0xFFFF3852), 1.4f)
                         }
                     }
                     RoadHazardKind.TRAFFIC_SIGNAL -> {
@@ -843,14 +969,17 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         if (isRed && speed > 55f) {
                             triggered = true
                             copHeat = 1.0f
+                            raceSignalsJumped++
+                            racePenaltyPoints += 2
                             sfx.playRashSiren()
-                            pushBanner("SIGNAL JUMPED!", "INTERCEPTORS INBOUND", Color(0xFFFF3852), 1.3f)
+                            pushBanner("SIGNAL JUMPED!", "+2 LICENSE PTS", Color(0xFFFF3852), 1.3f)
                         } else if (speed > 155f) {
                             triggered = true
                             speedTrapsHit++
+                            racePenaltyPoints += 1
                             raceCash += 40
                             sfx.playRadarFlash()
-                            emitPopup("SPEED TRAP!", "${curTrack.displaySpeed(speed)} ${curTrack.speedUnitLabel} +$40", Color(0xFF7BE8FF))
+                            emitPopup("SPEED TRAP!", "${curTrack.displaySpeed(speed)} ${curTrack.speedUnitLabel} +1 PT", Color(0xFF7BE8FF))
                         } else if (nextPhase < 4.5f && speed > 70f) {
                             triggered = true
                             raceCash += 30
@@ -1263,7 +1392,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 playerHp = hp,
                 nitroFuel = nitroFuel,
                 isNitroActive = isNitro,
-                isBraking = brakeHeld,
+                isBraking = effectiveBrake,
                 offRoad = offRoad,
                 crashTimer = crashTimer,
                 crashSpin = crashSpin,
@@ -1306,6 +1435,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 slowMoTimer = slowMoTimer,
                 invulnTimer = invulnTimer,
                 steerButtonDir = steerBtnInput,
+                joystickDeflectionX = joystickInputX,
+                joystickDeflectionY = joystickInputY,
                 sharpCurveAhead = sharpCurveAhead,
                 chopperSearchX = chopperSearchX,
                 radioCallout = radioCallout,
@@ -1489,7 +1620,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val bountyBonus = if (!wasDone && nowDone) bountySpec.third else 0
 
         val prize = (basePrize * op.cashMult).toInt() + streakBonus + bossBonus
-        val totalEarned = prize + combatCash + bountyBonus
+        val illegalBonus = if (raceIsIllegal) ((prize + combatCash) * 0.35f).toInt() else 0
+        val totalEarned = prize + combatCash + bountyBonus + illegalBonus
         val newCash = _state.value.cash + totalEarned
         val prevBestPlace = prefs.getInt("tr_place_${curTrack.index}", 0)
         val prevBestTime = prefs.getFloat("tr_time_${curTrack.index}", 0f)
@@ -1510,6 +1642,68 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         sfx.playRashFinish()
 
         val updatedRecords = loadTrackRecords()
+        val prevProfile = curS.riderProfile
+        val wasConfiscated = prevProfile.licenseStatus == RashLicenseStatus.CONFISCATED
+        val nextPoints = prevProfile.licensePoints + racePenaltyPoints
+        val nextStatus = RashStoryline.statusForPoints(nextPoints, alreadyConfiscated = wasConfiscated)
+        val justConfiscated = !wasConfiscated && nextStatus == RashLicenseStatus.CONFISCATED
+        val nextWins = prevProfile.totalWins + if (place == 1) 1 else 0
+        val unlockedCount = updatedRecords.values.count { it.unlocked }
+        val nextChapter = RashStoryline.computeChapterNumber(unlockedCount, nextWins, totalTakedowns)
+            .coerceAtLeast(prevProfile.storyChapter)
+
+        val logLine = buildString {
+            append(if (raceIsIllegal) "ILLEGAL " else "RACE ")
+            append("P$place • ${curTrack.name} • +$${totalEarned}")
+            if (justConfiscated) append(" • LIC CONFISCATED")
+        }
+        val nextProfile = prevProfile.copy(
+            totalRaces = prevProfile.totalRaces + 1,
+            totalWins = nextWins,
+            totalPodiums = prevProfile.totalPodiums + if (place in 1..3) 1 else 0,
+            totalHitsLanded = prevProfile.totalHitsLanded + raceHitsLanded,
+            totalNearMisses = prevProfile.totalNearMisses + nearMisses,
+            totalShortcuts = prevProfile.totalShortcuts + shortcutsTaken,
+            illegalRacesRun = prevProfile.illegalRacesRun + if (raceIsIllegal) 1 else 0,
+            illegalRacesWon = prevProfile.illegalRacesWon + if (raceIsIllegal && place in 1..3) 1 else 0,
+            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + totalEarned,
+            licensePoints = nextPoints,
+            licenseStatus = nextStatus,
+            storyChapter = nextChapter,
+            recentActivityLog = (listOf(logLine) + prevProfile.recentActivityLog).take(10)
+        )
+        persistRiderProfile(nextProfile)
+
+        val dispatch = RashStoryline.finishDispatch(
+            place = place,
+            isIllegal = raceIsIllegal,
+            bossDefeated = bossDefeated,
+            licenseJustConfiscated = justConfiscated,
+            track = curTrack
+        )
+        val breakdown = RaceStatsBreakdown(
+            place = place,
+            totalRacers = curTrack.rivalCount + 1,
+            durationSec = raceTime,
+            topSpeedMph = raceTopSpeedMph.coerceAtLeast(curS.playerSpeed.toInt()),
+            hitsLanded = raceHitsLanded,
+            takedowns = takedowns,
+            nearMisses = nearMisses,
+            shortcutsTaken = shortcutsTaken,
+            speedTrapsHit = speedTrapsHit,
+            copsHit = raceCopsHit,
+            signalsJumped = raceSignalsJumped,
+            penaltyPointsAdded = racePenaltyPoints,
+            entryFeePaid = raceEntryFeePaid,
+            bailOrFinePaid = 0,
+            illegalBonusCash = illegalBonus,
+            wasIllegalRace = raceIsIllegal,
+            licenseStatusAfter = nextStatus,
+            licensePointsAfter = nextPoints,
+            licenseJustConfiscated = justConfiscated,
+            storyDispatch = dispatch
+        )
+
         _state.update {
             it.copy(
                 cash = newCash,
@@ -1522,6 +1716,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 dailyBountyProgress = nextProg,
                 dailyBountyDone = nowDone,
                 trackRecords = updatedRecords,
+                riderProfile = nextProfile,
                 overlay = RashOverlay.RaceFinish(
                     trackIndex = curTrack.index,
                     trackName = curTrack.name,
@@ -1530,13 +1725,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     raceTimeSec = raceTime,
                     takedowns = takedowns,
                     nearMisses = nearMisses,
-                    prizeCash = prize,
+                    prizeCash = prize + illegalBonus,
                     combatCash = combatCash,
                     totalCashEarned = totalEarned,
                     hasNextTrack = curTrack.index < RashCatalog.tracks.lastIndex && place <= 3,
                     newBestTime = isNewBestTime && prevBestTime > 0f,
                     bossDefeated = bossDefeated,
-                    dailyBountyBonus = bountyBonus
+                    dailyBountyBonus = bountyBonus,
+                    stats = breakdown
                 )
             )
         }
@@ -1544,19 +1740,88 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun finishFail(reason: String, combatCash: Int) {
+        val curS = _state.value
+        val prevProfile = curS.riderProfile
+        val isBusted = reason == "BUSTED"
+        val wasConfiscated = prevProfile.licenseStatus == RashLicenseStatus.CONFISCATED
         val kept = combatCash / 2
-        val newCash = _state.value.cash + kept
+        val rawBail = if (isBusted) RashStoryline.bailFineCash(curTrack) else 0
+        val availableBeforeBail = (curS.cash + kept).coerceAtLeast(0)
+        val actualBail = if (isBusted) min(rawBail, availableBeforeBail) else 0
+        val newCash = (availableBeforeBail - actualBail).coerceAtLeast(0)
+
+        val extraBustPoints = if (isBusted) 4 else 0
+        val nextPoints = if (isBusted) {
+            max(prevProfile.licensePoints + racePenaltyPoints + extraBustPoints, RashStoryline.CONFISCATE_THRESHOLD)
+        } else {
+            prevProfile.licensePoints + racePenaltyPoints
+        }
+        val nextStatus = RashStoryline.statusForPoints(nextPoints, alreadyConfiscated = wasConfiscated || isBusted)
+        val justConfiscated = !wasConfiscated && nextStatus == RashLicenseStatus.CONFISCATED
+
+        val logLine = if (isBusted) {
+            "BUSTED • ${curTrack.name} • -$${actualBail} BAIL • LIC ${nextStatus.badge}"
+        } else {
+            "WRECKED • ${curTrack.name} • +$${kept} SALVAGE"
+        }
+        val nextProfile = prevProfile.copy(
+            totalRaces = prevProfile.totalRaces + 1,
+            totalWrecks = prevProfile.totalWrecks + if (!isBusted) 1 else 0,
+            totalArrests = prevProfile.totalArrests + if (isBusted) 1 else 0,
+            totalHitsLanded = prevProfile.totalHitsLanded + raceHitsLanded,
+            totalNearMisses = prevProfile.totalNearMisses + curS.raceNearMisses,
+            totalShortcuts = prevProfile.totalShortcuts + shortcutsTaken,
+            illegalRacesRun = prevProfile.illegalRacesRun + if (raceIsIllegal) 1 else 0,
+            totalBailPaid = prevProfile.totalBailPaid + actualBail,
+            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + kept,
+            licensePoints = nextPoints,
+            licenseStatus = nextStatus,
+            recentActivityLog = (listOf(logLine) + prevProfile.recentActivityLog).take(10)
+        )
+        persistRiderProfile(nextProfile)
+
+        val dispatch = RashStoryline.failDispatch(
+            reason = reason,
+            isIllegal = raceIsIllegal,
+            licenseJustConfiscated = justConfiscated,
+            track = curTrack
+        )
+        val breakdown = RaceStatsBreakdown(
+            place = 0,
+            totalRacers = curTrack.rivalCount + 1,
+            durationSec = curS.raceTimeSec,
+            topSpeedMph = raceTopSpeedMph.coerceAtLeast(curS.playerSpeed.toInt()),
+            hitsLanded = raceHitsLanded,
+            takedowns = curS.raceTakedowns,
+            nearMisses = curS.raceNearMisses,
+            shortcutsTaken = shortcutsTaken,
+            speedTrapsHit = speedTrapsHit,
+            copsHit = raceCopsHit,
+            signalsJumped = raceSignalsJumped,
+            penaltyPointsAdded = racePenaltyPoints + extraBustPoints,
+            entryFeePaid = raceEntryFeePaid,
+            bailOrFinePaid = actualBail,
+            illegalBonusCash = 0,
+            wasIllegalRace = raceIsIllegal,
+            licenseStatusAfter = nextStatus,
+            licensePointsAfter = nextPoints,
+            licenseJustConfiscated = justConfiscated,
+            storyDispatch = dispatch
+        )
+
         sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
-        sfx.playRashCrash()
+        if (isBusted) sfx.playRashSiren() else sfx.playRashCrash()
         _state.update {
             it.copy(
                 cash = newCash,
+                riderProfile = nextProfile,
                 overlay = RashOverlay.RaceFail(
                     trackName = curTrack.name,
                     reason = reason,
                     progressPct = (it.progress * 100f).toInt().coerceIn(0, 99),
                     takedowns = it.raceTakedowns,
-                    cashKept = kept
+                    cashKept = kept,
+                    stats = breakdown
                 )
             )
         }
@@ -1565,12 +1830,25 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Player Controls ---
 
+    internal fun applySteerResponseCurve(raw: Float, deadzone: Float, sensitivity: Float): Float {
+        val sign = if (raw < 0f) -1f else 1f
+        val mag = abs(raw).coerceIn(0f, 1f)
+        val dz = deadzone.coerceIn(0f, 0.25f)
+        if (mag <= dz) return 0f
+        val remapped = ((mag - dz) / (1f - dz).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+        // Smooth linear+quadratic expo curve: surgical center precision + sharp outer lock
+        val shaped = 0.55f * remapped + 0.45f * remapped * remapped
+        return (sign * shaped * sensitivity.coerceIn(0.60f, 1.65f)).coerceIn(-1f, 1f)
+    }
+
     fun onSteerDrag(normalizedOffset: Float) {
+        if (!_state.value.controlConfig.roadDragEnabled) return
         draggingSteer = true
         steerInput = normalizedOffset.coerceIn(-1f, 1f)
     }
 
     fun onSteerDirect(normalizedX: Float) {
+        if (!_state.value.controlConfig.roadDragEnabled) return
         draggingSteer = true
         steerInput = normalizedX.coerceIn(-1f, 1f)
     }
@@ -1582,6 +1860,45 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun onSteerRelease() {
         draggingSteer = false
         steerInput = 0f
+    }
+
+    fun onJoystickMove(nx: Float, ny: Float) {
+        joystickActive = true
+        joystickInputX = nx.coerceIn(-1f, 1f)
+        joystickInputY = ny.coerceIn(-1f, 1f)
+        val cfg = _state.value.controlConfig
+        joystickBraking = cfg.joystickBrakePull && joystickInputY > 0.72f && abs(joystickInputX) < 0.58f
+        _state.update {
+            it.copy(
+                joystickDeflectionX = joystickInputX,
+                joystickDeflectionY = joystickInputY,
+                isBraking = brakeHeld || joystickBraking
+            )
+        }
+    }
+
+    fun onJoystickRelease() {
+        joystickActive = false
+        joystickInputX = 0f
+        joystickInputY = 0f
+        joystickBraking = false
+        _state.update {
+            it.copy(
+                joystickDeflectionX = 0f,
+                joystickDeflectionY = 0f,
+                isBraking = brakeHeld
+            )
+        }
+    }
+
+    fun onTiltSample(rawRollDeg: Float) {
+        tiltRawDeg = rawRollDeg.coerceIn(-65f, 65f)
+        _state.update { it.copy(liveTiltDeg = tiltRawDeg) }
+    }
+
+    fun calibrateTiltZero() {
+        sfx.playDetentTick()
+        updateControlConfig { it.copy(tiltZeroOffsetDeg = tiltRawDeg.coerceIn(-35f, 35f)) }
     }
 
     fun setNitro(active: Boolean) {
@@ -1644,6 +1961,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             // Newton's 3rd law recoil kickback against the player bike!
             lateralVel -= side * (if (isKick) 0.48f else 0.25f)
             val copAlert = if (r.isCop) 1.0f else min(1f, s.copHeat + curTrack.copAggressive * 0.38f)
+            raceHitsLanded++
+            if (r.isCop) {
+                raceCopsHit++
+                racePenaltyPoints += if (newHp <= 0) 5 else 3
+            } else if (newHp <= 0 && s.copHeat > 0.25f) {
+                racePenaltyPoints += 1
+            }
 
             when {
                 isKick -> sfx.playRashKick()
@@ -1730,13 +2054,36 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startRace(trackIndex: Int = _state.value.selectedTrackIndex) {
         val safeIdx = trackIndex.coerceIn(0, RashCatalog.tracks.lastIndex)
-        curTrack = RashCatalog.tracks[safeIdx]
+        val targetTrack = RashCatalog.tracks[safeIdx]
+        val curS = _state.value
+        val illegal = curS.riderProfile.licenseStatus == RashLicenseStatus.CONFISCATED
+        val entryFee = RashStoryline.entryFeeCash(targetTrack, curS.riderProfile.licenseStatus, curS.cash)
+        if (entryFee > 0 && curS.cash < entryFee) {
+            sfx.playErrorSoft()
+            _state.update {
+                it.copy(entryErrorMessage = "ILLEGAL RACE BUY-IN: $$entryFee CASH NEEDED (OR RACE TRACK 1)")
+            }
+            return
+        }
+        val postEntryCash = (curS.cash - entryFee).coerceAtLeast(0)
+        if (entryFee > 0) {
+            prefs.edit().putInt("cash", postEntryCash).apply()
+        }
+
+        curTrack = targetTrack
         simSegments = RashCatalog.buildSegments(curTrack)
         simForks = RashCatalog.buildForks(curTrack)
         activeBranch = RouteBranch.MAIN
         activeForkIndex = -1
         lastForkCommittedIdx = -1
         shortcutsTaken = 0
+        raceTopSpeedMph = 0
+        raceHitsLanded = 0
+        raceCopsHit = 0
+        raceSignalsJumped = 0
+        racePenaltyPoints = 0
+        raceEntryFeePaid = entryFee
+        raceIsIllegal = illegal
         simRivals.clear()
         simTraffic.clear()
         simHazards.clear()
@@ -1747,6 +2094,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         bannerTimer = 1.4f
         steerInput = 0f
         draggingSteer = false
+        joystickActive = false
+        joystickInputX = 0f
+        joystickInputY = 0f
+        joystickBraking = false
         nitroHeld = false
         brakeHeld = false
         leanVel = 0f
@@ -2061,17 +2412,33 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 raceTakedowns = 0,
                 raceNearMisses = 0,
                 raceCashEarned = 0,
-                copHeat = 0f,
+                cash = postEntryCash,
+                isIllegalRace = illegal,
+                entryFeePaid = entryFee,
+                entryErrorMessage = null,
+                copHeat = if (illegal) 0.24f else 0f,
                 bustMeter = 0f,
-                sirenActive = false,
+                sirenActive = illegal,
                 shakeAmp = 0f,
                 flashAlpha = 0f,
                 skyOffset = 0f,
                 comboCount = 0,
                 comboTimer = 0f,
-                eventBanner = if (isBossRace) "BOSS DUEL" else "GET READY",
-                eventBannerSub = if (isBossRace && bossName != null) "$bossName • ${curTrack.drivingSideInstruction}" else "${curTrack.name} • ${curTrack.drivingSideInstruction}",
-                eventBannerColor = if (isBossRace) Color(0xFFFFD166) else curTrack.accent,
+                eventBanner = when {
+                    illegal -> "ILLEGAL HEAT • -$${entryFee}"
+                    isBossRace -> "BOSS DUEL"
+                    else -> "GET READY"
+                },
+                eventBannerSub = when {
+                    illegal -> "${curTrack.drivingSideInstruction} • +35% BLACK MARKET PAYOUT"
+                    isBossRace && bossName != null -> "$bossName • ${curTrack.drivingSideInstruction}"
+                    else -> "${curTrack.name} • ${curTrack.drivingSideInstruction}"
+                },
+                eventBannerColor = when {
+                    illegal -> Color(0xFFFF4D6D)
+                    isBossRace -> Color(0xFFFFD166)
+                    else -> curTrack.accent
+                },
                 pbTimeSec = prevBestTime,
                 pbDeltaSec = null,
                 isBossRace = isBossRace,
@@ -2090,7 +2457,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 upcomingHazardColor = Color(0xFFFFB74D),
                 lightningFlash = 0f,
                 waterSplashTimer = 0f,
-                heatStars = 0,
+                heatStars = if (illegal) 1 else 0,
                 speedTrapsHit = 0,
                 slowMoTimer = 0f,
                 invulnTimer = 0f,
@@ -2102,12 +2469,57 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openTracks() {
         sfx.playDetentTick()
-        _state.update { it.copy(screen = RashScreen.TRACKS, overlay = RashOverlay.None) }
+        _state.update { it.copy(screen = RashScreen.TRACKS, overlay = RashOverlay.None, entryErrorMessage = null) }
     }
 
     fun openGarage() {
         sfx.playDetentTick()
-        _state.update { it.copy(screen = RashScreen.GARAGE, overlay = RashOverlay.None) }
+        _state.update { it.copy(screen = RashScreen.GARAGE, overlay = RashOverlay.None, entryErrorMessage = null) }
+    }
+
+    fun openProfile() {
+        sfx.playDetentTick()
+        _state.update { it.copy(screen = RashScreen.PROFILE, overlay = RashOverlay.None, entryErrorMessage = null) }
+    }
+
+    fun clearEntryError() {
+        _state.update { it.copy(entryErrorMessage = null) }
+    }
+
+    fun updateRiderName(rawName: String) {
+        val clean = rawName.trim().uppercase().replace(Regex("[^A-Z0-9 \\-_]"), "").take(18)
+        if (clean.isEmpty()) return
+        sfx.playDetentTick()
+        val updated = _state.value.riderProfile.copy(riderName = clean)
+        persistRiderProfile(updated)
+        _state.update { it.copy(riderProfile = updated) }
+    }
+
+    fun reinstateLicense() {
+        val s = _state.value
+        val prof = s.riderProfile
+        val cost = RashStoryline.reinstateFeeCash(prof.licensePoints, prof.licenseStatus)
+        if (cost <= 0 || s.cash < cost) {
+            sfx.playErrorSoft()
+            return
+        }
+        sfx.playUpgrade()
+        val newCash = (s.cash - cost).coerceAtLeast(0)
+        val entry = "LICENSE REINSTATED • -$${cost} CLERK FINE"
+        val updatedProf = prof.copy(
+            licensePoints = 0,
+            licenseStatus = RashLicenseStatus.VALID,
+            recentActivityLog = (listOf(entry) + prof.recentActivityLog).take(10)
+        )
+        persistRiderProfile(updatedProf)
+        _state.update {
+            it.copy(
+                cash = newCash,
+                riderProfile = updatedProf,
+                entryErrorMessage = null
+            )
+        }
+        persistEconomy()
     }
 
     fun goHome() {
@@ -2116,18 +2528,27 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         nitroHeld = false
         brakeHeld = false
         draggingSteer = false
-        _state.update { it.copy(screen = RashScreen.HOME, overlay = RashOverlay.None) }
+        joystickActive = false
+        joystickInputX = 0f
+        joystickInputY = 0f
+        joystickBraking = false
+        controlsReturnOverlay = RashOverlay.None
+        _state.update { it.copy(screen = RashScreen.HOME, overlay = RashOverlay.None, joystickDeflectionX = 0f, joystickDeflectionY = 0f) }
     }
 
     fun togglePause() {
         sfx.playDetentTick()
         nitroHeld = false
         brakeHeld = false
+        joystickActive = false
+        joystickInputX = 0f
+        joystickInputY = 0f
+        joystickBraking = false
         _state.update {
             when (it.overlay) {
                 RashOverlay.None -> {
                     sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
-                    it.copy(overlay = RashOverlay.Paused)
+                    it.copy(overlay = RashOverlay.Paused, joystickDeflectionX = 0f, joystickDeflectionY = 0f)
                 }
                 RashOverlay.Paused -> it.copy(overlay = RashOverlay.None)
                 else -> it
@@ -2140,9 +2561,19 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(overlay = RashOverlay.Settings) }
     }
 
+    fun openControls() {
+        sfx.playDetentTick()
+        val cur = _state.value.overlay
+        controlsReturnOverlay = if (cur == RashOverlay.Paused || cur == RashOverlay.Settings) cur else RashOverlay.None
+        _state.update { it.copy(overlay = RashOverlay.Controls) }
+    }
+
     fun closeOverlay() {
         sfx.playDetentTick()
-        _state.update { it.copy(overlay = RashOverlay.None) }
+        val cur = _state.value.overlay
+        val next = if (cur == RashOverlay.Controls) controlsReturnOverlay else RashOverlay.None
+        controlsReturnOverlay = RashOverlay.None
+        _state.update { it.copy(overlay = next) }
     }
 
     fun selectOrBuyBike(bikeId: Int) {
@@ -2283,6 +2714,141 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(showMap = !it.showMap) }
     }
 
+    private fun updateControlConfig(transform: (RashControlConfig) -> RashControlConfig) {
+        val next = transform(_state.value.controlConfig)
+        persistControlConfig(next)
+        _state.update { it.copy(controlConfig = next) }
+    }
+
+    fun setSteerMode(mode: RashSteerMode) {
+        sfx.playDetentTick()
+        joystickActive = false
+        joystickInputX = 0f
+        joystickInputY = 0f
+        joystickBraking = false
+        steerBtnInput = 0f
+        updateControlConfig { it.copy(steerMode = mode) }
+    }
+
+    fun setJoystickStyle(style: RashJoystickStyle) {
+        sfx.playDetentTick()
+        updateControlConfig { it.copy(joystickStyle = style) }
+    }
+
+    fun setHandedness(handedness: RashHandedness) {
+        sfx.playDetentTick()
+        updateControlConfig { it.copy(handedness = handedness) }
+    }
+
+    fun setSteerSensitivity(value: Float) {
+        updateControlConfig { it.copy(steerSensitivity = value.coerceIn(0.60f, 1.65f)) }
+    }
+
+    fun setSteerDeadzone(value: Float) {
+        updateControlConfig { it.copy(steerDeadzone = value.coerceIn(0f, 0.22f)) }
+    }
+
+    fun setControlScale(value: Float) {
+        updateControlConfig { it.copy(controlScale = value.coerceIn(0.80f, 1.25f)) }
+    }
+
+    fun setHudOpacity(value: Float) {
+        updateControlConfig { it.copy(hudOpacity = value.coerceIn(0.45f, 1.0f)) }
+    }
+
+    fun toggleRoadDrag() {
+        sfx.playDetentTick()
+        updateControlConfig { it.copy(roadDragEnabled = !it.roadDragEnabled) }
+    }
+
+    fun toggleJoystickBrakePull() {
+        sfx.playDetentTick()
+        joystickBraking = false
+        updateControlConfig { it.copy(joystickBrakePull = !it.joystickBrakePull) }
+    }
+
+    fun toggleInvertTilt() {
+        sfx.playDetentTick()
+        updateControlConfig { it.copy(invertTilt = !it.invertTilt) }
+    }
+
+    fun adjustSteerYOffset(deltaDp: Float) {
+        sfx.playDetentTick()
+        updateControlConfig { it.copy(steerYOffsetDp = (it.steerYOffsetDp + deltaDp).coerceIn(-24f, 20f)) }
+    }
+
+    fun adjustActionYOffset(deltaDp: Float) {
+        sfx.playDetentTick()
+        updateControlConfig { it.copy(actionYOffsetDp = (it.actionYOffsetDp + deltaDp).coerceIn(-24f, 20f)) }
+    }
+
+    fun applyControlPreset(preset: RashControlPreset) {
+        sfx.playHoldSwap()
+        joystickActive = false
+        joystickInputX = 0f
+        joystickInputY = 0f
+        joystickBraking = false
+        steerBtnInput = 0f
+        updateControlConfig { cur ->
+            when (preset) {
+                RashControlPreset.PRO_STICK -> RashControlConfig(
+                    steerMode = RashSteerMode.JOYSTICK,
+                    joystickStyle = RashJoystickStyle.FLOATING,
+                    handedness = RashHandedness.STANDARD,
+                    steerSensitivity = 1.08f,
+                    steerDeadzone = 0.06f,
+                    controlScale = 1.0f,
+                    hudOpacity = 0.88f,
+                    roadDragEnabled = true,
+                    joystickBrakePull = true,
+                    tiltZeroOffsetDeg = cur.tiltZeroOffsetDeg
+                )
+                RashControlPreset.ARCADE_PADS -> RashControlConfig(
+                    steerMode = RashSteerMode.BUTTONS,
+                    handedness = RashHandedness.STANDARD,
+                    steerSensitivity = 1.0f,
+                    steerDeadzone = 0.05f,
+                    controlScale = 1.05f,
+                    hudOpacity = 0.92f,
+                    roadDragEnabled = true,
+                    tiltZeroOffsetDeg = cur.tiltZeroOffsetDeg
+                )
+                RashControlPreset.GYRO_TILT -> RashControlConfig(
+                    steerMode = RashSteerMode.TILT,
+                    handedness = RashHandedness.STANDARD,
+                    steerSensitivity = 1.15f,
+                    steerDeadzone = 0.09f,
+                    controlScale = 1.0f,
+                    hudOpacity = 0.85f,
+                    roadDragEnabled = true,
+                    tiltZeroOffsetDeg = tiltRawDeg.coerceIn(-35f, 35f)
+                )
+                RashControlPreset.LEFTY_PRO -> RashControlConfig(
+                    steerMode = RashSteerMode.JOYSTICK,
+                    joystickStyle = RashJoystickStyle.FLOATING,
+                    handedness = RashHandedness.LEFT_HANDED,
+                    steerSensitivity = 1.08f,
+                    steerDeadzone = 0.06f,
+                    controlScale = 1.0f,
+                    hudOpacity = 0.88f,
+                    roadDragEnabled = true,
+                    joystickBrakePull = true,
+                    tiltZeroOffsetDeg = cur.tiltZeroOffsetDeg
+                )
+            }
+        }
+    }
+
+    fun resetControlDefaults() {
+        sfx.playDetentTick()
+        joystickActive = false
+        joystickInputX = 0f
+        joystickInputY = 0f
+        joystickBraking = false
+        steerBtnInput = 0f
+        updateControlConfig { RashControlConfig() }
+    }
+
     internal fun pauseLoopForTest() {
         loopJob?.cancel()
         loopJob = null
@@ -2301,6 +2867,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         _state.update {
             it.copy(
+                cash = max(it.cash, 600),
                 playerBikeId = bikeId,
                 ownedBikeIds = it.ownedBikeIds + bikeId,
                 equippedWeapon = weapon,
@@ -2310,6 +2877,34 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 nitroLevel = nitroLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL)
             )
         }
+    }
+
+    internal fun triggerBustForTest() {
+        finishFail("BUSTED", _state.value.raceCashEarned)
+    }
+
+    internal fun triggerFinishForTest(place: Int = 1) {
+        val s = _state.value
+        for (i in simRivals.indices) {
+            val r = simRivals[i]
+            if (!r.isCop) {
+                simRivals[i] = r.copy(z = if (i < place - 1) curTrack.lengthMeters + 50f else curTrack.lengthMeters - 40f)
+            }
+        }
+        completeRace(
+            raceTime = max(18.5f, s.raceTimeSec),
+            takedowns = s.raceTakedowns,
+            nearMisses = s.raceNearMisses,
+            combatCash = s.raceCashEarned,
+            totalTakedowns = s.totalTakedowns,
+            topSpeedEver = s.topSpeedEver
+        )
+    }
+
+    internal fun setCashForTest(amount: Int) {
+        val clamped = amount.coerceAtLeast(0)
+        prefs.edit().putInt("cash", clamped).apply()
+        _state.update { it.copy(cash = clamped) }
     }
 
     override fun onCleared() {

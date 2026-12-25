@@ -14,4 +14,8 @@
     <string name="rash_action_tracks">TRACKS</string>
     <string name="rash_action_garage">GARAGE</string>
     <string name="rash_hero_cd">Apex Rash motorcycle combat key art</string>
+    <string name="cd_controls_button">Customize controls</string>
+    <string name="cd_joystick_pad">Analog steering thumbstick</string>
+    <string name="cd_tilt_calibrate">Calibrate tilt zero angle</string>
+    <string name="rash_action_profile">PROFILE</string>
 </resources>

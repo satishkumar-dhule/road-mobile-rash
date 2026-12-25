@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.rash.RashCatalog
+import com.example.rash.RashLicenseStatus
+import com.example.rash.RashStoryline
 import com.example.rash.RashTrack
 import com.example.rash.RashUiState
 import com.example.rash.RouteForkZone
@@ -156,6 +158,27 @@ fun RashTracksScreen(
                     borderColor = Color(0x66FFCF6E),
                     tag = "tracks_view_toggle"
                 )
+            }
+
+            if (state.riderProfile.licenseStatus == RashLicenseStatus.CONFISCATED || state.entryErrorMessage != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xE02A0C16),
+                    border = BorderStroke(1.dp, Color(0xFFFF4D6D).copy(alpha = 0.78f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 2.dp)
+                        .testTag("tracks_illegal_banner")
+                ) {
+                    Text(
+                        text = state.entryErrorMessage
+                            ?: "LICENSE CONFISCATED • ILLEGAL CASH BUY-IN REQUIRED (+35% BLACK-MARKET PAYOUT)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.sp),
+                        color = Color(0xFFFFB4C0),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        maxLines = 2
+                    )
+                }
             }
 
             // World Region Filter Bar (works smoothly in both Map & List views!)
@@ -260,9 +283,14 @@ fun RashTracksScreen(
                             label = "dossierTransition"
                         ) { t ->
                             val rec = state.trackRecords[t.index] ?: TrackRecord(unlocked = t.index == 0)
+                            val entryFee = RashStoryline.entryFeeCash(t, state.riderProfile.licenseStatus, state.cash)
+                            val isIllegal = state.riderProfile.licenseStatus == RashLicenseStatus.CONFISCATED
                             SelectedTrackDossier(
                                 track = t,
                                 record = rec,
+                                isIllegal = isIllegal,
+                                entryFee = entryFee,
+                                canAfford = state.cash >= entryFee,
                                 onRace = { onSelectTrack(t.index) }
                             )
                         }
@@ -275,10 +303,13 @@ fun RashTracksScreen(
                     ) {
                         items(filteredTracks, key = { it.index }) { track ->
                             val record = state.trackRecords[track.index] ?: TrackRecord(unlocked = track.index == 0)
+                            val entryFee = RashStoryline.entryFeeCash(track, state.riderProfile.licenseStatus, state.cash)
                             TrackCard(
                                 track = track,
                                 record = record,
                                 isSelected = state.selectedTrackIndex == track.index,
+                                isIllegal = state.riderProfile.licenseStatus == RashLicenseStatus.CONFISCATED,
+                                entryFee = entryFee,
                                 onClick = { if (record.unlocked) onSelectTrack(track.index) }
                             )
                         }
@@ -294,6 +325,9 @@ fun RashTracksScreen(
 private fun SelectedTrackDossier(
     track: RashTrack,
     record: TrackRecord,
+    isIllegal: Boolean,
+    entryFee: Int,
+    canAfford: Boolean,
     onRace: () -> Unit
 ) {
     val skyRes = skyResForTrack(track)
@@ -439,6 +473,13 @@ private fun SelectedTrackDossier(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(distLabel, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             Text("PRIZE $${RashCatalog.effectivePrize(track)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF62F5A8))
+                            if (isIllegal) {
+                                Text(
+                                    text = if (entryFee > 0) "BUY-IN $$entryFee" else "SCRAP $0",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
+                                    color = if (canAfford) Color(0xFFFF8F2B) else Color(0xFFFF4D6D)
+                                )
+                            }
                         }
                         if (record.bestPlace > 0) {
                             val timeStr = if (record.bestTimeSec > 0f) " • ${String.format(java.util.Locale.US, "%.1fs", record.bestTimeSec)}" else ""
@@ -449,12 +490,17 @@ private fun SelectedTrackDossier(
                     }
 
                     RashPrimaryCta(
-                        text = if (record.unlocked) "RACE" else "LOCKED",
+                        text = when {
+                            !record.unlocked -> "LOCKED"
+                            isIllegal && entryFee > 0 -> "ILLEGAL • $$entryFee"
+                            isIllegal -> "ILLEGAL $0"
+                            else -> "RACE"
+                        },
                         onClick = onRace,
                         enabled = record.unlocked,
                         leadingIcon = if (record.unlocked) Icons.Rounded.PlayArrow else Icons.Rounded.Lock,
                         height = 48.dp,
-                        fontSizeSp = 13f,
+                        fontSizeSp = if (isIllegal) 11.5f else 13f,
                         modifier = Modifier.testTag("map_race_button")
                     )
                 }
@@ -490,6 +536,8 @@ private fun TrackCard(
     track: RashTrack,
     record: TrackRecord,
     isSelected: Boolean,
+    isIllegal: Boolean = false,
+    entryFee: Int = 0,
     onClick: () -> Unit
 ) {
     val skyRes = skyResForTrack(track)
@@ -572,6 +620,13 @@ private fun TrackCard(
                             color = track.accent
                         )
                         Text("$${RashCatalog.effectivePrize(track)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF62F5A8))
+                        if (isIllegal) {
+                            Text(
+                                text = if (entryFee > 0) "ILLEGAL $$entryFee" else "SCRAP $0",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
+                                color = Color(0xFFFF4D6D)
+                            )
+                        }
                         if (RashCatalog.isBossTrack(track.index)) {
                             Text("BOSS", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily), color = Color(0xFFFFD166))
                         }

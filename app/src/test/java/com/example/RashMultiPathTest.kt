@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.rash.RashCatalog
 import com.example.rash.RashOverlay
 import com.example.rash.RashViewModel
+import com.example.rash.RashWeapon
 import com.example.rash.RouteBranch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -62,6 +63,7 @@ class RashMultiPathTest {
         fun runForkChoice(steerDir: Float): Triple<RouteBranch, Float, Int> {
             val vm = RashViewModel(app)
             vm.pauseLoopForTest()
+            vm.equipForTest(bikeId = 8, weapon = RashWeapon.PIPE, armorLvl = 5, nitroLvl = 5)
             vm.startRace(0)
 
             val fork0 = vm.state.value.forks.first()

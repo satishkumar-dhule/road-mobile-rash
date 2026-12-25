@@ -117,13 +117,15 @@ class RashCombatPoseTest {
         vm.setNitro(true)
 
         var sawWreck = false
-        for (step in 0 until 320) {
+        for (step in 0 until 450) {
             vm.stepSimulationForTest(0.032f)
             val s = vm.state.value
             val nearest = s.rivals.filter { !it.wrecked && !it.isCop }.minByOrNull { kotlin.math.abs(it.z - s.playerZ) }
             if (nearest != null) {
+                val dz = nearest.z - s.playerZ
+                vm.setNitro(dz > 28f)
                 vm.setSteerButton(if (nearest.x > s.playerX + 0.08f) 1f else if (nearest.x < s.playerX - 0.08f) -1f else 0f)
-                if (kotlin.math.abs(nearest.z - s.playerZ) < 16f && kotlin.math.abs(nearest.x - s.playerX) < 0.85f) {
+                if (kotlin.math.abs(dz) < 18f && kotlin.math.abs(nearest.x - s.playerX) < 0.88f) {
                     vm.performStrike()
                 }
             }

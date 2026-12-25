@@ -24,10 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -52,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.rash.RashCatalog
+import com.example.rash.RashLicenseStatus
+import com.example.rash.RashStoryline
 import com.example.rash.RashUiState
 import com.example.ui.rash.gl.RashLobbyStage3D
 import com.example.ui.theme.BodyFontFamily
@@ -71,12 +75,17 @@ fun RashHomeScreen(
     onRace: () -> Unit,
     onOpenTracks: () -> Unit,
     onOpenGarage: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit,
+    onOpenControls: () -> Unit = {}
 ) {
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val track = remember(state.selectedTrackIndex) { RashCatalog.tracks.getOrElse(state.selectedTrackIndex) { RashCatalog.tracks.first() } }
     val bike = remember(state.playerBikeId) { RashCatalog.bikes.firstOrNull { it.id == state.playerBikeId } ?: RashCatalog.bikes.first() }
     val operator = remember(state.selectedOperatorId) { RashCatalog.operators.firstOrNull { it.id == state.selectedOperatorId } ?: RashCatalog.operators.first() }
+    val profile = state.riderProfile
+    val isConfiscated = profile.licenseStatus == RashLicenseStatus.CONFISCATED
+    val entryFee = RashStoryline.entryFeeCash(track, profile.licenseStatus, state.cash)
 
     Box(
         modifier = Modifier
@@ -113,10 +122,13 @@ fun RashHomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val licAccent = profile.licenseStatus.accent
                 Surface(
+                    onClick = onOpenProfile,
                     shape = RoundedCornerShape(999.dp),
-                    color = Color(0xD810141B),
-                    border = BorderStroke(1.dp, operator.accentColor.copy(alpha = 0.65f))
+                    color = if (isConfiscated) Color(0xD8290C15) else Color(0xD810141B),
+                    border = BorderStroke(1.dp, licAccent.copy(alpha = 0.72f)),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("rash_profile_button")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -127,17 +139,17 @@ fun RashHomeScreen(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(operator.accentColor)
+                                .background(licAccent)
                         )
                         Text(
-                            text = stringResource(id = R.string.rash_badge),
+                            text = if (isConfiscated) "LIC REVOKED • ACT ${profile.storyChapter}" else "ACT ${profile.storyChapter} • ${profile.licenseStatus.badge}",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = BodyFontFamily,
+                                fontFamily = DisplayFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.4.sp,
+                                letterSpacing = 1.sp,
                                 fontSize = 9.5.sp
                             ),
-                            color = RashAmberBright,
+                            color = licAccent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -146,6 +158,16 @@ fun RashHomeScreen(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     RashCashPill(formattedCash = fmt.format(state.cash))
+                    RashPillIconButton(
+                        icon = Icons.Rounded.Tune,
+                        contentDescription = stringResource(id = R.string.cd_controls_button),
+                        onClick = onOpenControls,
+                        tint = Color(0xFF62E6FF),
+                        borderColor = Color(0xFF62E6FF).copy(alpha = 0.45f),
+                        bgColor = Color(0xD810141B),
+                        iconSize = 20.dp,
+                        tag = "rash_controls_button"
+                    )
                     RashPillIconButton(
                         icon = Icons.Rounded.Settings,
                         contentDescription = stringResource(id = R.string.cd_settings_button),
@@ -458,7 +480,7 @@ fun RashHomeScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OutlinedButton(
                             onClick = onOpenTracks,
@@ -467,12 +489,13 @@ fun RashHomeScreen(
                             border = BorderStroke(1.dp, Color(0xFF343E4F)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151921))
                         ) {
-                            Icon(Icons.Rounded.Map, contentDescription = null, tint = RashAmberBright, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(Icons.Rounded.Map, contentDescription = null, tint = RashAmberBright, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 stringResource(id = R.string.rash_action_tracks),
-                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = DisplayFontFamily),
-                                color = TextPrimary
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.5.sp),
+                                color = TextPrimary,
+                                maxLines = 1
                             )
                         }
 
@@ -483,21 +506,59 @@ fun RashHomeScreen(
                             border = BorderStroke(1.dp, Color(0xFF343E4F)),
                             colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151921))
                         ) {
-                            Icon(Icons.Rounded.Build, contentDescription = null, tint = Color(0xFF62E6FF), modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(Icons.Rounded.Build, contentDescription = null, tint = Color(0xFF62E6FF), modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 stringResource(id = R.string.rash_action_garage),
-                                style = MaterialTheme.typography.labelLarge.copy(fontFamily = DisplayFontFamily),
-                                color = TextPrimary
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.5.sp),
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenProfile,
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("rash_profile_quick_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, profile.licenseStatus.accent.copy(alpha = 0.55f)),
+                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151921))
+                        ) {
+                            Icon(Icons.Rounded.Badge, contentDescription = null, tint = profile.licenseStatus.accent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                stringResource(id = R.string.rash_action_profile),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.5.sp),
+                                color = if (isConfiscated) Color(0xFFFF8FA3) else TextPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (state.entryErrorMessage != null) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFF311018),
+                            border = BorderStroke(1.dp, Color(0xFFFF4D6D)),
+                            modifier = Modifier.fillMaxWidth().testTag("home_entry_error_banner")
+                        ) {
+                            Text(
+                                text = state.entryErrorMessage,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
+                                color = Color(0xFFFFB4C0),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }
 
                     RashPrimaryCta(
-                        text = stringResource(id = R.string.rash_action_race),
+                        text = when {
+                            isConfiscated && entryFee > 0 -> "ILLEGAL RACE • $${entryFee} CASH"
+                            isConfiscated -> "ILLEGAL SCRAP RUN ($0)"
+                            else -> stringResource(id = R.string.rash_action_race)
+                        },
                         onClick = onRace,
                         trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                        fontSizeSp = 21f,
+                        fontSizeSp = if (isConfiscated) 16f else 21f,
                         height = 54.dp,
                         modifier = Modifier.fillMaxWidth().testTag("rash_race_button")
                     )

@@ -260,14 +260,16 @@ fun RoadRashCanvas(
         }
 
         // Unified Real-World Metric 3D Projection Canvas
+        val roadDragEnabled = state.controlConfig.roadDragEnabled
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(roadDragEnabled) {
+                    if (!roadDragEnabled) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = true)
                         // Never hijack touches from bottom thumb controls!
-                        if (down.position.y > size.height * 0.72f) return@awaitEachGesture
+                        if (down.position.y > size.height * 0.68f) return@awaitEachGesture
                         val w = size.width.coerceAtLeast(1).toFloat()
                         val startX = down.position.x
                         val fullRange = w * 0.24f

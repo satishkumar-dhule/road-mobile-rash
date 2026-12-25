@@ -22,6 +22,7 @@ import com.example.rash.RashViewModel
 import com.example.ui.rash.RashGarageScreen
 import com.example.ui.rash.RashHomeScreen
 import com.example.ui.rash.RashOverlayHost
+import com.example.ui.rash.RashProfileScreen
 import com.example.ui.rash.RashRaceScreen
 import com.example.ui.rash.RashTracksScreen
 import com.example.ui.theme.ApexRashTheme
@@ -51,7 +52,9 @@ class MainActivity : ComponentActivity() {
                                 onRace = { vm.startRace(state.selectedTrackIndex) },
                                 onOpenTracks = vm::openTracks,
                                 onOpenGarage = vm::openGarage,
-                                onOpenSettings = vm::openSettings
+                                onOpenProfile = vm::openProfile,
+                                onOpenSettings = vm::openSettings,
+                                onOpenControls = vm::openControls
                             )
 
                             RashScreen.TRACKS -> RashTracksScreen(
@@ -69,6 +72,13 @@ class MainActivity : ComponentActivity() {
                                 onUpgrade = vm::upgradeStat
                             )
 
+                            RashScreen.PROFILE -> RashProfileScreen(
+                                state = state,
+                                onBack = vm::goHome,
+                                onReinstateLicense = vm::reinstateLicense,
+                                onUpdateRiderName = vm::updateRiderName
+                            )
+
                             RashScreen.RACE -> RashRaceScreen(
                                 state = state,
                                 onBack = vm::togglePause,
@@ -81,7 +91,11 @@ class MainActivity : ComponentActivity() {
                                 onSetBrake = vm::setBrake,
                                 onTogglePause = vm::togglePause,
                                 onCycleCamera = vm::cycleCameraView,
-                                onToggleMap = vm::toggleMinimap
+                                onToggleMap = vm::toggleMinimap,
+                                onJoystickMove = vm::onJoystickMove,
+                                onJoystickRelease = vm::onJoystickRelease,
+                                onTiltSample = vm::onTiltSample,
+                                onCalibrateTiltZero = vm::calibrateTiltZero
                             )
                         }
                     }
@@ -93,6 +107,7 @@ class MainActivity : ComponentActivity() {
                         onNextTrack = { idx -> vm.startRace(idx) },
                         onOpenTracks = vm::openTracks,
                         onOpenGarage = vm::openGarage,
+                        onOpenProfile = vm::openProfile,
                         onGoHome = vm::goHome,
                         onOpenSettings = vm::openSettings,
                         onCloseOverlay = vm::closeOverlay,
@@ -100,7 +115,24 @@ class MainActivity : ComponentActivity() {
                         onToggleHaptics = vm::toggleHaptics,
                         onToggleCalmMode = vm::toggleCalmMode,
                         onSfxVolumeChange = vm::setSfxVolume,
-                        onHapticIntensityChange = vm::setHapticIntensity
+                        onHapticIntensityChange = vm::setHapticIntensity,
+                        onOpenControls = vm::openControls,
+                        onSelectSteerMode = vm::setSteerMode,
+                        onSelectJoystickStyle = vm::setJoystickStyle,
+                        onSelectHandedness = vm::setHandedness,
+                        onSteerSensitivityChange = vm::setSteerSensitivity,
+                        onSteerDeadzoneChange = vm::setSteerDeadzone,
+                        onControlScaleChange = vm::setControlScale,
+                        onHudOpacityChange = vm::setHudOpacity,
+                        onToggleRoadDrag = vm::toggleRoadDrag,
+                        onToggleJoystickBrakePull = vm::toggleJoystickBrakePull,
+                        onToggleInvertTilt = vm::toggleInvertTilt,
+                        onTiltSample = vm::onTiltSample,
+                        onCalibrateTiltZero = vm::calibrateTiltZero,
+                        onAdjustSteerY = vm::adjustSteerYOffset,
+                        onAdjustActionY = vm::adjustActionYOffset,
+                        onApplyControlPreset = vm::applyControlPreset,
+                        onResetControlDefaults = vm::resetControlDefaults
                     )
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +46,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +69,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,7 +102,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.rash.RashCatalog
+import com.example.rash.RashControlPreset
+import com.example.rash.RashHandedness
+import com.example.rash.RashJoystickStyle
 import com.example.rash.RashOverlay
+import com.example.rash.RashScreen
+import com.example.rash.RashSteerMode
 import com.example.rash.RashUiState
 import com.example.rash.RashWeapon
 import com.example.rash.RouteBranch
@@ -129,11 +136,22 @@ fun RashRaceScreen(
     onSetBrake: (Boolean) -> Unit,
     onTogglePause: () -> Unit,
     onCycleCamera: () -> Unit = {},
-    onToggleMap: () -> Unit = {}
+    onToggleMap: () -> Unit = {},
+    onJoystickMove: (Float, Float) -> Unit = { _, _ -> },
+    onJoystickRelease: () -> Unit = {},
+    onTiltSample: (Float) -> Unit = {},
+    onCalibrateTiltZero: () -> Unit = {}
 ) {
     BackHandler(onBack = onTogglePause)
     val rivalInRange = state.canStrikeLeft || state.canStrikeRight
     val curTrack = RashCatalog.tracks.getOrElse(state.selectedTrackIndex) { RashCatalog.tracks.first() }
+    val ctrl = state.controlConfig
+
+    // Real DisplayManager-calibrated gravity/accelerometer steering when TILT mode is active
+    RashTiltSensorEffect(
+        enabled = state.screen == RashScreen.RACE && state.overlay is RashOverlay.None && ctrl.steerMode == RashSteerMode.TILT,
+        onTiltDeg = onTiltSample
+    )
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0C10))) {
         val overlayActive = state.overlay !is RashOverlay.None
@@ -885,7 +903,7 @@ fun RashRaceScreen(
             }
         }
 
-        // 3. Ergonomic Two-Thumb Split Action Deck (LEFT: Steer Pads | RIGHT: Combat + Nitro/Brake)
+        // 3. Customizable Two-Thumb Split Action Deck (Joystick / Touch Pads / Tilt + Handedness + Scale & Opacity)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -920,13 +938,18 @@ fun RashRaceScreen(
                     )
                 }
             } else if (state.playerZ < 120f) {
+                val tipText = when (ctrl.steerMode) {
+                    RashSteerMode.JOYSTICK -> if (ctrl.joystickBrakePull) "THUMBSTICK TO STEER • PULL DOWN BRAKE • TAP KICK / STRIKE" else "THUMBSTICK TO STEER • HOLD NITRO • TAP KICK / STRIKE"
+                    RashSteerMode.BUTTONS -> "HOLD ◀ ▶ OR DRAG ROAD TO STEER  •  TAP KICK / STRIKE BESIDE RIVALS"
+                    RashSteerMode.TILT -> "TILT PHONE TO STEER • TAP CALIBRATE TO ZERO • TAP KICK / STRIKE"
+                }
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color(0xA6080C14),
                     border = BorderStroke(0.8.dp, Color(0x28FFFFFF))
                 ) {
                     Text(
-                        text = "HOLD ◀ ▶ OR DRAG ROAD TO STEER  •  TAP KICK / STRIKE BESIDE RIVALS",
+                        text = tipText,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.5.sp),
                         color = Color.White.copy(alpha = 0.88f),
                         maxLines = 1,
@@ -935,20 +958,25 @@ fun RashRaceScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                // LEFT THUMB: Bold, multi-touch holdable Steering Pads + compact Brake
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val ctrlScale = ctrl.controlScale.coerceIn(0.80f, 1.25f)
+            val hudAlpha = ctrl.hudOpacity.coerceIn(0.45f, 1.0f)
+            val isLefty = ctrl.handedness == RashHandedness.LEFT_HANDED
+
+            val steerDeck = @Composable {
+                Column(
+                    modifier = Modifier.offset(y = ctrl.steerYOffsetDp.dp),
+                    horizontalAlignment = if (isLefty) Alignment.End else Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val brakeWidth = (128f * ctrlScale).coerceIn(106f, 160f).dp
+                    val brakeHeight = (48f * ctrlScale).coerceAtLeast(48f).dp
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (state.isBraking) Color(0xCC6E1820) else Color(0x940D131D),
-                        border = BorderStroke(1.dp, if (state.isBraking) Color(0xFFFF4242) else Color(0x38FFFFFF)),
+                        color = if (state.isBraking) Color(0xCC6E1820) else Color(0xFF0D131D).copy(alpha = 0.65f * hudAlpha),
+                        border = BorderStroke(1.dp, if (state.isBraking) Color(0xFFFF4242) else Color(0xFFFFFFFF).copy(alpha = 0.24f * hudAlpha)),
                         modifier = Modifier
-                            .width(136.dp)
-                            .height(48.dp)
+                            .width(brakeWidth)
+                            .height(brakeHeight)
                             .clip(RoundedCornerShape(12.dp))
                             .pointerInput(Unit) {
                                 awaitEachGesture {
@@ -977,29 +1005,68 @@ fun RashRaceScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SteerPad(
-                            isLeft = true,
-                            active = state.steerButtonDir < -0.5f,
-                            onPress = { onSteerButton(-1f) },
-                            onRelease = { onSteerButton(0f) },
-                            modifier = Modifier.testTag("rash_steer_left")
-                        )
-                        SteerPad(
-                            isLeft = false,
-                            active = state.steerButtonDir > 0.5f,
-                            onPress = { onSteerButton(1f) },
-                            onRelease = { onSteerButton(0f) },
-                            modifier = Modifier.testTag("rash_steer_right")
-                        )
+                    when (ctrl.steerMode) {
+                        RashSteerMode.JOYSTICK -> {
+                            AnalogSteerJoystick(
+                                style = ctrl.joystickStyle,
+                                deadzone = ctrl.steerDeadzone,
+                                brakePullEnabled = ctrl.joystickBrakePull,
+                                isBraking = state.isBraking,
+                                isNitroActive = state.isNitroActive,
+                                hudOpacity = hudAlpha,
+                                padSize = (136f * ctrlScale).coerceIn(112f, 170f).dp,
+                                onMove = onJoystickMove,
+                                onRelease = onJoystickRelease,
+                                modifier = Modifier.testTag("rash_analog_joystick")
+                            )
+                        }
+                        RashSteerMode.BUTTONS -> {
+                            val padW = (64f * ctrlScale).coerceAtLeast(52f).dp
+                            val padH = (60f * ctrlScale).coerceAtLeast(48f).dp
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SteerPad(
+                                    isLeft = true,
+                                    active = state.steerButtonDir < -0.5f,
+                                    hudOpacity = hudAlpha,
+                                    onPress = { onSteerButton(-1f) },
+                                    onRelease = { onSteerButton(0f) },
+                                    modifier = Modifier.width(padW).height(padH).testTag("rash_steer_left")
+                                )
+                                SteerPad(
+                                    isLeft = false,
+                                    active = state.steerButtonDir > 0.5f,
+                                    hudOpacity = hudAlpha,
+                                    onPress = { onSteerButton(1f) },
+                                    onRelease = { onSteerButton(0f) },
+                                    modifier = Modifier.width(padW).height(padH).testTag("rash_steer_right")
+                                )
+                            }
+                        }
+                        RashSteerMode.TILT -> {
+                            TiltSteerHudWidget(
+                                liveTiltDeg = state.liveTiltDeg,
+                                zeroOffsetDeg = ctrl.tiltZeroOffsetDeg,
+                                invertTilt = ctrl.invertTilt,
+                                hudOpacity = hudAlpha,
+                                onCalibrate = onCalibrateTiltZero
+                            )
+                        }
                     }
                 }
+            }
 
-                // RIGHT THUMB: Combat (KICK + WEAPON) over Hold NITRO
+            val combatDeck = @Composable {
                 Column(
-                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier.offset(y = ctrl.actionYOffsetDp.dp),
+                    horizontalAlignment = if (isLefty) Alignment.Start else Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val kickW = (86f * ctrlScale).coerceAtLeast(72f).dp
+                    val strikeW = (92f * ctrlScale).coerceAtLeast(76f).dp
+                    val combatH = (58f * ctrlScale).coerceAtLeast(48f).dp
+                    val nitroW = (186f * ctrlScale).coerceIn(154f, 224f).dp
+                    val nitroH = (52f * ctrlScale).coerceAtLeast(48f).dp
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val lockHint = when {
                             state.canStrikeLeft && !state.canStrikeRight -> "◀"
@@ -1014,8 +1081,9 @@ fun RashRaceScreen(
                             accent = Amber,
                             glow = rivalInRange,
                             activePulse = if (state.attackIsKick) state.attackAnim else 0f,
+                            hudOpacity = hudAlpha,
                             onClick = onKick,
-                            modifier = Modifier.width(88.dp).testTag("rash_kick_button")
+                            modifier = Modifier.width(kickW).height(combatH).testTag("rash_kick_button")
                         )
                         CombatButton(
                             label = if (lockHint != null) "${state.equippedWeapon.displayName} $lockHint" else state.equippedWeapon.displayName,
@@ -1024,22 +1092,23 @@ fun RashRaceScreen(
                             accent = state.equippedWeapon.accent,
                             glow = rivalInRange,
                             activePulse = if (!state.attackIsKick) state.attackAnim else 0f,
+                            hudOpacity = hudAlpha,
                             onClick = onStrike,
-                            modifier = Modifier.width(94.dp).testTag("rash_strike_button")
+                            modifier = Modifier.width(strikeW).height(combatH).testTag("rash_strike_button")
                         )
                     }
 
                     val nitroFrac = state.nitroFuel.coerceIn(0f, 1f)
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = Color(0xA807131C),
+                        color = Color(0xFF07131C).copy(alpha = 0.72f * hudAlpha),
                         border = BorderStroke(
                             if (state.isNitroActive) 2.dp else 1.25.dp,
-                            NitroCyan.copy(alpha = if (nitroFrac > 0.1f) 0.92f else 0.35f)
+                            NitroCyan.copy(alpha = (if (nitroFrac > 0.1f) 0.92f else 0.35f) * hudAlpha)
                         ),
                         modifier = Modifier
-                            .width(186.dp)
-                            .height(52.dp)
+                            .width(nitroW)
+                            .height(nitroH)
                             .clip(RoundedCornerShape(14.dp))
                             .pointerInput(Unit) {
                                 awaitEachGesture {
@@ -1060,7 +1129,6 @@ fun RashRaceScreen(
                             .testTag("rash_nitro_button")
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            // Live in-button fuel gauge bar under the player's thumb
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
@@ -1096,6 +1164,20 @@ fun RashRaceScreen(
                             }
                         }
                     }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                if (isLefty) {
+                    combatDeck()
+                    steerDeck()
+                } else {
+                    steerDeck()
+                    combatDeck()
                 }
             }
         }
@@ -1137,17 +1219,17 @@ private fun LabeledMicroBar(
 private fun SteerPad(
     isLeft: Boolean,
     active: Boolean,
+    hudOpacity: Float = 0.90f,
     onPress: () -> Unit,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val alpha = hudOpacity.coerceIn(0.45f, 1.0f)
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (active) Amber.copy(alpha = 0.34f) else Color(0x940D131D),
-        border = BorderStroke(if (active) 2.dp else 1.1.dp, if (active) AmberBright else Color(0x38FFFFFF)),
+        color = if (active) Amber.copy(alpha = 0.38f) else Color(0xFF0D131D).copy(alpha = 0.65f * alpha),
+        border = BorderStroke(if (active) 2.dp else 1.1.dp, if (active) AmberBright else Color(0xFFFFFFFF).copy(alpha = 0.24f * alpha)),
         modifier = modifier
-            .width(64.dp)
-            .height(60.dp)
             .clip(RoundedCornerShape(16.dp))
             .pointerInput(isLeft) {
                 awaitEachGesture {
@@ -1170,7 +1252,7 @@ private fun SteerPad(
             Icon(
                 imageVector = if (isLeft) Icons.AutoMirrored.Rounded.ArrowBack else Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = if (isLeft) "Steer left" else "Steer right",
-                tint = if (active) Color.White else AmberBright,
+                tint = if (active) Color.White else AmberBright.copy(alpha = alpha),
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -1209,23 +1291,24 @@ private fun CombatButton(
     accent: Color,
     glow: Boolean,
     activePulse: Float,
+    hudOpacity: Float = 0.90f,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val active = activePulse > 0.08f
+    val alpha = hudOpacity.coerceIn(0.45f, 1.0f)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = when {
-            active -> accent.copy(alpha = 0.42f)
-            glow -> accent.copy(alpha = 0.28f)
-            else -> Color(0xA60D131D)
+            active -> accent.copy(alpha = 0.44f)
+            glow -> accent.copy(alpha = 0.30f)
+            else -> Color(0xFF0D131D).copy(alpha = 0.72f * alpha)
         },
         border = BorderStroke(
             if (glow || active) 2.dp else 1.1.dp,
-            if (glow || active) accent else accent.copy(alpha = 0.48f)
+            if (glow || active) accent else accent.copy(alpha = 0.54f * alpha)
         ),
         modifier = modifier
-            .height(58.dp)
             .scale(if (active) 0.94f else 1f)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
@@ -1342,6 +1425,7 @@ fun RashOverlayHost(
     onNextTrack: (Int) -> Unit,
     onOpenTracks: () -> Unit,
     onOpenGarage: () -> Unit,
+    onOpenProfile: () -> Unit = {},
     onGoHome: () -> Unit,
     onOpenSettings: () -> Unit,
     onCloseOverlay: () -> Unit,
@@ -1349,10 +1433,37 @@ fun RashOverlayHost(
     onToggleHaptics: () -> Unit,
     onToggleCalmMode: () -> Unit = {},
     onSfxVolumeChange: (Float) -> Unit = {},
-    onHapticIntensityChange: (Float) -> Unit = {}
+    onHapticIntensityChange: (Float) -> Unit = {},
+    onOpenControls: () -> Unit = {},
+    onSelectSteerMode: (RashSteerMode) -> Unit = {},
+    onSelectJoystickStyle: (RashJoystickStyle) -> Unit = {},
+    onSelectHandedness: (RashHandedness) -> Unit = {},
+    onSteerSensitivityChange: (Float) -> Unit = {},
+    onSteerDeadzoneChange: (Float) -> Unit = {},
+    onControlScaleChange: (Float) -> Unit = {},
+    onHudOpacityChange: (Float) -> Unit = {},
+    onToggleRoadDrag: () -> Unit = {},
+    onToggleJoystickBrakePull: () -> Unit = {},
+    onToggleInvertTilt: () -> Unit = {},
+    onTiltSample: (Float) -> Unit = {},
+    onCalibrateTiltZero: () -> Unit = {},
+    onAdjustSteerY: (Float) -> Unit = {},
+    onAdjustActionY: (Float) -> Unit = {},
+    onApplyControlPreset: (RashControlPreset) -> Unit = {},
+    onResetControlDefaults: () -> Unit = {}
 ) {
     val overlay = state.overlay
     if (overlay is RashOverlay.None) return
+
+    BackHandler(enabled = overlay is RashOverlay.Settings || overlay is RashOverlay.Controls) {
+        onCloseOverlay()
+    }
+
+    // Keep hardware tilt sensor live while in Controls Studio for real-time zero calibration
+    RashTiltSensorEffect(
+        enabled = overlay is RashOverlay.Controls && state.controlConfig.steerMode == RashSteerMode.TILT,
+        onTiltDeg = onTiltSample
+    )
 
     val enterProgress = remember(overlay) { Animatable(0f) }
     LaunchedEffect(overlay) {
@@ -1364,7 +1475,7 @@ fun RashOverlayHost(
     }
     val modalAccent = when (overlay) {
         RashOverlay.Paused -> Amber
-        RashOverlay.Settings -> NitroCyan
+        RashOverlay.Settings, RashOverlay.Controls -> NitroCyan
         is RashOverlay.RaceFinish -> if (overlay.place <= 3) AmberBright else Color(0xFF62F5A8)
         is RashOverlay.RaceFail -> Color(0xFFFF4B4B)
         RashOverlay.None -> Color(0x45FFFFFF)
@@ -1375,33 +1486,50 @@ fun RashOverlayHost(
             .fillMaxSize()
             .alpha(enterProgress.value)
             .background(Color(0x96040810))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) {
-                if (overlay is RashOverlay.Settings) onCloseOverlay()
-                if (overlay is RashOverlay.Paused) onResume()
-            }
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() }
+                ) {
+                    if (overlay is RashOverlay.Settings || overlay is RashOverlay.Controls) onCloseOverlay()
+                    if (overlay is RashOverlay.Paused) onResume()
+                }
+        )
         val cardScale = 0.94f + 0.06f * enterProgress.value
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.25.dp, modalAccent.copy(alpha = 0.62f)),
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 420.dp)
+                .widthIn(max = if (overlay is RashOverlay.Controls) 460.dp else 420.dp)
                 .scale(cardScale)
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xF0151C28), Color(0xF40B0F17))
-                    )
-                )
-                .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
         ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(24.dp))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = {}
+                    )
+            )
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.25.dp, modalAccent.copy(alpha = 0.62f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xF0151C28), Color(0xF40B0F17))
+                        )
+                    )
+            ) {
             when (overlay) {
                 RashOverlay.None -> Unit
 
@@ -1420,9 +1548,10 @@ fun RashOverlayHost(
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             RashSecondaryModalButton("RESTART", onRetry, TextPrimary, Modifier.weight(1f))
-                            RashSecondaryModalButton("GARAGE", onOpenGarage, AmberBright, Modifier.weight(1f))
+                            RashSecondaryModalButton("CONTROLS", onOpenControls, NitroCyan, Modifier.weight(1f).testTag("pause_controls_button"))
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RashSecondaryModalButton("GARAGE", onOpenGarage, AmberBright, Modifier.weight(1f))
                             RashSecondaryModalButton("SOUND", onOpenSettings, TextSecondary, Modifier.weight(1f))
                             RashSecondaryModalButton("MENU", onGoHome, TextSecondary, Modifier.weight(1f))
                         }
@@ -1442,7 +1571,7 @@ fun RashOverlayHost(
                             )
                         }
                         HorizontalDivider(color = NitroCyan.copy(alpha = 0.22f))
-                        RashSwitchRow(Icons.Rounded.VolumeUp, "Combat & Engine SFX", state.soundEnabled, onToggleSound, "rash_sound_switch")
+                        RashSwitchRow(Icons.AutoMirrored.Rounded.VolumeUp, "Combat & Engine SFX", state.soundEnabled, onToggleSound, "rash_sound_switch")
                         if (state.soundEnabled) {
                             RashIntensitySlider("SFX Volume", state.sfxVolume, Amber, onSfxVolumeChange, "rash_sfx_slider")
                         }
@@ -1451,115 +1580,89 @@ fun RashOverlayHost(
                             RashIntensitySlider("Haptic Intensity", state.hapticIntensity, NitroCyan, onHapticIntensityChange, "rash_haptics_slider")
                         }
                         RashSwitchRow(Icons.Rounded.AccessibilityNew, "Calm Mode (Less Shake/Flash)", state.calmMode, onToggleCalmMode, "rash_calm_switch")
+
+                        // Direct launch into Mobile Control Customization & Joystick Studio
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFF0D121B),
-                            border = BorderStroke(1.dp, Color(0x24FFFFFF)),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFF0D1521),
+                            border = BorderStroke(1.dp, NitroCyan.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onOpenControls)
+                                .testTag("settings_open_controls_button")
                         ) {
-                            Text(
-                                text = "CONTROLS  •  Hold ◀ ▶ or drag road to steer  •  Tap KICK / STRIKE beside rivals  •  Hold NITRO for boost",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = BodyFontFamily, fontSize = 10.sp, lineHeight = 14.sp),
-                                color = TextSecondary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = NitroCyan, modifier = Modifier.size(20.dp))
+                                    Column {
+                                        Text("MOBILE CONTROLS & JOYSTICK", style = MaterialTheme.typography.labelLarge.copy(fontFamily = DisplayFontFamily), color = Color.White)
+                                        Text(
+                                            "${state.controlConfig.steerMode.label} • ${state.controlConfig.handedness.label} • ${(state.controlConfig.steerSensitivity * 100).toInt()}% SENS",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                            color = NitroCyan
+                                        )
+                                    }
+                                }
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = NitroCyan, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
+                }
+
+                RashOverlay.Controls -> {
+                    RashControlsStudioModal(
+                        state = state,
+                        onClose = onCloseOverlay,
+                        onSelectSteerMode = onSelectSteerMode,
+                        onSelectJoystickStyle = onSelectJoystickStyle,
+                        onSelectHandedness = onSelectHandedness,
+                        onSensitivityChange = onSteerSensitivityChange,
+                        onDeadzoneChange = onSteerDeadzoneChange,
+                        onScaleChange = onControlScaleChange,
+                        onOpacityChange = onHudOpacityChange,
+                        onToggleRoadDrag = onToggleRoadDrag,
+                        onToggleJoystickBrakePull = onToggleJoystickBrakePull,
+                        onToggleInvertTilt = onToggleInvertTilt,
+                        onCalibrateTiltZero = onCalibrateTiltZero,
+                        onAdjustSteerY = onAdjustSteerY,
+                        onAdjustActionY = onAdjustActionY,
+                        onApplyPreset = onApplyControlPreset,
+                        onResetDefaults = onResetControlDefaults
+                    )
                 }
 
                 is RashOverlay.RaceFinish -> {
-                    val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
-                    val suffix = when (overlay.place) {
-                        1 -> "ST"
-                        2 -> "ND"
-                        3 -> "RD"
-                        else -> "TH"
-                    }
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(60.dp).clip(CircleShape).background(Color(0xFF2B1C0E)).border(1.5.dp, AmberBright, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = AmberBright, modifier = Modifier.size(32.dp))
-                        }
-                        Text("${overlay.place}$suffix PLACE!", style = MaterialTheme.typography.headlineLarge.copy(fontFamily = DisplayFontFamily), color = if (overlay.place <= 3) AmberBright else TextPrimary)
-                        Text("${overlay.trackName} • ${String.format(Locale.US, "%.1fs", overlay.raceTimeSec)}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-
-                        Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF0E141F), border = BorderStroke(1.dp, Color(0xFF2A3648)), modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("TOTAL EARNED", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp), color = TextSecondary)
-                                Text("+$${fmt.format(overlay.totalCashEarned)}", style = MaterialTheme.typography.displayMedium.copy(fontFamily = DisplayFontFamily), color = Color(0xFF62F5A8))
-                                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    Text("${overlay.takedowns} TAKEDOWNS", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily), color = AmberBright)
-                                    Text("${overlay.nearMisses} NEAR MISSES", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily), color = NitroCyan)
-                                }
-                                if (overlay.newBestTime || overlay.bossDefeated || overlay.dailyBountyBonus > 0) {
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        if (overlay.newBestTime) TelemetryChip("NEW PB!", Color(0xFF62F5A8), Color(0xD80A261B))
-                                        if (overlay.bossDefeated) TelemetryChip("BOSS KO!", Color(0xFFFFD166), Color(0xD83B1A06))
-                                        if (overlay.dailyBountyBonus > 0) TelemetryChip("BOUNTY +$${overlay.dailyBountyBonus}", NitroCyan, Color(0xD80A2130))
-                                    }
-                                }
-                            }
-                        }
-
-                        if (overlay.hasNextTrack) {
-                            RashPrimaryCta(
-                                text = "NEXT TRACK",
-                                leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                                onClick = { onNextTrack(overlay.trackIndex + 1) },
-                                modifier = Modifier.fillMaxWidth().testTag("rash_next_track_button")
-                            )
-                        } else {
-                            RashPrimaryCta(
-                                text = "RACE AGAIN",
-                                leadingIcon = Icons.Rounded.Refresh,
-                                onClick = onRetry,
-                                modifier = Modifier.fillMaxWidth().testTag("rash_retry_button")
-                            )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RashSecondaryModalButton("GARAGE", onOpenGarage, AmberBright, Modifier.weight(1f))
-                            RashSecondaryModalButton("TRACKS", onOpenTracks, TextPrimary, Modifier.weight(1f))
-                        }
-                    }
+                    RashRaceFinishModal(
+                        state = state,
+                        overlay = overlay,
+                        onNextTrack = onNextTrack,
+                        onRetry = onRetry,
+                        onOpenGarage = onOpenGarage,
+                        onOpenTracks = onOpenTracks,
+                        onOpenProfile = onOpenProfile
+                    )
                 }
 
                 is RashOverlay.RaceFail -> {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(60.dp).clip(CircleShape).background(Color(0xFF2B1014)).border(1.5.dp, Color(0xFFFF4B4B), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Warning, contentDescription = null, tint = Color(0xFFFF4B4B), modifier = Modifier.size(30.dp))
-                        }
-                        Text(overlay.reason, style = MaterialTheme.typography.headlineLarge.copy(fontFamily = DisplayFontFamily, letterSpacing = 2.5.sp), color = Color(0xFFFF4B4B))
-                        Text("${overlay.trackName} • ${overlay.progressPct}% complete", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        Text("Kept $${overlay.cashKept} from ${overlay.takedowns} takedowns", style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily), color = Color(0xFF62F5A8))
-                        RashPrimaryCta(
-                            text = "RETRY RACE",
-                            leadingIcon = Icons.Rounded.Refresh,
-                            onClick = onRetry,
-                            modifier = Modifier.fillMaxWidth().testTag("rash_fail_retry")
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RashSecondaryModalButton("UPGRADE", onOpenGarage, AmberBright, Modifier.weight(1f))
-                            RashSecondaryModalButton("MENU", onGoHome, TextSecondary, Modifier.weight(1f))
-                        }
-                    }
+                    RashRaceFailModal(
+                        state = state,
+                        overlay = overlay,
+                        onRetry = onRetry,
+                        onOpenGarage = onOpenGarage,
+                        onOpenProfile = onOpenProfile,
+                        onGoHome = onGoHome
+                    )
                 }
+            }
             }
         }
     }
