@@ -1,0 +1,6 @@
+{
+  "name": "Apex Rash",
+  "description": "High-speed pseudo-3D motorcycle combat racing with curved coastal & canyon highways, rival takedowns, chain & pipe weapons, nitro afterburners, police chases, and garage bike upgrades.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

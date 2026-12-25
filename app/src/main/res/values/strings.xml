@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Apex Rash</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_settings_button">Settings</string>
+    <string name="cd_pause_button">Pause race</string>
+    <string name="cd_kick_button">Kick rival</string>
+    <string name="cd_strike_button">Strike with weapon</string>
+    <string name="cd_nitro_button">Activate nitro boost</string>
+    <string name="cd_brake_button">Brake</string>
+    <string name="rash_badge">STREET COMBAT CIRCUIT</string>
+    <string name="rash_title">APEX RASH</string>
+    <string name="rash_tagline">Lean hard. Swing steel. Outrun the sirens.</string>
+    <string name="rash_action_race">RACE</string>
+    <string name="rash_action_tracks">TRACKS</string>
+    <string name="rash_action_garage">GARAGE</string>
+    <string name="rash_hero_cd">Apex Rash motorcycle combat key art</string>
+</resources>
