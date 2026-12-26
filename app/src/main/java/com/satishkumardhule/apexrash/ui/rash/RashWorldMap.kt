@@ -256,6 +256,12 @@ internal fun RashWorldMapPanel(
                     )
                     val arcList = if (activeRegion == "ALL") interactivePins else visibleTracks
                     onDrawBehind {
+                        // 3D globe overlay drawn beneath the flat map
+                        val selMx = selTrack?.mapX ?: 0.5f
+                        val selMy = selTrack?.mapY ?: 0.5f
+                        val selAcc = selTrack?.accent ?: RashCyan
+                        drawTracks3DGlobe(selMx, selMy, selAcc, 0f, w, h)
+
                         // Subtle radial atmospheric glow for visual depth
                         drawRect(brush = centerGlow)
 

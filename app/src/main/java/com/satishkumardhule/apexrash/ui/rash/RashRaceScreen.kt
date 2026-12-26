@@ -91,6 +91,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -252,6 +253,23 @@ fun RashRaceScreen(
                     .background(if (oncomingSide < 0) OncomingEdgeLeftBrush else OncomingEdgeRightBrush)
             )
         }
+
+        // Boss duel 3D HUD widget
+        Spacer(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .size(width = 160.dp, height = 54.dp)
+                .padding(top = 2.dp)
+                .drawWithCache {
+                    onDrawBehind {
+                        drawBoss3DDuel(
+                            bossAccent = activeOp.accentColor,
+                            playerAccent = RashGold,
+                            timeSec = 0f
+                        )
+                    }
+                }
+        )
 
         // 2. Slim Uncluttered Top Telemetry HUD (360dp-safe!)
         Column(
