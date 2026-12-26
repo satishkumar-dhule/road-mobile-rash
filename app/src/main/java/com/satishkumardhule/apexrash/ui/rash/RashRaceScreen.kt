@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -128,6 +129,20 @@ import java.util.Locale
 private val Amber = Color(0xFFFF8F2B)
 private val AmberBright = Color(0xFFFFCF6E)
 private val NitroCyan = Color(0xFF4BE3FF)
+private val TopCinemaScrimBrush = Brush.verticalGradient(
+    0.0f to Color(0x9904060A),
+    0.65f to Color(0x4404060A),
+    1.0f to Color.Transparent
+)
+private val NitroActiveBrush = Brush.horizontalGradient(
+    listOf(Color(0xDD0B7A9E), Color(0xEE2CD8FF))
+)
+private val NitroIdleBrush = Brush.horizontalGradient(
+    listOf(Color(0x660B4E69), Color(0x88159BC4))
+)
+private val ModalSurfaceBrush = Brush.verticalGradient(
+    listOf(Color(0xF0151C28), Color(0xF40B0F17))
+)
 
 @Composable
 fun RashRaceScreen(
@@ -150,7 +165,7 @@ fun RashRaceScreen(
 ) {
     BackHandler(onBack = onTogglePause)
     val rivalInRange = state.canStrikeLeft || state.canStrikeRight
-    val curTrack = RashCatalog.tracks.getOrElse(state.selectedTrackIndex) { RashCatalog.tracks.first() }
+    val curTrack = remember(state.selectedTrackIndex) { RashCatalog.trackByIndex(state.selectedTrackIndex) }
     val ctrl = state.controlConfig
 
     // Real DisplayManager-calibrated gravity/accelerometer steering when TILT mode is active
@@ -177,13 +192,7 @@ fun RashRaceScreen(
                 .fillMaxWidth()
                 .height(126.dp)
                 .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color(0x9904060A),
-                        0.65f to Color(0x4404060A),
-                        1.0f to Color.Transparent
-                    )
-                )
+                .background(TopCinemaScrimBrush)
         )
 
         // 2. Crisp Top Motorsport Telemetry HUD
@@ -720,21 +729,23 @@ fun RashRaceScreen(
 
         // Floating combat / near-miss popups
         state.popups.forEachIndexed { idx, pop ->
-            val alpha = (1f - pop.age).coerceIn(0f, 1f)
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset { IntOffset(0, (-90 - pop.age * 70f - idx * 36f).toInt()) }
-                    .alpha(alpha),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    pop.text,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = DisplayFontFamily, letterSpacing = 1.6.sp),
-                    color = pop.color
-                )
-                if (pop.subText.isNotEmpty()) {
-                    Text(pop.subText, style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily), color = Color.White)
+            key(pop.id) {
+                val alpha = (1f - pop.age).coerceIn(0f, 1f)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset { IntOffset(0, (-90 - pop.age * 70f - idx * 36f).toInt()) }
+                        .alpha(alpha),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        pop.text,
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = DisplayFontFamily, letterSpacing = 1.6.sp),
+                        color = pop.color
+                    )
+                    if (pop.subText.isNotEmpty()) {
+                        Text(pop.subText, style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily), color = Color.White)
+                    }
                 }
             }
         }
@@ -777,8 +788,7 @@ fun RashRaceScreen(
 
         // 2a. Compact top-left PUBG-style Operator Badge & Live Elimination Kill-Feed
         val activeOp = remember(state.selectedOperatorId) {
-            com.satishkumardhule.apexrash.rash.RashCatalog.operators.firstOrNull { it.id == state.selectedOperatorId }
-                ?: com.satishkumardhule.apexrash.rash.RashCatalog.operators.first()
+            RashCatalog.operatorById(state.selectedOperatorId)
         }
         Column(
             modifier = Modifier
@@ -1140,13 +1150,7 @@ fun RashRaceScreen(
                                     .fillMaxHeight()
                                     .fillMaxWidth(fraction = nitroFrac)
                                     .background(
-                                        Brush.horizontalGradient(
-                                            if (state.isNitroActive) {
-                                                listOf(Color(0xDD0B7A9E), Color(0xEE2CD8FF))
-                                            } else {
-                                                listOf(Color(0x660B4E69), Color(0x88159BC4))
-                                            }
-                                        )
+                                        if (state.isNitroActive) NitroActiveBrush else NitroIdleBrush
                                     )
                             )
                             Row(
@@ -1533,11 +1537,7 @@ fun RashOverlayHost(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xF0151C28), Color(0xF40B0F17))
-                        )
-                    )
+                    .background(ModalSurfaceBrush)
             ) {
             when (overlay) {
                 RashOverlay.None -> Unit

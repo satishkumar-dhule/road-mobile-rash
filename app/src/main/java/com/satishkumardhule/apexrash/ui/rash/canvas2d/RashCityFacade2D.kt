@@ -19,6 +19,12 @@ import kotlin.math.roundToInt
  * limestone, and cyberpunk neon) flanking the curved highway with grounded sidewalks,
  * rooftop penthouses/spires, neon accents, and wet-avenue planar reflections.
  */
+private val NIGHT_FACADE_FILTER = ColorFilter.tint(Color(0xFF9EB4D8), BlendMode.Modulate)
+private val DAY_FACADE_FILTER = ColorFilter.tint(Color(0xFFFFE4C4), BlendMode.Modulate) // warm golden-hour sunlight matching Manhattan sky
+private val REFL_FADE_30 = Color(0xFF101620).copy(alpha = 0.30f)
+private val REFL_FADE_65 = Color(0xFF101620).copy(alpha = 0.65f)
+private val REFL_FADE_90 = Color(0xFF101620).copy(alpha = 0.90f)
+
 internal fun DrawScope.drawCityFacade2D(
     roadCenterX: Float,
     screenY: Float,
@@ -55,6 +61,10 @@ internal fun DrawScope.drawCityFacade2D(
     val innerX = roadCenterX + side * edgeOffsetM * ppmBase
     val leftPx = if (side > 0) innerX else innerX - drawW
     val topPx = screenY - drawH
+    val texW = tex.width
+    val texH = tex.height
+    val dstLeftInt = leftPx.roundToInt()
+    val dstWInt = drawW.roundToInt().coerceAtLeast(1)
 
     // Exponential Beer-Lambert aerial perspective haze matching road & vehicle depth scattering
     val fogFrac = RashAtmosphericOptics.aerialScattering(
@@ -65,32 +75,31 @@ internal fun DrawScope.drawCityFacade2D(
     )
     val shadeTint = when {
         kind == RashPropKind.BUILDING_NEON -> null
-        isNight -> ColorFilter.tint(Color(0xFF9EB4D8), BlendMode.Modulate)
-        else -> ColorFilter.tint(Color(0xFFFFE4C4), BlendMode.Modulate) // warm golden-hour sunlight matching Manhattan sky
+        isNight -> NIGHT_FACADE_FILTER
+        else -> DAY_FACADE_FILTER
     }
 
     // 1. Inverted planar reflection strictly on wet/night avenues & close foreground (zero-alloc fade bands)
     if (wetAsphalt && ppmBase > 2.0f && distM < 150f) {
         val reflH = (drawH * 0.16f).coerceAtMost(78f)
         val reflAlpha = ((1f - fogFrac) * 0.20f).coerceIn(0f, 0.20f)
-        val tileSrcH = (tex.height * (reflH / drawW).coerceIn(0.25f, 1f)).roundToInt().coerceIn(1, tex.height)
+        val tileSrcH = (texH * (reflH / drawW).coerceIn(0.25f, 1f)).roundToInt().coerceIn(1, texH)
         withTransform({
             scale(scaleX = 1f, scaleY = -1f, pivot = Offset(leftPx + drawW * 0.5f, screenY))
         }) {
             drawImage(
                 image = tex,
-                srcOffset = IntOffset(0, tex.height - tileSrcH),
-                srcSize = IntSize(tex.width, tileSrcH),
-                dstOffset = IntOffset(leftPx.roundToInt(), (screenY - reflH).roundToInt()),
-                dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), reflH.roundToInt().coerceAtLeast(1)),
+                srcOffset = IntOffset(0, texH - tileSrcH),
+                srcSize = IntSize(texW, tileSrcH),
+                dstOffset = IntOffset(dstLeftInt, (screenY - reflH).roundToInt()),
+                dstSize = IntSize(dstWInt, reflH.roundToInt().coerceAtLeast(1)),
                 alpha = reflAlpha,
                 filterQuality = FilterQuality.Low
             )
         }
-        val fadeBase = Color(0xFF101620)
-        drawRect(fadeBase.copy(alpha = 0.30f), Offset(leftPx, screenY), Size(drawW, reflH * 0.45f))
-        drawRect(fadeBase.copy(alpha = 0.65f), Offset(leftPx, screenY + reflH * 0.45f), Size(drawW, reflH * 0.30f))
-        drawRect(fadeBase.copy(alpha = 0.90f), Offset(leftPx, screenY + reflH * 0.75f), Size(drawW, reflH * 0.25f))
+        drawRect(REFL_FADE_30, Offset(leftPx, screenY), Size(drawW, reflH * 0.45f))
+        drawRect(REFL_FADE_65, Offset(leftPx, screenY + reflH * 0.45f), Size(drawW, reflH * 0.30f))
+        drawRect(REFL_FADE_90, Offset(leftPx, screenY + reflH * 0.75f), Size(drawW, reflH * 0.25f))
     }
 
     // 2. Crisp un-stretched tiled skyscraper facade (true 1:1 architectural window proportions — no vertical stretching!)
@@ -98,16 +107,15 @@ internal fun DrawScope.drawCityFacade2D(
     var curBottom = screenY
     var remainingH = drawH
     var tileIdx = 0
-    val dstWInt = drawW.roundToInt().coerceAtLeast(1)
     while (remainingH > 0.5f && tileIdx < 6) {
         val segH = remainingH.coerceAtMost(tileH)
-        val srcH = (tex.height * (segH / tileH)).roundToInt().coerceIn(1, tex.height)
+        val srcH = (texH * (segH / tileH)).roundToInt().coerceIn(1, texH)
         val dstY = curBottom - segH
         drawImage(
             image = tex,
-            srcOffset = IntOffset(0, tex.height - srcH),
-            srcSize = IntSize(tex.width, srcH),
-            dstOffset = IntOffset(leftPx.roundToInt(), dstY.roundToInt()),
+            srcOffset = IntOffset(0, texH - srcH),
+            srcSize = IntSize(texW, srcH),
+            dstOffset = IntOffset(dstLeftInt, dstY.roundToInt()),
             dstSize = IntSize(dstWInt, segH.roundToInt().coerceAtLeast(1)),
             colorFilter = shadeTint,
             filterQuality = FilterQuality.Medium

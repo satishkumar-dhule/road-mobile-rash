@@ -1,5 +1,6 @@
 package com.satishkumardhule.apexrash.rash
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 enum class RashScreen {
@@ -98,6 +99,7 @@ enum class BranchArchetype(
     MAIN_ARTERY("HIGHWAY", Color(0xFF94A3B8))
 }
 
+@Immutable
 data class RouteBranchSpec(
     val branch: RouteBranch,
     val name: String,
@@ -114,6 +116,7 @@ data class RouteBranchSpec(
     val shortcutBonusCash: Int = 0
 )
 
+@Immutable
 data class RouteForkZone(
     val index: Int,
     val junctionName: String,
@@ -124,6 +127,7 @@ data class RouteForkZone(
     val right: RouteBranchSpec
 )
 
+@Immutable
 data class RoadHazard(
     val id: Int,
     val kind: RoadHazardKind,
@@ -149,6 +153,7 @@ enum class VehicleClass(
     SUPER_SCOOTER("SCOOT", Color(0xFF62F5A8))
 }
 
+@Immutable
 data class RashBikeSpec(
     val id: Int,
     val name: String,
@@ -173,6 +178,7 @@ data class RashBikeSpec(
     val brakeMult: Float = 1.0f    // braking power factor
 )
 
+@Immutable
 data class RashOperatorSpec(
     val id: Int,
     val callsign: String,
@@ -188,6 +194,7 @@ data class RashOperatorSpec(
     val cashMult: Float = 1.0f
 )
 
+@Immutable
 data class RashBiome(
     val skyTop: Color,
     val skyMid: Color,
@@ -209,11 +216,13 @@ data class RashBiome(
     val weather: RashWeather = RashWeather.CLEAR
 )
 
+@Immutable
 data class TrackTrait(
     val label: String,
     val accent: Color
 )
 
+@Immutable
 data class RashTrack(
     val index: Int,
     val name: String,
@@ -334,6 +343,7 @@ data class RashTrack(
     }
 }
 
+@Immutable
 data class TrackSegment(
     val curve: Float = 0f,
     val elevation: Float = 0f,
@@ -346,6 +356,7 @@ data class TrackSegment(
     val chevronSide: Int = 0 // -1 left outside edge, 1 right outside edge
 )
 
+@Immutable
 data class RivalRider(
     val id: Int,
     val name: String,
@@ -374,6 +385,7 @@ data class RivalRider(
     val branch: RouteBranch = RouteBranch.MAIN
 )
 
+@Immutable
 data class TrafficCar(
     val id: Int,
     val x: Float,
@@ -386,6 +398,7 @@ data class TrafficCar(
     val branch: RouteBranch = RouteBranch.MAIN
 )
 
+@Immutable
 data class RashSpark(
     val id: Long,
     val x: Float,              // screen-normalized 0..1
@@ -397,6 +410,7 @@ data class RashSpark(
     val size: Float
 )
 
+@Immutable
 data class RashPopup(
     val id: Long,
     val text: String,
@@ -405,6 +419,7 @@ data class RashPopup(
     val age: Float = 0f
 )
 
+@Immutable
 data class TrackRecord(
     val bestPlace: Int = 0,    // 0 = unfinished, 1..8
     val bestTimeSec: Float = 0f,
@@ -446,6 +461,7 @@ enum class RashControlPreset(
     LEFTY_PRO("LEFTY PRO", "Mirrored left-hand thumbstick")
 }
 
+@Immutable
 data class RashControlConfig(
     val steerMode: RashSteerMode = RashSteerMode.JOYSTICK,
     val joystickStyle: RashJoystickStyle = RashJoystickStyle.FLOATING,
@@ -462,11 +478,13 @@ data class RashControlConfig(
     val actionYOffsetDp: Float = 0f         // -24..20
 )
 
+@Immutable
 sealed interface RashOverlay {
     data object None : RashOverlay
     data object Paused : RashOverlay
     data object Settings : RashOverlay
     data object Controls : RashOverlay
+    @Immutable
     data class RaceFinish(
         val trackIndex: Int,
         val trackName: String,
@@ -484,6 +502,7 @@ sealed interface RashOverlay {
         val dailyBountyBonus: Int = 0,
         val stats: RaceStatsBreakdown = RaceStatsBreakdown()
     ) : RashOverlay
+    @Immutable
     data class RaceFail(
         val trackName: String,
         val reason: String,     // "WRECKED" or "BUSTED"
@@ -494,6 +513,7 @@ sealed interface RashOverlay {
     ) : RashOverlay
 }
 
+@Immutable
 data class RashUiState(
     val screen: RashScreen = RashScreen.HOME,
     val selectedTrackIndex: Int = 0,

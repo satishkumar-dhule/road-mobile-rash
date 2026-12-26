@@ -66,6 +66,74 @@ private fun applyEnv(col: Color, envTint: Color?): Color =
         )
     } else col
 
+private object ActionDrawCache {
+    val scratchPath = Path()
+    val darkContourStroke = Stroke(width = 2.4f, join = StrokeJoin.Round)
+    val shadowBrush = Brush.radialGradient(
+        listOf(Color.Black, Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+
+    private var lastEnvTint: Color = Color.Unspecified
+    private var hasCachedEnv: Boolean = false
+    private var cachedLightFilter: ColorFilter? = null
+    private var cachedSuitFilter: ColorFilter = ColorFilter.tint(Color(0xFF6B7078), BlendMode.Modulate)
+    private var cachedCopRiderFilter: ColorFilter = ColorFilter.tint(Color(0.45f, 0.55f, 0.82f), BlendMode.Modulate)
+
+    private fun ensureEnv(envTint: Color?) {
+        val key = envTint ?: Color.Unspecified
+        if (hasCachedEnv && key == lastEnvTint) return
+        hasCachedEnv = true
+        lastEnvTint = key
+        cachedLightFilter = envTint?.let { ColorFilter.tint(it, BlendMode.Modulate) }
+        val suitTint = envTint?.let {
+            Color(
+                red = (it.red * 0.44f).coerceIn(0.18f, 0.55f),
+                green = (it.green * 0.45f).coerceIn(0.18f, 0.55f),
+                blue = (it.blue * 0.48f).coerceIn(0.20f, 0.58f)
+            )
+        } ?: Color(0xFF6B7078)
+        cachedSuitFilter = ColorFilter.tint(suitTint, BlendMode.Modulate)
+        val base = envTint ?: Color.White
+        cachedCopRiderFilter = ColorFilter.tint(
+            Color(base.red * 0.45f, base.green * 0.55f, base.blue * 0.82f),
+            BlendMode.Modulate
+        )
+    }
+
+    fun lightFilterFor(envTint: Color?): ColorFilter? {
+        ensureEnv(envTint)
+        return cachedLightFilter
+    }
+
+    fun suitFilterFor(envTint: Color?): ColorFilter {
+        ensureEnv(envTint)
+        return cachedSuitFilter
+    }
+
+    fun copRiderFilterFor(envTint: Color?): ColorFilter {
+        ensureEnv(envTint)
+        return cachedCopRiderFilter
+    }
+}
+
+private fun DrawScope.drawShadowOval(cx: Float, top: Float, w: Float, h: Float, alpha: Float) {
+    val r = (maxOf(w, h) * 0.5f).coerceAtLeast(0.5f)
+    val cy = top + h * 0.5f
+    withTransform({
+        translate(left = cx, top = cy)
+        scale(scaleX = r, scaleY = r, pivot = Offset.Zero)
+    }) {
+        drawOval(
+            brush = ActionDrawCache.shadowBrush,
+            topLeft = Offset((-w * 0.5f) / r, (-h * 0.5f) / r),
+            size = Size(w / r, h / r),
+            alpha = alpha.coerceIn(0f, 1f)
+        )
+    }
+}
+
 /**
  * Draws a tapered 2.5D leather limb segment connecting [start] -> [end] with directional
  * ridge highlights, fold shadow, and racing suit accent piping.
@@ -88,18 +156,18 @@ private fun DrawScope.drawLeatherLimbSegment(
     val nx = -dy / len
     val ny = dx / len
 
-    val bodyPath = Path().apply {
-        moveTo(start.x + nx * rStart, start.y + ny * rStart)
-        lineTo(end.x + nx * rEnd, end.y + ny * rEnd)
-        lineTo(end.x - nx * rEnd, end.y - ny * rEnd)
-        lineTo(start.x - nx * rStart, start.y - ny * rStart)
-        close()
-    }
+    val bodyPath = ActionDrawCache.scratchPath
+    bodyPath.reset()
+    bodyPath.moveTo(start.x + nx * rStart, start.y + ny * rStart)
+    bodyPath.lineTo(end.x + nx * rEnd, end.y + ny * rEnd)
+    bodyPath.lineTo(end.x - nx * rEnd, end.y - ny * rEnd)
+    bodyPath.lineTo(start.x - nx * rStart, start.y - ny * rStart)
+    bodyPath.close()
     // Outer contour bevel shadow
     drawPath(
         path = bodyPath,
         color = suitDark.copy(alpha = alpha),
-        style = Stroke(width = 2.4f, join = StrokeJoin.Round)
+        style = ActionDrawCache.darkContourStroke
     )
     // Shaded cylindrical leather fill (lit from upper-back)
     drawPath(
@@ -165,27 +233,27 @@ private fun DrawScope.drawArmoredMotoBoot(
         val bootH = 14.5f * scale
 
         // Ground-facing tread sole (thick notched rubber)
-        val solePath = Path().apply {
-            moveTo(-4f * scale, 4.2f * scale)
-            lineTo(bootW * 0.92f, 3.6f * scale)
-            lineTo(bootW * 0.98f, 6.2f * scale)
-            lineTo(bootW * 0.42f, 6.6f * scale)
-            lineTo(bootW * 0.25f, 5.2f * scale)
-            lineTo(-5f * scale, 6.8f * scale)
-            close()
-        }
+        val solePath = ActionDrawCache.scratchPath
+        solePath.reset()
+        solePath.moveTo(-4f * scale, 4.2f * scale)
+        solePath.lineTo(bootW * 0.92f, 3.6f * scale)
+        solePath.lineTo(bootW * 0.98f, 6.2f * scale)
+        solePath.lineTo(bootW * 0.42f, 6.6f * scale)
+        solePath.lineTo(bootW * 0.25f, 5.2f * scale)
+        solePath.lineTo(-5f * scale, 6.8f * scale)
+        solePath.close()
         drawPath(solePath, Color(0xFF08090C).copy(alpha = alpha))
 
         // Main boot upper + reinforced heel & toe box
-        val upperPath = Path().apply {
-            moveTo(-5.5f * scale, -6.5f * scale)
-            lineTo(5.5f * scale, -5.0f * scale)
-            lineTo(13.5f * scale, -1.2f * scale)
-            quadraticTo(bootW * 1.05f, -0.5f * scale, bootW * 0.95f, 4.0f * scale)
-            lineTo(-4.5f * scale, 4.5f * scale)
-            lineTo(-6.2f * scale, 0.5f * scale)
-            close()
-        }
+        val upperPath = ActionDrawCache.scratchPath
+        upperPath.reset()
+        upperPath.moveTo(-5.5f * scale, -6.5f * scale)
+        upperPath.lineTo(5.5f * scale, -5.0f * scale)
+        upperPath.lineTo(13.5f * scale, -1.2f * scale)
+        upperPath.quadraticTo(bootW * 1.05f, -0.5f * scale, bootW * 0.95f, 4.0f * scale)
+        upperPath.lineTo(-4.5f * scale, 4.5f * scale)
+        upperPath.lineTo(-6.2f * scale, 0.5f * scale)
+        upperPath.close()
         drawPath(
             path = upperPath,
             brush = Brush.verticalGradient(
@@ -333,10 +401,10 @@ internal fun DrawScope.drawCombatStrikeAirCut(
     }
     val tipX = cx + sideF * (baseBikeW * (if (attackIsKick) 0.92f else if (weapon == RashWeapon.CHAIN) 1.05f else 0.78f))
     val tipY = cy - spriteH * (if (attackIsKick) 0.44f else 0.70f)
-    val path = Path().apply {
-        moveTo(tipX - sideF * 28f * s, tipY - 20f * s)
-        quadraticTo(tipX + sideF * 8f * s, tipY - 6f * s, tipX + sideF * 14f * s, tipY + 18f * s)
-    }
+    val path = ActionDrawCache.scratchPath
+    path.reset()
+    path.moveTo(tipX - sideF * 28f * s, tipY - 20f * s)
+    path.quadraticTo(tipX + sideF * 8f * s, tipY - 6f * s, tipX + sideF * 14f * s, tipY + 18f * s)
     drawPath(
         path = path,
         color = arcColor.copy(alpha = 0.28f * fade),
@@ -447,13 +515,13 @@ internal fun DrawScope.drawRealCombatLimb(
         if (isSnapPeak) {
             val arcAlpha = (0.42f * (1f - (p - 0.18f).coerceAtLeast(0f) * 2.2f)).coerceIn(0f, 0.42f)
             if (arcAlpha > 0.03f) {
-                val trailPath = Path().apply {
-                    moveTo(hip.x + sideF * 18f * s, hip.y - 10f * s)
-                    quadraticTo(
-                        knee.x + sideF * 14f * s, knee.y - 12f * s,
-                        ankle.x + sideF * 20f * s, ankle.y + 1f * s
-                    )
-                }
+                val trailPath = ActionDrawCache.scratchPath
+                trailPath.reset()
+                trailPath.moveTo(hip.x + sideF * 18f * s, hip.y - 10f * s)
+                trailPath.quadraticTo(
+                    knee.x + sideF * 14f * s, knee.y - 12f * s,
+                    ankle.x + sideF * 20f * s, ankle.y + 1f * s
+                )
                 drawPath(
                     path = trailPath,
                     color = trimAccent.copy(alpha = arcAlpha),
@@ -527,13 +595,13 @@ internal fun DrawScope.drawRealCombatLimb(
                     RashWeapon.CHAIN -> 42f * s
                     RashWeapon.FISTS -> 12f * s
                 }
-                val arcPath = Path().apply {
-                    moveTo(shoulder.x + sideF * 14f * s, shoulder.y + 12f * s)
-                    quadraticTo(
-                        elbow.x + sideF * (8f * s + tipReach * 0.4f), elbow.y - 16f * s,
-                        wrist.x + sideF * tipReach, wrist.y - 2f * s
-                    )
-                }
+                val arcPath = ActionDrawCache.scratchPath
+                arcPath.reset()
+                arcPath.moveTo(shoulder.x + sideF * 14f * s, shoulder.y + 12f * s)
+                arcPath.quadraticTo(
+                    elbow.x + sideF * (8f * s + tipReach * 0.4f), elbow.y - 16f * s,
+                    wrist.x + sideF * tipReach, wrist.y - 2f * s
+                )
                 drawPath(
                     path = arcPath,
                     color = arcCol.copy(alpha = arcAlpha),
@@ -737,10 +805,10 @@ internal fun DrawScope.drawRivalStrikeAirCut(
     val arcColor = if (isCop) Color(0xFF4BE3FF) else Color(0xFFFFB74D)
     val tipX = cx + sideF * (baseBikeW * (if (isCop) 0.94f else 0.78f))
     val tipY = by - spriteH * 0.70f
-    val arcPath = Path().apply {
-        moveTo(tipX - sideF * 22f * s, tipY - 16f * s)
-        quadraticTo(tipX + sideF * 6f * s, tipY - 4f * s, tipX + sideF * 11f * s, tipY + 14f * s)
-    }
+    val arcPath = ActionDrawCache.scratchPath
+    arcPath.reset()
+    arcPath.moveTo(tipX - sideF * 22f * s, tipY - 16f * s)
+    arcPath.quadraticTo(tipX + sideF * 6f * s, tipY - 4f * s, tipX + sideF * 11f * s, tipY + 14f * s)
     drawPath(
         path = arcPath,
         color = arcColor.copy(alpha = 0.28f * fade),
@@ -772,16 +840,9 @@ internal fun DrawScope.drawRealisticCrashPlayer(
 ) {
     val dur = crashDuration.coerceAtLeast(0.65f)
     val t = ((dur - crashTimer) / dur).coerceIn(0f, 1f)
-    val lightFilter = envTint?.let { ColorFilter.tint(it, BlendMode.Modulate) }
+    val lightFilter = ActionDrawCache.lightFilterFor(envTint)
     // Tint crash rider suit to match #78's matte dark charcoal leather
-    val playerSuitTint = envTint?.let {
-        Color(
-            red = (it.red * 0.44f).coerceIn(0.18f, 0.55f),
-            green = (it.green * 0.45f).coerceIn(0.18f, 0.55f),
-            blue = (it.blue * 0.48f).coerceIn(0.20f, 0.58f)
-        )
-    } ?: Color(0xFF6B7078)
-    val playerSuitFilter = ColorFilter.tint(playerSuitTint, BlendMode.Modulate)
+    val playerSuitFilter = ActionDrawCache.suitFilterFor(envTint)
 
     // 1. Heavy motorcycle kinematics: drop onto side -> skid flat with friction chatter -> lifted upright
     val bikeTiltDeg: Float
@@ -834,10 +895,12 @@ internal fun DrawScope.drawRealisticCrashPlayer(
 
     // Ground contact occlusion shadow following bike width as it tips onto its side
     val shadowSpread = 1f + (abs(bikeTiltDeg) / 72f) * 0.34f
-    drawOval(
-        brush = Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.68f), Color.Transparent)),
-        topLeft = Offset(bikeX - spriteW * 0.52f * shadowSpread, groundY - 8f * s),
-        size = Size(spriteW * 1.04f * shadowSpread, 16f * s)
+    drawShadowOval(
+        cx = bikeX,
+        top = groundY - 8f * s,
+        w = spriteW * 1.04f * shadowSpread,
+        h = 16f * s,
+        alpha = 0.68f
     )
 
     // Sliding friction dust puffs & metallic spark streak
@@ -939,10 +1002,12 @@ internal fun DrawScope.drawRealisticCrashPlayer(
 
     if (riderAlpha > 0.04f) {
         val rShScale = (1f - (riderLiftPx / (spriteH * 1.4f))).coerceIn(0.55f, 1f)
-        drawOval(
-            brush = Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.58f * rShScale * riderAlpha), Color.Transparent)),
-            topLeft = Offset(riderX - riderW * 0.44f * rShScale, groundY - 6f * s),
-            size = Size(riderW * 0.88f * rShScale, 12f * s)
+        drawShadowOval(
+            cx = riderX,
+            top = groundY - 6f * s,
+            w = riderW * 0.88f * rShScale,
+            h = 12f * s,
+            alpha = 0.58f * rShScale * riderAlpha
         )
 
         val rCenterY = groundY - riderLiftPx - riderH * 0.44f
@@ -1016,10 +1081,7 @@ internal fun DrawScope.drawRealisticWreckedRival(
     }
 
     // Separated rival/cop rider launched into parabolic tumble & asphalt slide
-    val riderFilter = if (isCop) {
-        val base = envTint ?: Color.White
-        ColorFilter.tint(Color(base.red * 0.45f, base.green * 0.55f, base.blue * 0.82f), BlendMode.Modulate)
-    } else lightFilter
+    val riderFilter = if (isCop) ActionDrawCache.copRiderFilterFor(envTint) else lightFilter
 
     val rAspect = crashRiderSprite.width.toFloat() / crashRiderSprite.height.coerceAtLeast(1).toFloat()
     val rH = spriteH * 0.70f
@@ -1033,10 +1095,12 @@ internal fun DrawScope.drawRealisticWreckedRival(
     val rRot = fallDir * (220f * easeOutCubic(t))
     val rShScale = (1f - rLift / (spriteH * 1.4f)).coerceIn(0.45f, 1f)
 
-    drawOval(
-        brush = Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.55f * rShScale * spriteAlpha), Color.Transparent)),
-        topLeft = Offset(rX - rW * 0.45f * rShScale, by - 5f * s),
-        size = Size(rW * 0.90f * rShScale, 10f * s)
+    drawShadowOval(
+        cx = rX,
+        top = by - 5f * s,
+        w = rW * 0.90f * rShScale,
+        h = 10f * s,
+        alpha = 0.55f * rShScale * spriteAlpha
     )
     withTransform({
         translate(left = rX, top = by - rLift - rH * 0.46f)

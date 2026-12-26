@@ -42,6 +42,36 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+private object CockpitDrawCache {
+    val fallbackPath = Path()
+    val visorVignetteBrush = Brush.radialGradient(
+        0.0f to Color.Transparent,
+        0.70f to Color.Transparent,
+        0.94f to Color(0x88080A0F),
+        1.0f to Color(0xCC06080D),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val windscreenSheenBrush = Brush.horizontalGradient(
+        listOf(Color.Transparent, Color(0x55A7DEFF), Color.Transparent)
+    )
+    val tripleClampBrush = Brush.horizontalGradient(
+        listOf(Color(0xFF1A2029), Color(0xFF566375), Color(0xFF1A2029))
+    )
+    val gloveCuffBrush = Brush.verticalGradient(
+        listOf(Color(0xFF28303D), Color(0xFF10131A))
+    )
+    val glovePalmBrush = Brush.verticalGradient(
+        listOf(Color(0xFF2E3644), Color(0xFF12161E))
+    )
+    val gloveKnuckleBrush = Brush.horizontalGradient(
+        listOf(Color(0xFF3E4959), Color(0xFF6B798E), Color(0xFF2D3542))
+    )
+    val pipeBrush = Brush.verticalGradient(
+        listOf(Color(0xFF323A46), Color(0xFFF2F7FC), Color(0xFF8392A6), Color(0xFF1C222B))
+    )
+}
+
 /**
  * First-person onboard helmet/cockpit view drawn when cameraView == HELMET.
  * Features clip-on handlebars, gloved hands, brake fluid reservoir, curved tinted
@@ -81,24 +111,24 @@ internal fun DrawScope.drawFirstPersonCockpit(
     }
 
     // Curved dark inner helmet visor vignette around outer frame (keeps center crystal clear!)
-    drawRect(
-        brush = Brush.radialGradient(
-            0.0f to Color.Transparent,
-            0.70f to Color.Transparent,
-            0.94f to Color(0x88080A0F),
-            1.0f to Color(0xCC06080D),
-            center = Offset(w * 0.5f, h * 0.45f),
-            radius = maxOf(w, h) * 0.72f
-        ),
-        size = size
-    )
+    val vigR = (maxOf(w, h) * 0.72f).coerceAtLeast(1f)
+    val vigCx = w * 0.5f
+    val vigCy = h * 0.45f
+    withTransform({
+        translate(left = vigCx, top = vigCy)
+        scale(scaleX = vigR, scaleY = vigR, pivot = Offset.Zero)
+    }) {
+        drawRect(
+            brush = CockpitDrawCache.visorVignetteBrush,
+            topLeft = Offset(-vigCx / vigR, -vigCy / vigR),
+            size = Size(w / vigR, h / vigR)
+        )
+    }
 
     rotate(degrees = -steerRoll * 0.55f, pivot = Offset(dashCx, dashBaseY + 60f * u)) {
         // Subtle curved windscreen bubble top edge sheen
         drawArc(
-            brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, Color(0x55A7DEFF), Color.Transparent)
-            ),
+            brush = CockpitDrawCache.windscreenSheenBrush,
             startAngle = -155f,
             sweepAngle = 130f,
             useCenter = false,
@@ -108,7 +138,7 @@ internal fun DrawScope.drawFirstPersonCockpit(
         )
 
         // Sculpted upper fairing nose cowl framing the TFT dash (zero-alloc path reuse)
-        val cowl = tempPath ?: Path()
+        val cowl = tempPath ?: CockpitDrawCache.fallbackPath
         cowl.reset()
         cowl.moveTo(dashCx - 178f * u, dashBaseY + 120f * u)
         cowl.lineTo(dashCx - 150f * u, dashBaseY - 56f * u)
@@ -125,12 +155,13 @@ internal fun DrawScope.drawFirstPersonCockpit(
 
         // Brushed CNC alloy triple clamp, fork tops & steering stem nut
         drawRoundRect(
-            Brush.horizontalGradient(listOf(Color(0xFF1A2029), Color(0xFF566375), Color(0xFF1A2029))),
+            CockpitDrawCache.tripleClampBrush,
             Offset(dashCx - 74f * u, dashBaseY - 38f * u),
             Size(148f * u, 16f * u),
             CornerRadius(6f * u, 6f * u)
         )
-        for (fx in listOf(-60f, 60f)) {
+        for (side in -1..1 step 2) {
+            val fx = side * 60f
             drawCircle(Color(0xFF10141B), 10f * u, Offset(dashCx + fx * u, dashBaseY - 30f * u))
             drawCircle(accentColor.copy(alpha = 0.85f), 6.5f * u, Offset(dashCx + fx * u, dashBaseY - 30f * u))
             drawCircle(Color(0xFFD6E0EC), 2.2f * u, Offset(dashCx + fx * u - 1.5f * u, dashBaseY - 31.5f * u))
@@ -156,34 +187,37 @@ internal fun DrawScope.drawFirstPersonCockpit(
         // Sculpted armored gloves gripping bars (lift attacking hand off clip-on bar cleanly!)
         val swingingLeft = state.attackAnim > 0.05f && !state.attackIsKick && state.attackSide < 0
         val swingingRight = state.attackAnim > 0.05f && !state.attackIsKick && state.attackSide > 0
-        for ((isLeft, grip) in listOf(true to Offset(dashCx - 166f * u, dashBaseY - 14f * u), false to Offset(dashCx + 166f * u, dashBaseY - 14f * u))) {
+        val gripY = dashBaseY - 14f * u
+        for (side in -1..1 step 2) {
+            val isLeft = side < 0
             if ((isLeft && swingingLeft) || (!isLeft && swingingRight)) continue
-            val s = if (isLeft) -1f else 1f
+            val s = side.toFloat()
+            val gripX = dashCx + s * 166f * u
             // Cuff / wrist guard
             drawRoundRect(
-                Brush.verticalGradient(listOf(Color(0xFF28303D), Color(0xFF10131A))),
-                Offset(grip.x - 16f * u + s * 6f * u, grip.y + 4f * u),
+                CockpitDrawCache.gloveCuffBrush,
+                Offset(gripX - 16f * u + s * 6f * u, gripY + 4f * u),
                 Size(32f * u, 24f * u),
                 CornerRadius(9f * u, 9f * u)
             )
             // Main armored palm & fingers wrapped around grip
             drawRoundRect(
-                Brush.verticalGradient(listOf(Color(0xFF2E3644), Color(0xFF12161E))),
-                Offset(grip.x - 24f * u, grip.y - 18f * u),
+                CockpitDrawCache.glovePalmBrush,
+                Offset(gripX - 24f * u, gripY - 18f * u),
                 Size(48f * u, 33f * u),
                 CornerRadius(12f * u, 12f * u)
             )
             // Molded carbon-fiber knuckle shell + 4 segmented finger ridges
             drawRoundRect(
-                Brush.horizontalGradient(listOf(Color(0xFF3E4959), Color(0xFF6B798E), Color(0xFF2D3542))),
-                Offset(grip.x - 18f * u, grip.y - 15f * u),
+                CockpitDrawCache.gloveKnuckleBrush,
+                Offset(gripX - 18f * u, gripY - 15f * u),
                 Size(36f * u, 9f * u),
                 CornerRadius(4f * u, 4f * u)
             )
             for (fg in 0..3) {
                 drawRoundRect(
                     Color(0xFF1A2029),
-                    Offset(grip.x - 16f * u + fg * 8.5f * u, grip.y - 5f * u),
+                    Offset(gripX - 16f * u + fg * 8.5f * u, gripY - 5f * u),
                     Size(7f * u, 12f * u),
                     CornerRadius(3f * u, 3f * u)
                 )
@@ -191,7 +225,7 @@ internal fun DrawScope.drawFirstPersonCockpit(
             // Inward thumb wrap
             drawRoundRect(
                 Color(0xFF242B37),
-                Offset(grip.x - s * 22f * u - 6f * u, grip.y - 8f * u),
+                Offset(gripX - s * 22f * u - 6f * u, gripY - 8f * u),
                 Size(13f * u, 16f * u),
                 CornerRadius(5f * u, 5f * u)
             )
@@ -265,7 +299,7 @@ internal fun DrawScope.drawFirstPersonCockpit(
                     scale(scaleX = sideF, scaleY = 1f, pivot = Offset.Zero)
                     rotate(degrees = -18f + 14f * ext, pivot = Offset.Zero)
                 }) {
-                    val boot = tempPath ?: Path()
+                    val boot = tempPath ?: CockpitDrawCache.fallbackPath
                     boot.reset()
                     boot.moveTo(-18f * u, -16f * u)
                     boot.lineTo(24f * u, -9f * u)
@@ -302,7 +336,7 @@ internal fun DrawScope.drawFirstPersonCockpit(
                     if (state.equippedWeapon == RashWeapon.PIPE) {
                         // Brushed steel pipe with crosshatched rubber grip and dark hollow end bore
                         drawRoundRect(
-                            Brush.verticalGradient(listOf(Color(0xFF323A46), Color(0xFFF2F7FC), Color(0xFF8392A6), Color(0xFF1C222B))),
+                            CockpitDrawCache.pipeBrush,
                             Offset(-14f * u, -8f * u),
                             Size(116f * u, 15f * u),
                             CornerRadius(4f * u, 4f * u)
@@ -400,15 +434,23 @@ fun RashEdgeMinimap(
             val leftPtsX = remember { FloatArray(segSteps + 1) }
             val rightPtsX = remember { FloatArray(segSteps + 1) }
             val splitFracs = remember { FloatArray(segSteps + 1) }
+            val entPt = remember { FloatArray(2) }
             val roadPath = remember { Path() }
             val leftBranchPath = remember { Path() }
             val rightBranchPath = remember { Path() }
             val arrowPath = remember { Path() }
+            val roadBgStroke = remember { Stroke(width = 10f, cap = StrokeCap.Round) }
+            val roadStroke = remember { Stroke(width = 4.6f, cap = StrokeCap.Round) }
+            val branchActiveStroke = remember { Stroke(width = 5.2f, cap = StrokeCap.Round) }
+            val branchIdleStroke = remember { Stroke(width = 3.6f, cap = StrokeCap.Round) }
 
             Canvas(modifier = Modifier.fillMaxSize().padding(top = 3.dp, bottom = 2.dp)) {
                 val mw = size.width
                 val mh = size.height
-                if (state.segments.isEmpty()) return@Canvas
+                val segments = state.segments
+                if (segments.isEmpty()) return@Canvas
+                val forks = state.forks
+                val lastSegIdx = segments.lastIndex
 
                 val segLen = RashCatalog.segmentLengthMeters
                 val lookAheadM = 460f
@@ -416,31 +458,38 @@ fun RashEdgeMinimap(
                 val totalSpan = lookAheadM + lookBehindM
 
                 fun forkSplitAt(z: Float): Float {
-                    val f = state.forks.firstOrNull { z >= it.startZ && z <= it.endZ } ?: return 0f
-                    val ramp = 85f
-                    val raw = when {
-                        z < f.startZ + ramp -> ((z - f.startZ) / ramp).coerceIn(0f, 1f)
-                        z > f.endZ - ramp -> ((f.endZ - z) / ramp).coerceIn(0f, 1f)
-                        else -> 1f
+                    for (fi in 0 until forks.size) {
+                        val f = forks[fi]
+                        if (z >= f.startZ && z <= f.endZ) {
+                            val ramp = 85f
+                            val raw = when {
+                                z < f.startZ + ramp -> ((z - f.startZ) / ramp).coerceIn(0f, 1f)
+                                z > f.endZ - ramp -> ((f.endZ - z) / ramp).coerceIn(0f, 1f)
+                                else -> 1f
+                            }
+                            return raw * raw * (3f - 2f * raw)
+                        }
                     }
-                    return raw * raw * (3f - 2f * raw)
+                    return 0f
                 }
 
                 // Single-pass spline computation + Y-split bifurcation points (zero GC!)
                 var dxSum = 0f
                 var curOff = 0f
                 var maxAheadCurve = 0f
+                val stepM = lookAheadM / segSteps
+                val hasForks = forks.isNotEmpty()
                 roadPath.reset()
                 for (k in 0..segSteps) {
-                    val mAhead = k * (lookAheadM / segSteps)
+                    val mAhead = k * stepM
                     val zAtK = state.playerZ + mAhead
-                    val sIdx = (zAtK / segLen).toInt().coerceIn(0, state.segments.lastIndex)
-                    val c = state.segments[sIdx].curve
+                    val sIdx = (zAtK / segLen).toInt().coerceIn(0, lastSegIdx)
+                    val c = segments[sIdx].curve
                     val absC = abs(c)
                     if (absC > maxAheadCurve) maxAheadCurve = absC
                     dxSum += c * 0.14f
                     curOff += dxSum * 0.045f
-                    val sf = forkSplitAt(zAtK)
+                    val sf = if (hasForks) forkSplitAt(zAtK) else 0f
                     splitFracs[k] = sf
                     val cx = (mw * 0.5f + curOff * 1.05f).coerceIn(12f, mw - 12f)
                     ptsX[k] = cx
@@ -457,15 +506,17 @@ fun RashEdgeMinimap(
                     maxAheadCurve > 2.3f -> Color(0x99FFCF5C)
                     else -> Color(0x70E6EDF5)
                 }
-                drawPath(roadPath, Color(0x55000000), style = Stroke(width = 10f, cap = StrokeCap.Round))
-                drawPath(roadPath, splineColor, style = Stroke(width = 4.6f, cap = StrokeCap.Round))
+                drawPath(roadPath, Color(0x55000000), style = roadBgStroke)
+                drawPath(roadPath, splineColor, style = roadStroke)
 
                 // Draw diverging Y-split LEFT and RIGHT highway arms whenever any fork falls inside lookahead!
                 var hasSplitInView = false
-                for (k in 0..segSteps) {
-                    if (splitFracs[k] > 0.02f) {
-                        hasSplitInView = true
-                        break
+                if (hasForks) {
+                    for (k in 0..segSteps) {
+                        if (splitFracs[k] > 0.02f) {
+                            hasSplitInView = true
+                            break
+                        }
                     }
                 }
                 if (hasSplitInView) {
@@ -473,11 +524,11 @@ fun RashEdgeMinimap(
                     leftBranchPath.reset()
                     rightBranchPath.reset()
                     for (k in 0..segSteps) {
-                        val py = mh * ((lookAheadM - k * (lookAheadM / segSteps)) / totalSpan)
+                        val py = mh * ((lookAheadM - k * stepM) / totalSpan)
                         if (splitFracs[k] > 0.01f) {
                             if (!drawRun) {
                                 val prevK = (k - 1).coerceAtLeast(0)
-                                val prevPy = mh * ((lookAheadM - prevK * (lookAheadM / segSteps)) / totalSpan)
+                                val prevPy = mh * ((lookAheadM - prevK * stepM) / totalSpan)
                                 leftBranchPath.moveTo(ptsX[prevK], prevPy)
                                 rightBranchPath.moveTo(ptsX[prevK], prevPy)
                                 drawRun = true
@@ -495,15 +546,28 @@ fun RashEdgeMinimap(
                     } else {
                         state.aimedBranch
                     }
-                    val leftCol = if (targetBranch == com.satishkumardhule.apexrash.rash.RouteBranch.LEFT) Color(0xEEFFCF6E) else Color(0x8864748B)
-                    val rightCol = if (targetBranch == com.satishkumardhule.apexrash.rash.RouteBranch.RIGHT) Color(0xEE4BE3FF) else Color(0x8864748B)
-                    drawPath(leftBranchPath, leftCol, style = Stroke(width = if (targetBranch == com.satishkumardhule.apexrash.rash.RouteBranch.LEFT) 5.2f else 3.6f, cap = StrokeCap.Round))
-                    drawPath(rightBranchPath, rightCol, style = Stroke(width = if (targetBranch == com.satishkumardhule.apexrash.rash.RouteBranch.RIGHT) 5.2f else 3.6f, cap = StrokeCap.Round))
+                    val leftActive = targetBranch == com.satishkumardhule.apexrash.rash.RouteBranch.LEFT
+                    val rightActive = targetBranch == com.satishkumardhule.apexrash.rash.RouteBranch.RIGHT
+                    drawPath(
+                        leftBranchPath,
+                        if (leftActive) Color(0xEEFFCF6E) else Color(0x8864748B),
+                        style = if (leftActive) branchActiveStroke else branchIdleStroke
+                    )
+                    drawPath(
+                        rightBranchPath,
+                        if (rightActive) Color(0xEE4BE3FF) else Color(0x8864748B),
+                        style = if (rightActive) branchActiveStroke else branchIdleStroke
+                    )
                 }
 
-                fun mapEntity(z: Float, normX: Float, branch: com.satishkumardhule.apexrash.rash.RouteBranch = com.satishkumardhule.apexrash.rash.RouteBranch.MAIN): Offset? {
+                fun mapEntity(
+                    z: Float,
+                    normX: Float,
+                    branch: com.satishkumardhule.apexrash.rash.RouteBranch = com.satishkumardhule.apexrash.rash.RouteBranch.MAIN,
+                    out: FloatArray = entPt
+                ): Boolean {
                     val dz = z - state.playerZ
-                    if (dz < -lookBehindM || dz > lookAheadM) return null
+                    if (dz < -lookBehindM || dz > lookAheadM) return false
                     val frac = (dz / lookAheadM).coerceIn(0f, 1f)
                     val idx = (frac * segSteps).toInt().coerceIn(0, segSteps)
                     val py = mh * ((lookAheadM - dz) / totalSpan)
@@ -512,45 +576,54 @@ fun RashEdgeMinimap(
                         com.satishkumardhule.apexrash.rash.RouteBranch.RIGHT -> if (splitFracs[idx] > 0.02f) rightPtsX[idx] else ptsX[idx]
                         com.satishkumardhule.apexrash.rash.RouteBranch.MAIN -> ptsX[idx]
                     }
-                    val px = (anchorX + normX * 3.8f).coerceIn(3f, mw - 3f)
-                    return Offset(px, py)
+                    out[0] = (anchorX + normX * 3.8f).coerceIn(3f, mw - 3f)
+                    out[1] = py
+                    return true
                 }
 
                 // Finish line tick when inside lookahead window
                 val finDz = state.trackLength - state.playerZ
-                if (finDz in 0f..lookAheadM) {
-                    val pt = mapEntity(state.trackLength, 0f)
-                    if (pt != null) {
-                        drawLine(Color(0xFFFFCF6E), Offset(pt.x - 8f, pt.y), Offset(pt.x + 8f, pt.y), strokeWidth = 3f)
-                    }
+                if (finDz in 0f..lookAheadM && mapEntity(state.trackLength, 0f)) {
+                    drawLine(Color(0xFFFFCF6E), Offset(entPt[0] - 8f, entPt[1]), Offset(entPt[0] + 8f, entPt[1]), strokeWidth = 3f)
                 }
 
                 // Faint traffic ticks on respective branches
-                for (car in state.traffic) {
-                    val pt = mapEntity(car.z, car.x, car.branch) ?: continue
+                val oncomingDot = Color(0x88FF7A7A)
+                val sameWayDot = Color(0x88B8C6D6)
+                val traffic = state.traffic
+                for (i in 0 until traffic.size) {
+                    val car = traffic[i]
+                    if (!mapEntity(car.z, car.x, car.branch)) continue
                     drawCircle(
-                        color = if (car.oncoming) Color(0x88FF7A7A) else Color(0x88B8C6D6),
+                        color = if (car.oncoming) oncomingDot else sameWayDot,
                         radius = 1.8f,
-                        center = pt
+                        center = Offset(entPt[0], entPt[1])
                     )
                 }
 
                 // Rival riders & police interceptors across BOTH branches!
-                for (r in state.rivals) {
+                val rivals = state.rivals
+                val copPulseWeight = smoothBeaconWeight(sin(state.raceTimeSec * 6f))
+                val copPulseCol = androidx.compose.ui.graphics.lerp(Color(0xFF4DABF7), Color(0xFFFF2E4C), copPulseWeight)
+                val rivalDotCol = Color(0xFFFF9F2E)
+                for (i in 0 until rivals.size) {
+                    val r = rivals[i]
                     if (r.wrecked) continue
-                    val pt = mapEntity(r.z, r.x, r.branch) ?: continue
-                    val dotCol = if (r.isCop) {
-                        val t = smoothBeaconWeight(sin(state.raceTimeSec * 6f))
-                        androidx.compose.ui.graphics.lerp(Color(0xFF4DABF7), Color(0xFFFF2E4C), t)
-                    } else {
-                        Color(0xFFFF9F2E)
-                    }
-                    drawCircle(dotCol, if (r.isCop) 3.6f else 2.7f, pt)
+                    if (!mapEntity(r.z, r.x, r.branch)) continue
+                    drawCircle(
+                        color = if (r.isCop) copPulseCol else rivalDotCol,
+                        radius = if (r.isCop) 3.6f else 2.7f,
+                        center = Offset(entPt[0], entPt[1])
+                    )
                 }
 
                 // Live hazards on each branch
-                for (hz in state.hazards) {
-                    val pt = mapEntity(hz.z, hz.x, hz.branch) ?: continue
+                val hazards = state.hazards
+                for (i in 0 until hazards.size) {
+                    val hz = hazards[i]
+                    if (!mapEntity(hz.z, hz.x, hz.branch)) continue
+                    val px = entPt[0]
+                    val py = entPt[1]
                     val hzCol = when (hz.kind) {
                         com.satishkumardhule.apexrash.rash.RoadHazardKind.TRAFFIC_SIGNAL ->
                             if (hz.signalPhase >= 6.0f) Color(0xFFFF2E4C) else Color(0xFF39E67A)
@@ -567,9 +640,9 @@ fun RashEdgeMinimap(
                         com.satishkumardhule.apexrash.rash.RoadHazardKind.POTHOLE -> Color(0x998C96A3)
                     }
                     if (hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.TRAFFIC_SIGNAL || hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.SPEED_BREAKER) {
-                        drawLine(hzCol, Offset(pt.x - 5f, pt.y), Offset(pt.x + 5f, pt.y), strokeWidth = 2.2f)
+                        drawLine(hzCol, Offset(px - 5f, py), Offset(px + 5f, py), strokeWidth = 2.2f)
                     } else {
-                        drawCircle(hzCol, if (hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.POTHOLE) 1.4f else 2.4f, pt)
+                        drawCircle(hzCol, if (hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.POTHOLE) 1.4f else 2.4f, Offset(px, py))
                     }
                 }
 

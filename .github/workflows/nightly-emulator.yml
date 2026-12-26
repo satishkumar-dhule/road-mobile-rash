@@ -81,11 +81,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Check for androidTest sources
         id: check_tests
-        env:
-          API_LEVEL: ${{ matrix.api-level }}
         shell: bash
         run: |
           set -euo pipefail
@@ -98,77 +98,162 @@ jobs:
             echo "has_tests=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_tests=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check /dev/kvm availability
+        id: kvm
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+            sudo udevadm control --reload-rules >/dev/null 2>&1 || true
+            sudo udevadm trigger --name-match=kvm >/dev/null 2>&1 || true
+            sudo chmod 666 /dev/kvm >/dev/null 2>&1 || true
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+              echo "available=true" >> "$GITHUB_OUTPUT"
+              echo "KVM acceleration enabled (/dev/kvm is read/write)."
+            else
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              echo "::warning::/dev/kvm exists but is not read/write on API ${API_LEVEL}; skipping emulator run."
+            fi
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::/dev/kvm is unavailable on this runner; skipping API ${API_LEVEL} emulator run."
             {
               echo "## Nightly Emulator Tests (API $API_LEVEL)"
               echo ""
-              echo "> ℹ️ No \`.kt\` or \`.java\` test files found under \`app/src/androidTest/\`. Skipping emulator boot."
+              echo "> ⚠️ \`/dev/kvm\` is unavailable on this runner. Skipping emulator boot and media capture."
               echo ""
             } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           fi
 
       - name: Set up JDK 21
-        if: steps.check_tests.outputs.has_tests == 'true'
+        if: steps.kvm.outputs.available == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle
-        if: steps.check_tests.outputs.has_tests == 'true'
+        if: steps.kvm.outputs.available == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Make gradlew executable
-        if: steps.check_tests.outputs.has_tests == 'true'
-        run: chmod +x gradlew
-
-      - name: Enable KVM group access
-        if: steps.check_tests.outputs.has_tests == 'true'
+      - name: Install ffmpeg for preview GIF and contact sheet
+        if: steps.kvm.outputs.available == 'true'
         shell: bash
         run: |
-          if [ -e /dev/kvm ]; then
-            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
-            sudo udevadm control --reload-rules
-            sudo udevadm trigger --name-match=kvm
-          else
-            echo "::warning::/dev/kvm is unavailable on this runner; emulator performance may be degraded."
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg || echo "::warning::ffmpeg install failed; GIF preview and contact sheet will be skipped."
           fi
 
-      - name: Run connectedDebugAndroidTest on emulator
-        if: steps.check_tests.outputs.has_tests == 'true'
+      - name: Make scripts executable
+        if: steps.kvm.outputs.available == 'true'
+        run: chmod +x gradlew .github/scripts/capture_emulator_media.sh
+
+      - name: Build debug APK
+        if: steps.kvm.outputs.available == 'true'
+        run: >-
+          ./gradlew assembleDebug --build-cache --parallel --stacktrace
+          -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
+          -Drobolectric.dependency.repo.id=google-gcs-maven
+
+      - name: Cache AVD image
+        if: steps.kvm.outputs.available == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: ${{ runner.os }}-avd-api-${{ matrix.api-level }}-google_apis-x86_64-pixel_6-v1
+
+      - name: Capture media & run connectedDebugAndroidTest on emulator
+        if: steps.kvm.outputs.available == 'true'
         env:
           API_LEVEL: ${{ matrix.api-level }}
+          HAS_TESTS: ${{ steps.check_tests.outputs.has_tests }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          avd-name: nightly_pixel6_api_${{ matrix.api-level }}
           force-avd-creation: false
+          emulator-boot-timeout: 300
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
+          disable-spellchecker: true
           script: |
             set +e
-            mkdir -p app/build/outputs/logcat
-            adb logcat -c >/dev/null 2>&1 || true
-            adb logcat -v time > "app/build/outputs/logcat/logcat-api-${API_LEVEL}.txt" 2>&1 &
-            LOGCAT_PID=$!
-            ./gradlew connectedDebugAndroidTest --stacktrace
-            TEST_EXIT=$?
-            kill "$LOGCAT_PID" 2>/dev/null || true
-            wait "$LOGCAT_PID" 2>/dev/null || true
-            if [ "$TEST_EXIT" -ne 0 ]; then
-              adb logcat -d -v time > "app/build/outputs/logcat/logcat-dump-api-${API_LEVEL}.txt" 2>&1 || true
+            MEDIA_OUT="app/build/outputs/media/api-${API_LEVEL}"
+            mkdir -p "$MEDIA_OUT" app/build/outputs/logcat
+            OUT_DIR="$MEDIA_OUT" \
+              APK_PATH="app/build/outputs/apk/debug/app-debug.apk" \
+              API_LEVEL="$API_LEVEL" \
+              VIDEO_TIME_LIMIT=25 \
+              bash .github/scripts/capture_emulator_media.sh
+            MEDIA_EXIT=$?
+
+            TEST_EXIT=0
+            if [ "$HAS_TESTS" = "true" ]; then
+              adb logcat -c >/dev/null 2>&1 || true
+              adb logcat -v time > "app/build/outputs/logcat/logcat-api-${API_LEVEL}.txt" 2>&1 &
+              LOGCAT_PID=$!
+              ./gradlew connectedDebugAndroidTest --build-cache --parallel --stacktrace
+              TEST_EXIT=$?
+              kill "$LOGCAT_PID" 2>/dev/null || true
+              wait "$LOGCAT_PID" 2>/dev/null || true
+              if [ "$TEST_EXIT" -ne 0 ]; then
+                adb logcat -d -v time > "app/build/outputs/logcat/logcat-dump-api-${API_LEVEL}.txt" 2>&1 || true
+              fi
+            fi
+
+            if [ "$MEDIA_EXIT" -ne 0 ]; then
+              exit "$MEDIA_EXIT"
             fi
             exit "$TEST_EXIT"
 
-      - name: Summarize instrumented test results
-        if: always() && steps.check_tests.outputs.has_tests == 'true'
+      - name: Summarize media and performance results
+        if: always() && steps.kvm.outputs.available == 'true'
         env:
           API_LEVEL: ${{ matrix.api-level }}
         shell: bash
         run: |
+          SUMMARY_MD="app/build/outputs/media/api-${API_LEVEL}/media_perf_summary.md"
+          if [ -f "$SUMMARY_MD" ]; then
+            cat "$SUMMARY_MD" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          else
+            {
+              echo "## Nightly Emulator Media (API $API_LEVEL)"
+              echo ""
+              echo "> ⚠️ \`$SUMMARY_MD\` was not produced. Check emulator or build logs."
+              echo ""
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          fi
+
+      - name: Summarize instrumented test results
+        if: always() && steps.kvm.outputs.available == 'true'
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
+          HAS_TESTS: ${{ steps.check_tests.outputs.has_tests }}
+        shell: bash
+        run: |
+          if [ "$HAS_TESTS" != "true" ]; then
+            {
+              echo "## Nightly Emulator Tests (API $API_LEVEL)"
+              echo ""
+              echo "> ℹ️ No \`.kt\` or \`.java\` test files found under \`app/src/androidTest/\`. Media and performance capture ran normally."
+              echo ""
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
           python3 - <<'PY'
           import glob
           import os
@@ -243,8 +328,17 @@ jobs:
                   fh.write(report)
           PY
 
+      - name: Upload screenshots, gameplay video, and perf reports
+        if: always() && steps.kvm.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-media-api-${{ matrix.api-level }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: app/build/outputs/media/api-${{ matrix.api-level }}/
+
       - name: Upload instrumented test reports
-        if: always() && steps.check_tests.outputs.has_tests == 'true'
+        if: always() && steps.kvm.outputs.available == 'true' && steps.check_tests.outputs.has_tests == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: android-test-reports-api-${{ matrix.api-level }}
@@ -255,7 +349,7 @@ jobs:
             app/build/outputs/androidTest-results/connected/
 
       - name: Upload logcat on failure
-        if: failure() && steps.check_tests.outputs.has_tests == 'true'
+        if: failure() && steps.kvm.outputs.available == 'true' && steps.check_tests.outputs.has_tests == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: emulator-logcat-api-${{ matrix.api-level }}

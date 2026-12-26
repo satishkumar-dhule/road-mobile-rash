@@ -4,12 +4,10 @@ on:
   push:
     branches:
       - main
-      - "sprint-**"
-      - "feat/**"
-      - "fix/**"
   pull_request:
     branches:
       - main
+      - "sprint-**"
   workflow_dispatch:
 
 permissions:
@@ -23,10 +21,14 @@ jobs:
   hygiene-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: "1.7.7"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -76,23 +78,34 @@ jobs:
               print(f"OK: {path}")
           PY
 
+      - name: Cache actionlint binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apex-ci/actionlint
+          key: ${{ runner.os }}-actionlint-${{ env.ACTIONLINT_VERSION }}
+
       - name: Lint GitHub Actions workflows with actionlint
         shell: bash
-        env:
-          ACTIONLINT_VERSION: "1.7.7"
         run: |
           set -euo pipefail
-          TMP_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TMP_DIR"' EXIT
-          TARBALL="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          URL="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${TARBALL}"
+          BIN_DIR="$HOME/.cache/apex-ci/actionlint/${ACTIONLINT_VERSION}"
+          ACTIONLINT_BIN="${BIN_DIR}/actionlint"
+          if [ ! -x "$ACTIONLINT_BIN" ]; then
+            TMP_DIR="$(mktemp -d)"
+            trap 'rm -rf "$TMP_DIR"' EXIT
+            TARBALL="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+            URL="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${TARBALL}"
 
-          if curl -fsSL --retry 3 --connect-timeout 10 "$URL" -o "$TMP_DIR/$TARBALL"; then
-            tar -xzf "$TMP_DIR/$TARBALL" -C "$TMP_DIR" actionlint
-            "$TMP_DIR/actionlint" -color
-          else
-            echo "::warning::Could not download actionlint v${ACTIONLINT_VERSION} from GitHub releases; skipping actionlint step."
+            if curl -fsSL --retry 3 --connect-timeout 10 "$URL" -o "$TMP_DIR/$TARBALL"; then
+              mkdir -p "$BIN_DIR"
+              tar -xzf "$TMP_DIR/$TARBALL" -C "$TMP_DIR" actionlint
+              install -m 0755 "$TMP_DIR/actionlint" "$ACTIONLINT_BIN"
+            else
+              echo "::warning::Could not download actionlint v${ACTIONLINT_VERSION} from GitHub releases; skipping actionlint step."
+              exit 0
+            fi
           fi
+          "$ACTIONLINT_BIN" -color
 
       - name: Upload hygiene report artifact
         if: always()
@@ -100,4 +113,5 @@ jobs:
         with:
           name: hygiene-report
           if-no-files-found: ignore
+          retention-days: 14
           path: hygiene-report.json

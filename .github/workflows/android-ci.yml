@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - "sprint-**"
   workflow_dispatch:
 
 concurrency:
@@ -25,6 +26,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -50,7 +53,7 @@ jobs:
 
       - name: Run unit tests
         run: >-
-          ./gradlew testDebugUnitTest --stacktrace
+          ./gradlew testDebugUnitTest --stacktrace --build-cache --parallel
           -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
           -Drobolectric.dependency.repo.id=google-gcs-maven
 
@@ -153,6 +156,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -169,7 +174,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Android Lint
-        run: ./gradlew lintDebug --stacktrace
+        run: ./gradlew lintDebug --stacktrace --build-cache --parallel
 
       - name: Summarize lint results
         if: always()
@@ -264,6 +269,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -280,7 +287,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Assemble unsigned release APK and AAB
-        run: ./gradlew assembleRelease bundleRelease --stacktrace
+        run: ./gradlew assembleRelease bundleRelease --stacktrace --build-cache --parallel
 
       - name: Audit merged release manifest permissions
         shell: bash
@@ -437,9 +444,12 @@ jobs:
           patterns = [
               ("com/google/firebase", re.compile(r"com/google/firebase")),
               ("com/google/android/filament", re.compile(r"com/google/android/filament")),
-              ("okhttp3/", re.compile(r"(?:^|[^A-Za-z0-9_])okhttp3/")),
-              ("retrofit2/", re.compile(r"(?:^|[^A-Za-z0-9_])retrofit2/")),
-              ("coil/", re.compile(r"(?:^|[^A-Za-z0-9_])coil/")),
+              ("com/google/android/gms/", re.compile(r"com/google/android/gms/")),
+              ("okhttp3/", re.compile(r"(?:^|[^A-Za-z0-9_])L?okhttp3/")),
+              ("retrofit2/", re.compile(r"(?:^|[^A-Za-z0-9_])L?retrofit2/")),
+              ("coil/", re.compile(r"(?:^|[^A-Za-z0-9_])L?coil/")),
+              ("com/squareup/moshi/", re.compile(r"(?:^|[^A-Za-z0-9_])L?com/squareup/moshi/")),
+              ("androidx/room/", re.compile(r"(?:^|[^A-Za-z0-9_])L?androidx/room/")),
           ]
 
           def read_uleb128(data, offset):
@@ -548,8 +558,9 @@ jobs:
           TMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TMP_DIR"' EXIT
 
+          AAB_ENTRIES="$(unzip -Z1 "$AAB_PATH")"
           HAS_SO=0
-          if unzip -Z1 "$AAB_PATH" | grep -qE '^base/lib/.*\.so$'; then
+          if printf '%s\n' "$AAB_ENTRIES" | grep -qE '^base/lib/.*\.so$'; then
             HAS_SO=1
             unzip -q "$AAB_PATH" 'base/lib/*' -d "$TMP_DIR"
           fi
@@ -645,15 +656,18 @@ jobs:
               mapping_status = "⚠️ Missing"
               print("::warning::R8 mapping.txt not found at app/build/outputs/mapping/release/mapping.txt.")
 
-          fail_budget = aab_mb > 40.0
-          warn_budget = 25.0 < aab_mb <= 40.0
+          # Tightened post-WebP perf budget (down from warn > 25 MB / fail > 40 MB).
+          warn_threshold_mb = 15.0
+          fail_threshold_mb = 25.0
+          fail_budget = aab_mb > fail_threshold_mb
+          warn_budget = warn_threshold_mb < aab_mb <= fail_threshold_mb
 
           if fail_budget:
-              aab_status = "❌ Over 40 MB limit"
-              print(f"::error::Release AAB size ({aab_mb:.2f} MB) exceeds 40 MB hard budget.")
+              aab_status = f"❌ Over {fail_threshold_mb:.0f} MB limit"
+              print(f"::error::Release AAB size ({aab_mb:.2f} MB) exceeds {fail_threshold_mb:.0f} MB hard budget.")
           elif warn_budget:
-              aab_status = "⚠️ Over 25 MB warning"
-              print(f"::warning::Release AAB size ({aab_mb:.2f} MB) exceeds 25 MB warning threshold.")
+              aab_status = f"⚠️ Over {warn_threshold_mb:.0f} MB warning"
+              print(f"::warning::Release AAB size ({aab_mb:.2f} MB) exceeds {warn_threshold_mb:.0f} MB warning threshold.")
           else:
               aab_status = "✅ Within budget"
 
@@ -662,7 +676,7 @@ jobs:
               "",
               "| Artifact | File | Size | Budget / Status |",
               "| --- | --- | ---: | --- |",
-              f"| Release AAB | `{os.path.basename(aab_path)}` | {aab_mb:.2f} MB | {aab_status} (warn > 25 MB, fail > 40 MB) |",
+              f"| Release AAB | `{os.path.basename(aab_path)}` | {aab_mb:.2f} MB | {aab_status} (warn > {warn_threshold_mb:.0f} MB, fail > {fail_threshold_mb:.0f} MB) |",
               f"| Release APK | {apk_label} | {apk_size_str} | Informational |",
               f"| R8 Mapping | `mapping.txt` | {mapping_size_str} | {mapping_status} |",
               "",

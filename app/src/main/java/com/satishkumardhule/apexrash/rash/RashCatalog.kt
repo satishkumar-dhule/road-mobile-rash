@@ -507,16 +507,17 @@ object RashCatalog {
 
     val segmentLengthMeters = 10f
 
+    private val billboardPalette = listOf(
+        Color(0xFFFF6D28),
+        Color(0xFF26C6DA),
+        Color(0xFFFFC107),
+        Color(0xFFE53935),
+        Color(0xFF66BB6A)
+    )
+
     fun buildSegments(track: RashTrack): List<TrackSegment> {
         val count = (track.lengthMeters / segmentLengthMeters).toInt() + 180
         val out = ArrayList<TrackSegment>(count)
-        val billboardPalette = listOf(
-            Color(0xFFFF6D28),
-            Color(0xFF26C6DA),
-            Color(0xFFFFC107),
-            Color(0xFFE53935),
-            Color(0xFF66BB6A)
-        )
 
         for (i in 0 until count) {
             val f = i.toFloat()
@@ -674,6 +675,15 @@ object RashCatalog {
     /** Rebalanced economy payout so progression spans multiple races before unlocking top bikes. */
     fun effectivePrize(track: RashTrack): Int =
         (((track.rewardFirst * 0.52f).toInt() / 50) * 50).coerceAtLeast(400)
+
+    private val bikesById: Map<Int, RashBikeSpec> by lazy { bikes.associateBy { it.id } }
+    private val operatorsById: Map<Int, RashOperatorSpec> by lazy { operators.associateBy { it.id } }
+
+    fun bikeById(id: Int): RashBikeSpec = bikesById[id] ?: bikes.first()
+    fun bikeByIdOrNull(id: Int): RashBikeSpec? = bikesById[id]
+    fun operatorById(id: Int): RashOperatorSpec = operatorsById[id] ?: operators.first()
+    fun operatorByIdOrNull(id: Int): RashOperatorSpec? = operatorsById[id]
+    fun trackByIndex(index: Int): RashTrack = tracks.getOrElse(index) { tracks.first() }
 
     val bossTrackIndices: Set<Int> by lazy {
         tracks.groupBy { it.worldRegion }
