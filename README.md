@@ -8,7 +8,7 @@ Apex Rash puts riders on 56 curved global highway circuits featuring coastal cli
 
 ## Architecture
 
-- **UI & Navigation:** Jetpack Compose + Material 3 (`app/src/main/java/com/example/ui/rash/`).
+- **UI & Navigation:** Jetpack Compose + Material 3 (`app/src/main/java/com/satishkumardhule/apexrash/ui/rash/`).
 - **2.5D Rendering (Option A):** Pure Compose `Canvas` pseudo-3D road, sprite, facade, weather, and atmospheric optics pipeline (`ApexRashCanvas` + `ui/rash/canvas2d/`). All legacy OpenGL ES / Filament 3D runtime code has been removed for smaller APK size, zero native `.so` overhead, and predictable frame pacing across devices.
 - **Simulation & State:** `RashViewModel` drives deterministic physics, combat, traffic, patrol pursuit, upgrades, and career progression backed by `RashModels`, `RashCatalog`, `RashWorldTracks`, and `RashStoryline`.
 - **Audio & Track-Wise Music:**

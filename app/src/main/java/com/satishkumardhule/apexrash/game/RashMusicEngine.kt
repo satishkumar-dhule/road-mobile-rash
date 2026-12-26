@@ -67,7 +67,7 @@ class RashMusicEngine(context: Context) {
     @Volatile private var pendingProfile: TrackMusicProfile? = null
 
     private var workerThread: Thread? = null
-    private var focusRequest: AudioFocusRequest? = null
+    @Volatile private var focusRequest: AudioFocusRequest? = null
 
     @Volatile var onAudioFocusStateChanged: ((pausedByFocus: Boolean, duckFactor: Float) -> Unit)? = null
 
@@ -186,10 +186,12 @@ class RashMusicEngine(context: Context) {
 
     private fun requestFocus() {
         val am = audioManager ?: run {
+            duckFactor = 1.0f
             hasAudioFocus = true
+            onAudioFocusStateChanged?.invoke(false, 1.0f)
             return
         }
-        try {
+        val granted = try {
             val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val attrs = AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
@@ -211,9 +213,16 @@ class RashMusicEngine(context: Context) {
                     AudioManager.AUDIOFOCUS_GAIN
                 )
             }
-            hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } catch (_: Throwable) {
+            true
+        }
+        if (granted) {
+            duckFactor = 1.0f
             hasAudioFocus = true
+            onAudioFocusStateChanged?.invoke(false, 1.0f)
+        } else {
+            hasAudioFocus = false
         }
     }
 

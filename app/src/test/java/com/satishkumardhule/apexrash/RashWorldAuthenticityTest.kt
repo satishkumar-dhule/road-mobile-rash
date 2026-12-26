@@ -3,6 +3,7 @@ package com.satishkumardhule.apexrash
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.satishkumardhule.apexrash.rash.RashCatalog
+import com.satishkumardhule.apexrash.rash.RashOverlay
 import com.satishkumardhule.apexrash.rash.RashPropKind
 import com.satishkumardhule.apexrash.rash.RashViewModel
 import org.junit.Assert.assertEquals
@@ -12,6 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -118,51 +120,55 @@ class RashWorldAuthenticityTest {
         for (track in samples) {
             app.getSharedPreferences("apex_rash_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
             val vm = RashViewModel(app)
-            vm.pauseLoopForTest()
-            vm.equipForTest(bikeId = 5, weapon = com.satishkumardhule.apexrash.rash.RashWeapon.FISTS, armorLvl = 4)
-            vm.startRace(track.index)
-            val start = vm.state.value
-            assertEquals("Failed to start ${track.name}", track.name, start.trackName)
-            if (track.isLeftHandTraffic) {
-                assertTrue("${track.name} (LHT) player must start in left lane (x < 0), got ${start.playerX}", start.playerX < 0f)
-                assertTrue("${track.name} (LHT) banner must mention LHT", start.eventBannerSub?.contains("LHT") == true)
-                assertTrue("${track.name} (LHT) rivals must grid on left side", start.rivals.filter { !it.isCop }.all { it.x < 0f })
-            } else {
-                assertTrue("${track.name} (RHT) player must start in right lane (x > 0), got ${start.playerX}", start.playerX > 0f)
-                assertTrue("${track.name} (RHT) banner must mention RHT", start.eventBannerSub?.contains("RHT") == true)
-                assertTrue("${track.name} (RHT) rivals must grid on right side", start.rivals.filter { !it.isCop }.all { it.x > 0f })
-            }
+            try {
+                vm.pauseLoopForTest()
+                vm.equipForTest(bikeId = 5, weapon = com.satishkumardhule.apexrash.rash.RashWeapon.FISTS, armorLvl = 4)
+                vm.startRace(track.index)
+                val start = vm.state.value
+                assertEquals("Failed to start ${track.name}", track.name, start.trackName)
+                if (track.isLeftHandTraffic) {
+                    assertTrue("${track.name} (LHT) player must start in left lane (x < 0), got ${start.playerX}", start.playerX < 0f)
+                    assertTrue("${track.name} (LHT) banner must mention LHT", start.eventBannerSub?.contains("LHT") == true)
+                    assertTrue("${track.name} (LHT) rivals must grid on left side", start.rivals.filter { !it.isCop }.all { it.x < 0f })
+                } else {
+                    assertTrue("${track.name} (RHT) player must start in right lane (x > 0), got ${start.playerX}", start.playerX > 0f)
+                    assertTrue("${track.name} (RHT) banner must mention RHT", start.eventBannerSub?.contains("RHT") == true)
+                    assertTrue("${track.name} (RHT) rivals must grid on right side", start.rivals.filter { !it.isCop }.all { it.x > 0f })
+                }
 
-            // Advance race simulation long enough for traffic to spawn and verify every car's lane side
-            var sawOncoming = false
-            var sawSameWay = false
-            vm.setNitro(true)
-            for (step in 0 until 950) {
-                vm.stepSimulationForTest(0.033f)
-                val s = vm.state.value
-                for (car in s.traffic) {
-                    if (track.isLeftHandTraffic) {
-                        if (car.oncoming) {
-                            sawOncoming = true
-                            assertTrue("${track.name} (LHT) oncoming traffic must be on RIGHT (+x), got ${car.x}", car.x > 0f)
+                // Advance race simulation long enough for both oncoming and same-way traffic to spawn and verify every car's lane side
+                var sawOncoming = false
+                var sawSameWay = false
+                vm.setNitro(true)
+                for (step in 0 until 1800) {
+                    vm.stepSimulationForTest(0.032f)
+                    val s = vm.state.value
+                    for (car in s.traffic) {
+                        if (track.isLeftHandTraffic) {
+                            if (car.oncoming) {
+                                sawOncoming = true
+                                assertTrue("${track.name} (LHT) oncoming traffic must be on RIGHT (+x), got ${car.x}", car.x > 0f)
+                            } else {
+                                sawSameWay = true
+                                assertTrue("${track.name} (LHT) same-way traffic must be on LEFT (-x), got ${car.x}", car.x < 0f)
+                            }
                         } else {
-                            sawSameWay = true
-                            assertTrue("${track.name} (LHT) same-way traffic must be on LEFT (-x), got ${car.x}", car.x < 0f)
-                        }
-                    } else {
-                        if (car.oncoming) {
-                            sawOncoming = true
-                            assertTrue("${track.name} (RHT) oncoming traffic must be on LEFT (-x), got ${car.x}", car.x < 0f)
-                        } else {
-                            sawSameWay = true
-                            assertTrue("${track.name} (RHT) same-way traffic must be on RIGHT (+x), got ${car.x}", car.x > 0f)
+                            if (car.oncoming) {
+                                sawOncoming = true
+                                assertTrue("${track.name} (RHT) oncoming traffic must be on LEFT (-x), got ${car.x}", car.x < 0f)
+                            } else {
+                                sawSameWay = true
+                                assertTrue("${track.name} (RHT) same-way traffic must be on RIGHT (+x), got ${car.x}", car.x > 0f)
+                            }
                         }
                     }
+                    if (s.overlay != RashOverlay.None || (sawOncoming && sawSameWay && step >= 280)) break
                 }
-                if (sawOncoming && sawSameWay && step >= 280) break
+                assertTrue("Expected oncoming traffic to spawn on ${track.name}", sawOncoming)
+                assertTrue("Expected same-way traffic to spawn on ${track.name}", sawSameWay)
+            } finally {
+                ShadowLooper.idleMainLooper()
             }
-            assertTrue("Expected oncoming traffic to spawn on ${track.name}", sawOncoming)
-            assertTrue("Expected same-way traffic to spawn on ${track.name}", sawSameWay)
         }
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,13 +65,13 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                    ContextCompat.registerReceiver(
+                        this@MainActivity,
+                        noisyReceiver,
+                        IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                        ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
                     lifecycleOwner.lifecycle.addObserver(observer)
-                    runCatching {
-                        registerReceiver(
-                            noisyReceiver,
-                            IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
-                        )
-                    }
                     onDispose {
                         lifecycleOwner.lifecycle.removeObserver(observer)
                         runCatching { unregisterReceiver(noisyReceiver) }

@@ -44,6 +44,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var brakeHeld = false
     private var sirenChirpTimer = 0f
     private var trafficSpawnAccum = 0f
+    private var trafficOncomingStreak = 0
+    private var trafficSameWayStreak = 0
     private var finishFlag = false
 
     private var simRivals = mutableListOf<RivalRider>()
@@ -1557,7 +1559,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (simHazards.any { hz -> abs(hz.z - spawnZ) < 38f && hz.kind in listOf(RoadHazardKind.LANDSLIDE, RoadHazardKind.BARRICADE, RoadHazardKind.ROADWORK_ZONE, RoadHazardKind.CATTLE) }) {
             return
         }
-        val oncoming = Random.nextFloat() < 0.42f
+        val maxSameDirStreak = 4
+        val oncoming = when {
+            trafficSameWayStreak >= maxSameDirStreak -> true
+            trafficOncomingStreak >= maxSameDirStreak -> false
+            else -> Random.nextFloat() < 0.42f
+        }
         val isLht = curTrack.isLeftHandTraffic
         // LHT (India, Japan, UK, Australia, HK, etc.): drive LEFT (-x), oncoming approaches RIGHT (+x).
         // RHT (USA, Europe, Mainland China, S. America, etc.): drive RIGHT (+x), oncoming approaches LEFT (-x).
@@ -1601,6 +1608,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             TrafficKind.TAXI -> Color(0xFFF7B71D) // NYC Taxi Yellow
             TrafficKind.POLICE -> Color(0xFF14171E) // Police Cruiser Jet Black
             else -> palette[Random.nextInt(palette.size)]
+        }
+        if (oncoming) {
+            trafficOncomingStreak++
+            trafficSameWayStreak = 0
+        } else {
+            trafficSameWayStreak++
+            trafficOncomingStreak = 0
         }
         simTraffic.add(
             TrafficCar(
@@ -2130,6 +2144,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         raceIsIllegal = illegal
         simRivals.clear()
         simTraffic.clear()
+        sirenChirpTimer = 0f
+        trafficSpawnAccum = 0f
+        trafficOncomingStreak = 0
+        trafficSameWayStreak = 0
         simHazards.clear()
         simSparks.clear()
         simPopups.clear()

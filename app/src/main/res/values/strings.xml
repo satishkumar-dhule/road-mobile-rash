@@ -18,10 +18,6 @@
     <string name="cd_joystick_pad">Analog steering thumbstick</string>
     <string name="cd_tilt_calibrate">Calibrate tilt zero angle</string>
     <string name="rash_action_profile">PROFILE</string>
-    <string name="settings_music">Music</string>
-    <string name="settings_track_music">Track Music</string>
-    <string name="settings_music_volume">Music Volume</string>
-    <string name="settings_spotify_friendly">Spotify-friendly: toggle Music independently</string>
     <string name="about_legal_title">About &amp; Legal</string>
     <string name="about_privacy_policy">Privacy Policy</string>
     <string name="about_terms_of_service">Terms of Service</string>
