@@ -111,7 +111,8 @@ class MainActivity : ComponentActivity() {
                                 onSelectOrBuyOperator = vm::selectOrBuyOperator,
                                 onSelectOrBuyBike = vm::selectOrBuyBike,
                                 onSelectOrBuyWeapon = vm::selectOrBuyWeapon,
-                                onUpgrade = vm::upgradeStat
+                                onUpgrade = vm::upgradeStat,
+                                onRace = { vm.startRace(state.selectedTrackIndex) }
                             )
 
                             RashScreen.PROFILE -> RashProfileScreen(

@@ -847,7 +847,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (hornCooldown <= 0f && crashTimer <= 0f && speed > 65f) {
             val carDanger = simTraffic.any { t ->
                 val dz = t.z - playerZ
-                t.oncoming && dz in 12f..38f && abs(t.x - playerX) < 0.25f
+                (t.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || t.branch == activeBranch) &&
+                    t.oncoming && dz in 12f..46f && abs(t.x - playerX) < 0.28f
             }
             val cattleDanger = simHazards.any { hz ->
                 val dz = hz.z - playerZ
@@ -861,9 +862,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
         // Spawn & update Traffic cars
         trafficSpawnAccum += metersPerSec * rawDt
-        if (trafficSpawnAccum > (95f / curTrack.trafficDensity)) {
-            trafficSpawnAccum = 0f
-            spawnTraffic(playerZ)
+        val spawnThreshold = (68f / curTrack.trafficDensity.coerceAtLeast(0.5f)).coerceIn(48f, 92f)
+        if (trafficSpawnAccum >= spawnThreshold) {
+            trafficSpawnAccum = if (spawnTraffic(playerZ)) 0f else spawnThreshold * 0.65f
         }
         val trafficIt = simTraffic.listIterator()
         while (trafficIt.hasNext()) {
@@ -1625,18 +1626,39 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun spawnTraffic(playerZ: Float) {
-        if (simTraffic.size > 7) return
-        val spawnZ = playerZ + 430f + Random.nextFloat() * 90f
-        // Never spawn an unavoidable traffic wall directly across a hazard!
-        if (simHazards.any { hz -> abs(hz.z - spawnZ) < 38f && hz.kind in BLOCKING_HAZARDS }) {
-            return
+    private fun spawnTraffic(playerZ: Float): Boolean {
+        if (simTraffic.size > 9) return false
+        val spawnZ = playerZ + 300f + Random.nextFloat() * 140f
+        val spawnFork = simForks.firstOrNull { spawnZ >= (it.commitZ + 14f) && spawnZ <= (it.endZ - 24f) }
+        val spawnBranch = if (spawnFork != null) {
+            if (activeBranch != RouteBranch.MAIN && Random.nextFloat() < 0.72f) activeBranch
+            else if (Random.nextBoolean()) RouteBranch.LEFT else RouteBranch.RIGHT
+        } else {
+            RouteBranch.MAIN
         }
-        val maxSameDirStreak = 4
+        // Never spawn an unavoidable traffic wall directly across a hazard on the same branch!
+        if (simHazards.any { hz ->
+                (hz.branch == RouteBranch.MAIN || spawnBranch == RouteBranch.MAIN || hz.branch == spawnBranch) &&
+                    abs(hz.z - spawnZ) < 34f &&
+                    hz.kind in BLOCKING_HAZARDS
+            }
+        ) {
+            return false
+        }
+        // Keep generous spacing from neighboring cars on the same branch so at least one clean lane is always open
+        if (simTraffic.any { t ->
+                (t.branch == RouteBranch.MAIN || spawnBranch == RouteBranch.MAIN || t.branch == spawnBranch) &&
+                    abs(t.z - spawnZ) < 42f
+            }
+        ) {
+            return false
+        }
+        val maxSameWayStreak = 2
+        val maxOncomingStreak = 3
         val oncoming = when {
-            trafficSameWayStreak >= maxSameDirStreak -> true
-            trafficOncomingStreak >= maxSameDirStreak -> false
-            else -> Random.nextFloat() < 0.42f
+            trafficSameWayStreak >= maxSameWayStreak -> true
+            trafficOncomingStreak >= maxOncomingStreak -> false
+            else -> Random.nextFloat() < 0.50f
         }
         val isLht = curTrack.isLeftHandTraffic
         // LHT (India, Japan, UK, Australia, HK, etc.): drive LEFT (-x), oncoming approaches RIGHT (+x).
@@ -1654,15 +1676,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 if (Random.nextBoolean()) 0.24f else 0.64f
             }
         }
-        val spawnFork = simForks.firstOrNull { spawnZ >= (it.commitZ + 14f) && spawnZ <= (it.endZ - 24f) }
-        val spawnBranch = if (spawnFork != null) {
-            if (activeBranch != RouteBranch.MAIN && Random.nextFloat() < 0.72f) activeBranch
-            else if (Random.nextBoolean()) RouteBranch.LEFT else RouteBranch.RIGHT
-        } else {
-            RouteBranch.MAIN
-        }
-        // Keep generous spacing from neighboring cars on the same branch so at least one clean lane is always open
-        if (simTraffic.any { t -> t.branch == spawnBranch && abs(t.z - spawnZ) < 42f }) return
         val isUrbanTrack = curTrack.isUrban
         val kind = if (isUrbanTrack && Random.nextFloat() < 0.48f) {
             if (Random.nextBoolean()) TrafficKind.TAXI else TrafficKind.POLICE
@@ -1686,13 +1699,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 id = nextTrafficId++,
                 x = laneX,
                 z = spawnZ,
-                speed = if (oncoming) -(52f + Random.nextFloat() * 20f) else (48f + Random.nextFloat() * 22f),
+                speed = if (oncoming) -(44f + Random.nextFloat() * 18f) else (48f + Random.nextFloat() * 22f),
                 oncoming = oncoming,
                 kind = kind,
                 color = carColor,
                 branch = spawnBranch
             )
         )
+        return true
     }
 
     private fun completeRace(
@@ -2218,7 +2232,44 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         simTraffic.clear()
         sirenChirpTimer = 0f
         trafficSpawnAccum = 0f
-        trafficOncomingStreak = 0
+        val startLht = curTrack.isLeftHandTraffic
+        simTraffic.add(
+            TrafficCar(
+                id = nextTrafficId++,
+                x = if (startLht) 0.24f else -0.24f,
+                z = 215f,
+                speed = -50f,
+                oncoming = true,
+                kind = if (curTrack.isUrban) TrafficKind.TAXI else TrafficKind.SEDAN,
+                color = if (curTrack.isUrban) Color(0xFFF7B71D) else Color(0xFFDDE3EB),
+                branch = RouteBranch.MAIN
+            )
+        )
+        simTraffic.add(
+            TrafficCar(
+                id = nextTrafficId++,
+                x = if (startLht) -0.64f else 0.64f,
+                z = 185f,
+                speed = 50f,
+                oncoming = false,
+                kind = TrafficKind.MUSCLE,
+                color = Color(0xFFC43B3B),
+                branch = RouteBranch.MAIN
+            )
+        )
+        simTraffic.add(
+            TrafficCar(
+                id = nextTrafficId++,
+                x = if (startLht) 0.64f else -0.64f,
+                z = 345f,
+                speed = -52f,
+                oncoming = true,
+                kind = if (curTrack.isUrban) TrafficKind.POLICE else TrafficKind.PICKUP,
+                color = if (curTrack.isUrban) Color(0xFF14171E) else Color(0xFF2B6CB0),
+                branch = RouteBranch.MAIN
+            )
+        )
+        trafficOncomingStreak = 1
         trafficSameWayStreak = 0
         simHazards.clear()
         simSparks.clear()
@@ -2585,7 +2636,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 isBossRace = isBossRace,
                 bossName = bossName,
                 rivals = simRivals.toList(),
-                traffic = emptyList(),
+                traffic = simTraffic.toList(),
                 hazards = simHazards.toList(),
                 sparks = emptyList(),
                 popups = emptyList(),

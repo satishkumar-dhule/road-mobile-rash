@@ -10,17 +10,23 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,18 +45,66 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.rash.RashTrack
 import com.satishkumardhule.apexrash.rash.TrackRecord
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
+import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
+import com.satishkumardhule.apexrash.ui.theme.RashBorderBright
+import com.satishkumardhule.apexrash.ui.theme.RashCyan
+import com.satishkumardhule.apexrash.ui.theme.RashCyanSoft
+import com.satishkumardhule.apexrash.ui.theme.RashGold
+import com.satishkumardhule.apexrash.ui.theme.RashNitroInk
+import com.satishkumardhule.apexrash.ui.theme.RashVoid
+import java.util.Locale
 import kotlin.math.roundToInt
+
+/** Crisp ISO-style 2-letter country badges that avoid missing emoji glyphs across devices/tests. */
+internal fun trackCountryCode(country: String): String = when (country.uppercase(Locale.US)) {
+    "ARGENTINA" -> "AR"
+    "AUSTRALIA" -> "AU"
+    "BOLIVIA" -> "BO"
+    "BRAZIL" -> "BR"
+    "CHILE" -> "CL"
+    "CHINA" -> "CN"
+    "COLOMBIA" -> "CO"
+    "EGYPT" -> "EG"
+    "FRANCE" -> "FR"
+    "GERMANY" -> "DE"
+    "INDIA" -> "IN"
+    "INDONESIA" -> "ID"
+    "ITALY" -> "IT"
+    "JAPAN" -> "JP"
+    "JORDAN" -> "JO"
+    "MONGOLIA" -> "MN"
+    "MOROCCO" -> "MA"
+    "NAMIBIA" -> "NA"
+    "NEW ZEALAND" -> "NZ"
+    "NORWAY" -> "NO"
+    "PERU" -> "PE"
+    "ROMANIA" -> "RO"
+    "S. AFRICA" -> "ZA"
+    "S. KOREA" -> "KR"
+    "SPAIN" -> "ES"
+    "TAIWAN" -> "TW"
+    "TANZANIA" -> "TZ"
+    "THAILAND" -> "TH"
+    "UAE" -> "AE"
+    "UK" -> "GB"
+    "USA" -> "US"
+    "VIETNAM" -> "VN"
+    else -> country.replace(".", "").replace(" ", "").take(2).uppercase(Locale.US)
+}
 
 /**
  * Lightweight vector world map silhouettes cached once for 60 FPS rendering.
- * Scales effortlessly to 56+ global circuits with region filtering and crisp pin spacing.
+ * Scales effortlessly to 56+ global circuits with region cluster clarity and electric beacon halos.
  */
 private class WorldMapPaths {
     private var lastW = 0f
@@ -125,15 +179,20 @@ internal fun RashWorldMapPanel(
 ) {
     val mapPaths = remember { WorldMapPaths() }
     val arcPath = remember { Path() }
-    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(9f, 8f), 0f) }
-    val landStrokeStyle = remember { Stroke(width = 1.5f) }
-    val arcStrokeStyle = remember(dashEffect) { Stroke(width = 1.6f, cap = StrokeCap.Round, pathEffect = dashEffect) }
-    val pulseStrokeStyle = remember { Stroke(width = 2.4f) }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 7f), 0f) }
+    val equatorDash = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 10f), 0f) }
+    val landStrokeStyle = remember { Stroke(width = 1.6f) }
+    val landGlowStroke = remember { Stroke(width = 4.0f) }
+    val arcStrokeStyle = remember(dashEffect) {
+        Stroke(width = 1.8f, cap = StrokeCap.Round, pathEffect = dashEffect)
+    }
+    val pulsePrimaryStroke = remember { Stroke(width = 2.6f) }
+    val pulseSecondaryStroke = remember { Stroke(width = 1.6f) }
     val mapBgBrush = remember {
         Brush.verticalGradient(
-            0f to Color(0xFF0A1424),
-            0.5f to Color(0xFF0D1B2E),
-            1f to Color(0xFF070E1A)
+            0f to RashVoid,
+            0.48f to Color(0xFF0C1A2D),
+            1f to Color(0xFF060B14)
         )
     }
 
@@ -142,7 +201,7 @@ internal fun RashWorldMapPanel(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            animation = tween(durationMillis = 1450, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "pulseVal"
@@ -160,19 +219,23 @@ internal fun RashWorldMapPanel(
     val selTrack = remember(allTracks, selectedTrackIndex) {
         allTracks.firstOrNull { it.index == selectedTrackIndex }
     }
+    val isSelInteractive = remember(selTrack, interactivePins) {
+        selTrack != null && interactivePins.any { it.index == selTrack.index }
+    }
+    val halfTouchPx = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val shape = remember { RoundedCornerShape(18.dp) }
 
     BoxWithConstraints(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(shape)
             .background(mapBgBrush)
             .testTag("world_map_panel")
     ) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-        val halfTouchPx = (24.dp.value * (wPx / maxWidth.value.coerceAtLeast(1f))).roundToInt()
 
-        // Cached static map layer: continents, graticule, 56 circuit dots, route arcs & leader lines
-        // Never reads pulseState, so only the animated ring Canvas redraws each frame.
+        // Cached static map layer: continents, graticule, atmospheric wash, 56 circuit dots, route arcs & leader lines.
+        // Never reads pulseState, so only the lightweight beacon Canvas redraws each frame.
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
@@ -180,41 +243,44 @@ internal fun RashWorldMapPanel(
                     val w = size.width
                     val h = size.height
                     mapPaths.ensureBuilt(w, h)
-                    val gridCol = Color(0x165CC8FF)
-                    val landFill = Color(0xFF1A2D45)
-                    val landStroke = Color(0xFF355C85)
+                    val gridCol = RashCyan.copy(alpha = 0.08f)
+                    val equatorCol = RashCyanSoft.copy(alpha = 0.16f)
+                    val landFill = Color(0xFF15253B)
+                    val landGlow = RashCyanSoft.copy(alpha = 0.10f)
+                    val landStroke = RashCyanSoft.copy(alpha = 0.40f)
+                    val mutedDot = Color(0xFF475569)
+                    val centerGlow = Brush.radialGradient(
+                        colors = listOf(RashCyan.copy(alpha = 0.11f), Color.Transparent),
+                        center = Offset(w * 0.50f, h * 0.46f),
+                        radius = w * 0.58f
+                    )
                     val arcList = if (activeRegion == "ALL") interactivePins else visibleTracks
                     onDrawBehind {
-                        // Lat/lon cartography graticule lines
+                        // Subtle radial atmospheric glow for visual depth
+                        drawRect(brush = centerGlow)
+
+                        // Lat/lon cartography graticule lines + dashed equator
                         for (gx in 1..5) {
                             val x = w * (gx / 6f)
                             drawLine(gridCol, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
                         }
                         for (gy in 1..3) {
                             val y = h * (gy / 4f)
-                            drawLine(gridCol, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                            drawLine(
+                                color = if (gy == 2) equatorCol else gridCol,
+                                start = Offset(0f, y),
+                                end = Offset(w, y),
+                                strokeWidth = if (gy == 2) 1.2f else 1f,
+                                pathEffect = if (gy == 2) equatorDash else null
+                            )
                         }
 
-                        // Vector continents with subtle lit coastline border
+                        // Vector continents with soft cyan coastline halo
                         for (idx in 0 until mapPaths.landPaths.size) {
                             val p = mapPaths.landPaths[idx]
+                            drawPath(p, color = landGlow, style = landGlowStroke)
                             drawPath(p, color = landFill)
                             drawPath(p, color = landStroke, style = landStrokeStyle)
-                        }
-
-                        // Global faint dots showing ALL 56 world circuits!
-                        for (idx in 0 until allTracks.size) {
-                            val t = allTracks[idx]
-                            val tx = t.mapX * w
-                            val ty = t.mapY * h
-                            val inRegion = activeRegion == "ALL" || t.worldRegion == activeRegion
-                            val unlocked = trackRecords[t.index]?.unlocked == true
-                            val dotCol = if (inRegion) t.accent else Color(0xFF6B85A1)
-                            drawCircle(
-                                color = dotCol.copy(alpha = if (inRegion) (if (unlocked) 0.78f else 0.38f) else 0.18f),
-                                radius = if (inRegion) 3.8f else 2.4f,
-                                center = Offset(tx, ty)
-                            )
                         }
 
                         // Circuit route arcs linking visible tracks sequentially
@@ -232,9 +298,39 @@ internal fun RashWorldMapPanel(
                             arcPath.quadraticTo(cx, cy, bx, by)
                             drawPath(
                                 arcPath,
-                                color = b.accent.copy(alpha = 0.36f),
+                                color = b.accent.copy(alpha = 0.40f),
                                 style = arcStrokeStyle
                             )
+                        }
+
+                        // Global dots showing ALL 56 world circuits with crisp region cluster contrast
+                        for (idx in 0 until allTracks.size) {
+                            val t = allTracks[idx]
+                            val tx = t.mapX * w
+                            val ty = t.mapY * h
+                            val inRegion = activeRegion == "ALL" || t.worldRegion == activeRegion
+                            val unlocked = trackRecords[t.index]?.unlocked == true
+                            if (inRegion) {
+                                val dotCol = t.accent
+                                if (unlocked) {
+                                    drawCircle(
+                                        color = dotCol.copy(alpha = 0.24f),
+                                        radius = 7.8f,
+                                        center = Offset(tx, ty)
+                                    )
+                                }
+                                drawCircle(
+                                    color = dotCol.copy(alpha = if (unlocked) 0.92f else 0.44f),
+                                    radius = if (unlocked) 4.1f else 3.2f,
+                                    center = Offset(tx, ty)
+                                )
+                            } else {
+                                drawCircle(
+                                    color = mutedDot.copy(alpha = 0.24f),
+                                    radius = 2.2f,
+                                    center = Offset(tx, ty)
+                                )
+                            }
                         }
 
                         // Static leader lines from dot coordinates to offset pins
@@ -247,10 +343,10 @@ internal fun RashWorldMapPanel(
                                 val py = (t.mapY + t.pinOffsetY).coerceIn(0.10f, 0.90f) * h
                                 val isSel = t.index == selectedTrackIndex
                                 drawLine(
-                                    color = t.accent.copy(alpha = if (isSel) 0.9f else 0.40f),
+                                    color = t.accent.copy(alpha = if (isSel) 0.95f else 0.44f),
                                     start = Offset(tx, ty),
                                     end = Offset(px, py),
-                                    strokeWidth = if (isSel) 2.2f else 1.2f
+                                    strokeWidth = if (isSel) 2.4f else 1.2f
                                 )
                             }
                         }
@@ -258,91 +354,174 @@ internal fun RashWorldMapPanel(
                 }
         )
 
-        // Lightweight animated overlay redrawing only the selected pin's pulsing ring halo
-        if (selTrack != null && interactivePins.any { it.index == selTrack.index }) {
+        // Lightweight isolated animated overlay redrawing ONLY the selected track's dual beacon halo
+        if (selTrack != null && isSelInteractive) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val p = pulseState.value
+                val p1 = pulseState.value
+                val p2 = (p1 + 0.5f) % 1f
                 val px = (selTrack.mapX + selTrack.pinOffsetX).coerceIn(0.06f, 0.94f) * size.width
                 val py = (selTrack.mapY + selTrack.pinOffsetY).coerceIn(0.10f, 0.90f) * size.height
+                val center = Offset(px, py)
+                val beaconColor = selTrack.accent
+
+                // Soft glowing core halo
                 drawCircle(
-                    color = selTrack.accent.copy(alpha = (1f - p) * 0.72f),
-                    radius = 14f + p * 28f,
-                    center = Offset(px, py),
-                    style = pulseStrokeStyle
+                    color = beaconColor.copy(alpha = 0.18f + (1f - p1) * 0.12f),
+                    radius = 22f,
+                    center = center
+                )
+                // Primary expanding pulse ring
+                drawCircle(
+                    color = beaconColor.copy(alpha = (1f - p1) * 0.80f),
+                    radius = 15f + p1 * 30f,
+                    center = center,
+                    style = pulsePrimaryStroke
+                )
+                // Trailing secondary electric cyan/accent ring
+                drawCircle(
+                    color = RashCyan.copy(alpha = (1f - p2) * 0.50f),
+                    radius = 14f + p2 * 26f,
+                    center = center,
+                    style = pulseSecondaryStroke
                 )
             }
         }
 
-        // Crisp glass frame border highlighting the tactical globe
+        // Luminous cool-steel outer frame border
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = shape,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, Color(0x405CC8FF)),
+            border = BorderStroke(1.dp, RashCyanSoft.copy(alpha = 0.34f)),
             modifier = Modifier.fillMaxSize()
         ) {}
 
-        // Clean active counter badge inside top-left corner of map
+        // Compact active count pill (top-left)
         Surface(
             shape = RoundedCornerShape(999.dp),
-            color = Color(0xC8080D16),
-            border = BorderStroke(0.8.dp, Color(0x66FFCF6E)),
+            color = Color(0xD8080D16),
+            border = BorderStroke(0.9.dp, RashGold.copy(alpha = 0.55f)),
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 10.dp, top = 10.dp)
+                .padding(start = 8.dp, top = 8.dp)
         ) {
-            Text(
-                text = if (activeRegion == "ALL") "${allTracks.size} GLOBAL TRACKS" else "$activeRegion • ${visibleTracks.size} TRACKS",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = DisplayFontFamily,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.sp
-                ),
-                color = Color(0xFFFFCF6E),
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-            )
-        }
-
-        // Compact LHT / RHT legend pill inside top-right corner
-        Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = Color(0xC8080D16),
-            border = BorderStroke(0.8.dp, Color(0x38FFFFFF)),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 10.dp, top = 10.dp)
-        ) {
-            androidx.compose.foundation.layout.Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFF62E6FF)))
-                Text("LHT", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.sp), color = Color(0xFF62E6FF))
-                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFFD166)))
-                Text("RHT", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.sp), color = Color(0xFFFFD166))
+                Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = RashGold,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = if (activeRegion == "ALL") "${allTracks.size} TRACKS" else "$activeRegion ${visibleTracks.size}",
+                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 0.6.sp
+                    ),
+                    color = RashGold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
-        // Subtle floating callout near bottom-center showing currently previewed pin's city/country
+        // Intuitive arrow-based traffic side legend (top-right, no raw LHT/RHT jargon)
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = Color(0xD8080D16),
+            border = BorderStroke(0.8.dp, RashBorderBright.copy(alpha = 0.36f)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = 8.dp, top = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Keep left",
+                    tint = RashCyan,
+                    modifier = Modifier.size(12.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(RashCyan)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(1.dp, 10.dp)
+                        .background(RashBorderBright.copy(alpha = 0.35f))
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(RashGold)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = "Keep right",
+                    tint = RashGold,
+                    modifier = Modifier.size(12.dp)
+                )
+            }
+        }
+
+        // Compact floating callout showing selected pin's country code, region & driving arrow
         if (selTrack != null) {
+            val sideColor = if (selTrack.isLeftHandTraffic) RashCyan else RashGold
+            val sideIcon = if (selTrack.isLeftHandTraffic) {
+                Icons.AutoMirrored.Rounded.ArrowBack
+            } else {
+                Icons.AutoMirrored.Rounded.ArrowForward
+            }
+            val code = remember(selTrack.country) { trackCountryCode(selTrack.country) }
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color(0xD8080D16),
-                border = BorderStroke(0.9.dp, selTrack.accent.copy(alpha = 0.78f)),
+                color = Color(0xDE080D16),
+                border = BorderStroke(1.dp, selTrack.accent.copy(alpha = 0.80f)),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 10.dp, bottom = 10.dp)
+                    .padding(start = 8.dp, bottom = 8.dp)
+                    .widthIn(max = maxWidth - 16.dp)
             ) {
-                Text(
-                    text = "${selTrack.country} • ${selTrack.regionLabel} • ${selTrack.drivingSideLabel}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 8.5.sp,
-                        letterSpacing = 0.8.sp
-                    ),
-                    color = selTrack.accent,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(selTrack.accent)
+                    )
+                    Text(
+                        text = if (selTrack.regionLabel.isNotBlank()) "$code • ${selTrack.regionLabel}" else code,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = selTrack.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Icon(
+                        imageVector = sideIcon,
+                        contentDescription = if (selTrack.isLeftHandTraffic) "Keep left" else "Keep right",
+                        tint = sideColor,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
             }
         }
 
@@ -365,10 +544,18 @@ internal fun RashWorldMapPanel(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = if (isSelected) track.accent else if (record.unlocked) Color(0xE60B121D) else Color(0xCC11161F),
+                    color = when {
+                        isSelected -> track.accent
+                        record.unlocked -> Color(0xEB0A1424)
+                        else -> Color(0xCC111927)
+                    },
                     border = BorderStroke(
-                        width = if (isSelected) 2.2.dp else 1.2.dp,
-                        color = if (isSelected) Color.White else if (record.unlocked) track.accent else Color(0x559AA8B8)
+                        width = if (isSelected) 2.2.dp else 1.4.dp,
+                        color = when {
+                            isSelected -> Color.White
+                            record.unlocked -> track.accent.copy(alpha = 0.92f)
+                            else -> Color(0x6694A3B8)
+                        }
                     ),
                     modifier = Modifier.size(if (isSelected) 28.dp else 21.dp)
                 ) {
@@ -376,18 +563,19 @@ internal fun RashWorldMapPanel(
                         if (record.unlocked) {
                             Text(
                                 text = "${track.index + 1}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = if (isSelected) 10.sp else 8.sp
+                                style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                                    fontSize = if (isSelected) 11.sp else 9.sp,
+                                    fontWeight = FontWeight.Bold
                                 ),
-                                color = if (isSelected) Color(0xFF0A0D12) else track.accent
+                                color = if (isSelected) RashNitroInk else track.accent,
+                                maxLines = 1
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = "Locked track ${track.index + 1}",
-                                tint = Color(0xAAFFFFFF),
-                                modifier = Modifier.size(10.dp)
+                                tint = Color(0xCCCBD5E1),
+                                modifier = Modifier.size(if (isSelected) 12.dp else 10.dp)
                             )
                         }
                     }

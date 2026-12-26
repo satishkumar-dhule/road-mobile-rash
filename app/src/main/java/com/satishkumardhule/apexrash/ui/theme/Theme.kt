@@ -10,31 +10,40 @@ import androidx.compose.ui.unit.dp
 private val ApexRashColorScheme = darkColorScheme(
     primary = RashAmber,
     onPrimary = RashInk,
-    primaryContainer = RashHotOrange,
-    onPrimaryContainer = TextPrimary,
+    primaryContainer = RashEmberSurface,
+    onPrimaryContainer = RashAmberBright,
     secondary = RashCyan,
-    onSecondary = RashVoid,
-    secondaryContainer = RashSurfaceElevated,
-    onSecondaryContainer = RashCyanSoft,
+    onSecondary = RashNitroInk,
+    secondaryContainer = RashCyanSurface,
+    onSecondaryContainer = RashCyan,
     tertiary = RashGreen,
-    onTertiary = RashVoid,
+    onTertiary = RashNitroInk,
+    tertiaryContainer = RashGreenSurface,
+    onTertiaryContainer = RashGreen,
     background = RashVoid,
     onBackground = TextPrimary,
     surface = RashSurface,
     onSurface = TextPrimary,
     surfaceVariant = RashSurfaceElevated,
     onSurfaceVariant = TextSecondary,
+    surfaceContainerLowest = RashVoid,
+    surfaceContainerLow = RashSurface,
+    surfaceContainer = RashSurfaceElevated,
+    surfaceContainerHigh = RashSurfaceHighlight,
+    surfaceContainerHighest = RashSurfaceHighest,
     outline = RashBorder,
     outlineVariant = RashBorderBright,
     error = RashCrimson,
-    onError = TextPrimary
+    onError = RashVoid,
+    errorContainer = RashDangerSurface,
+    onErrorContainer = RashCrimsonSoft
 )
 
 val AppShapes = Shapes(
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(26.dp)
 )
 
 @Composable
