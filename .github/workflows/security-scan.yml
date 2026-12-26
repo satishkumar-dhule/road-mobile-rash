@@ -8,6 +8,8 @@ on:
     branches:
       - main
       - "sprint-**"
+      - "perf/**"
+      - "feat/**"
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:

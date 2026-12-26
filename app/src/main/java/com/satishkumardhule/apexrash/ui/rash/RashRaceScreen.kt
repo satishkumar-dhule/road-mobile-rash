@@ -121,6 +121,7 @@ import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.RashAmber
 import com.satishkumardhule.apexrash.ui.theme.RashBorder
 import com.satishkumardhule.apexrash.ui.theme.RashCyan
+import com.satishkumardhule.apexrash.ui.theme.RashCyanSoft
 import com.satishkumardhule.apexrash.ui.theme.RashCyanSurface
 import com.satishkumardhule.apexrash.ui.theme.RashCrimson
 import com.satishkumardhule.apexrash.ui.theme.RashCrimsonSoft

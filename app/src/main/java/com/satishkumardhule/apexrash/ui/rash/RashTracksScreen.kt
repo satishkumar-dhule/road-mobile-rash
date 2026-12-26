@@ -332,17 +332,6 @@ fun RashTracksScreen(
                             .padding(top = 4.dp, bottom = 8.dp)
                     ) {
                         val isShort = maxHeight < 500.dp
-                        val mapHeightModifier = if (isShort) {
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .heightIn(min = 148.dp, max = 225.dp)
-                        } else {
-                            Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .heightIn(min = 180.dp)
-                        }
 
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -355,7 +344,13 @@ fun RashTracksScreen(
                                 selectedTrackIndex = previewIndex,
                                 activeRegion = activeRegion,
                                 onPreviewTrack = { idx -> previewIndex = idx },
-                                modifier = mapHeightModifier
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .then(
+                                        if (isShort) Modifier.heightIn(min = 148.dp, max = 225.dp)
+                                        else Modifier.heightIn(min = 180.dp)
+                                    )
                             )
 
                             // Compact scrollable track selector rail (tier dot + # + ISO code)
