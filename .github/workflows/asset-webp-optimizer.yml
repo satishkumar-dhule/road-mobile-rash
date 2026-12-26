@@ -1,0 +1,238 @@
+name: Asset WebP Optimizer
+
+on:
+  workflow_dispatch:
+    inputs:
+      opaque_quality:
+        description: "WebP quality for opaque images (1-100)"
+        type: string
+        required: false
+        default: "80"
+      alpha_quality:
+        description: "WebP quality for transparent PNG sprites (1-100)"
+        type: string
+        required: false
+        default: "84"
+      max_sky_width:
+        description: "Maximum pixel width for img_sky_*.jpg backgrounds"
+        type: string
+        required: false
+        default: "1280"
+      create_pr:
+        description: "Open a pull request with the converted WebP assets (false = dry-run artifact only)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      converted_count: ${{ steps.convert.outputs.converted_count }}
+      saved_bytes: ${{ steps.convert.outputs.saved_bytes }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate numeric inputs
+        shell: bash
+        env:
+          OPAQUE_QUALITY: ${{ inputs.opaque_quality }}
+          ALPHA_QUALITY: ${{ inputs.alpha_quality }}
+          MAX_SKY_WIDTH: ${{ inputs.max_sky_width }}
+        run: |
+          set -euo pipefail
+          for pair in "opaque_quality:$OPAQUE_QUALITY:1:100" "alpha_quality:$ALPHA_QUALITY:1:100" "max_sky_width:$MAX_SKY_WIDTH:320:4096"; do
+            IFS=':' read -r name value min max <<< "$pair"
+            if ! [[ "$value" =~ ^[0-9]+$ ]] || [ "$value" -lt "$min" ] || [ "$value" -gt "$max" ]; then
+              echo "ERROR: Invalid $name='$value' (expected integer in [$min, $max])." >&2
+              exit 1
+            fi
+          done
+          echo "OK: opaque_quality=$OPAQUE_QUALITY alpha_quality=$ALPHA_QUALITY max_sky_width=$MAX_SKY_WIDTH"
+
+      - name: Install WebP and ImageMagick tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends webp imagemagick
+          cwebp -version | head -n 1
+          identify -version | head -n 1
+
+      - name: Convert drawable-nodpi assets to WebP
+        id: convert
+        shell: bash
+        env:
+          OPAQUE_QUALITY: ${{ inputs.opaque_quality }}
+          ALPHA_QUALITY: ${{ inputs.alpha_quality }}
+          MAX_SKY_WIDTH: ${{ inputs.max_sky_width }}
+          CREATE_PR: ${{ inputs.create_pr }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          SRC_DIR="app/src/main/res/drawable-nodpi"
+          OUT_DIR="webp-output"
+          STAGE_DIR="$(mktemp -d)"
+          trap 'rm -rf "$STAGE_DIR"' EXIT
+
+          mkdir -p "$OUT_DIR/app/src/main/res/drawable-nodpi"
+          touch "$OUT_DIR/replacements.txt"
+
+          TOTAL_BEFORE=0
+          TOTAL_AFTER=0
+          CONVERTED_COUNT=0
+          KEPT_COUNT=0
+
+          {
+            echo "## Asset WebP Optimizer Report"
+            echo ""
+            echo "- Mode: \`$([ "$CREATE_PR" = "true" ] && echo "create PR" || echo "dry-run (artifact only)")\`"
+            echo "- Settings: \`opaque_quality=$OPAQUE_QUALITY\`, \`alpha_quality=$ALPHA_QUALITY\`, \`max_sky_width=$MAX_SKY_WIDTH\`"
+            echo ""
+            echo "| Asset | Action | Before | After | Saved |"
+            echo "| :--- | :--- | ---: | ---: | ---: |"
+          } >> "$OUT_DIR/summary.md"
+
+          for src in "$SRC_DIR"/*.jpg "$SRC_DIR"/*.png; do
+            base="$(basename "$src")"
+            stem="${base%.*}"
+            ext="${base##*.}"
+            before_bytes="$(stat -c '%s' "$src")"
+            TOTAL_BEFORE=$((TOTAL_BEFORE + before_bytes))
+
+            prep="$STAGE_DIR/$base"
+            candidate="$STAGE_DIR/${stem}.webp"
+            action="convert"
+
+            if [ "$base" = "img_launcher_apex_rash.jpg" ]; then
+              # Resize launcher artwork cleanly to 432x432 before encoding.
+              convert "$src" -auto-orient -resize "432x432^" -gravity center -extent "432x432" "$prep"
+              cwebp -quiet -q "$OPAQUE_QUALITY" -m 6 "$prep" -o "$candidate"
+              action="resize 432x432 + webp"
+            elif [[ "$base" == img_sky_*.jpg ]]; then
+              width="$(identify -format '%w' "$src")"
+              if [ "$width" -gt "$MAX_SKY_WIDTH" ]; then
+                convert "$src" -auto-orient -resize "${MAX_SKY_WIDTH}x>" "$prep"
+                action="cap ${MAX_SKY_WIDTH}px + webp"
+              else
+                cp "$src" "$prep"
+                action="webp (opaque)"
+              fi
+              cwebp -quiet -q "$OPAQUE_QUALITY" -m 6 "$prep" -o "$candidate"
+            elif [ "$ext" = "png" ]; then
+              is_opaque="$(identify -format '%[opaque]' "$src" 2>/dev/null || echo "False")"
+              if [ "$is_opaque" = "True" ] || [ "$is_opaque" = "true" ]; then
+                cwebp -quiet -q "$OPAQUE_QUALITY" -m 6 "$src" -o "$candidate"
+                action="webp (opaque png)"
+              else
+                cwebp -quiet -q "$ALPHA_QUALITY" -alpha_q 90 -m 6 "$src" -o "$candidate"
+                action="webp (alpha png)"
+              fi
+            else
+              cwebp -quiet -q "$OPAQUE_QUALITY" -m 6 "$src" -o "$candidate"
+              action="webp (opaque)"
+            fi
+
+            after_bytes="$(stat -c '%s' "$candidate")"
+            if [ "$after_bytes" -lt "$before_bytes" ]; then
+              cp "$candidate" "$OUT_DIR/app/src/main/res/drawable-nodpi/${stem}.webp"
+              echo "${base}:${stem}.webp" >> "$OUT_DIR/replacements.txt"
+              delta=$((before_bytes - after_bytes))
+              pct=$((delta * 100 / before_bytes))
+              TOTAL_AFTER=$((TOTAL_AFTER + after_bytes))
+              CONVERTED_COUNT=$((CONVERTED_COUNT + 1))
+              printf "| \`%s\` | %s | %d B | %d B | -%d B (%d%%) |\n" \
+                "$base" "$action" "$before_bytes" "$after_bytes" "$delta" "$pct" >> "$OUT_DIR/summary.md"
+            else
+              TOTAL_AFTER=$((TOTAL_AFTER + before_bytes))
+              KEPT_COUNT=$((KEPT_COUNT + 1))
+              printf "| \`%s\` | kept original (larger as webp) | %d B | %d B | 0 B (0%%) |\n" \
+                "$base" "$before_bytes" "$before_bytes" >> "$OUT_DIR/summary.md"
+            fi
+          done
+
+          SAVED_BYTES=$((TOTAL_BEFORE - TOTAL_AFTER))
+          if [ "$TOTAL_BEFORE" -gt 0 ]; then
+            TOTAL_PCT=$((SAVED_BYTES * 100 / TOTAL_BEFORE))
+          else
+            TOTAL_PCT=0
+          fi
+
+          {
+            printf "| **TOTAL** | **%d converted, %d kept** | **%d B** | **%d B** | **-%d B (%d%%)** |\n" \
+              "$CONVERTED_COUNT" "$KEPT_COUNT" "$TOTAL_BEFORE" "$TOTAL_AFTER" "$SAVED_BYTES" "$TOTAL_PCT"
+            echo ""
+          } >> "$OUT_DIR/summary.md"
+
+          cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUT_DIR/summary.md"
+
+          echo "converted_count=$CONVERTED_COUNT" >> "$GITHUB_OUTPUT"
+          echo "saved_bytes=$SAVED_BYTES" >> "$GITHUB_OUTPUT"
+
+      - name: Upload optimized WebP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: optimized-webp-assets
+          path: webp-output/
+          retention-days: 14
+
+  open-pr:
+    needs: optimize
+    if: inputs.create_pr == true && needs.optimize.outputs.converted_count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download optimized WebP artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: optimized-webp-assets
+          path: webp-output
+
+      - name: Apply converted WebP assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          RES_DIR="app/src/main/res/drawable-nodpi"
+          while IFS=: read -r orig_file new_file; do
+            [ -z "$orig_file" ] && continue
+            src="webp-output/$RES_DIR/$new_file"
+            if [ ! -f "$src" ]; then
+              echo "ERROR: Expected converted file missing: $src" >&2
+              exit 1
+            fi
+            cp "$src" "$RES_DIR/$new_file"
+            if [ "$orig_file" != "$new_file" ] && [ -f "$RES_DIR/$orig_file" ]; then
+              rm -f "$RES_DIR/$orig_file"
+            fi
+          done < "webp-output/replacements.txt"
+
+      - name: Create pull request with optimized WebP assets
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/optimize-assets-webp
+          delete-branch: true
+          commit-message: "perf(assets): convert drawable-nodpi rasters to WebP"
+          title: "perf(assets): convert drawable-nodpi rasters to WebP"
+          body-path: webp-output/summary.md
+          labels: |
+            assets
+            performance

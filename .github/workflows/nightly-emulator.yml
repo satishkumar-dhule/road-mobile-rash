@@ -1,0 +1,264 @@
+name: Nightly Emulator Tests
+
+on:
+  schedule:
+    # Mondays and Thursdays at 03:00 UTC
+    - cron: "0 3 * * 1,4"
+  workflow_dispatch:
+    inputs:
+      api_levels:
+        description: "Comma-separated Android API levels to test (24-36, e.g. 26,34)"
+        required: false
+        default: "26,34"
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Resolve API Matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      api_levels: ${{ steps.resolve.outputs.api_levels }}
+
+    steps:
+      - name: Validate API levels
+        id: resolve
+        env:
+          INPUT_API_LEVELS: ${{ inputs.api_levels }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          raw = (os.environ.get("INPUT_API_LEVELS") or "").strip()
+          if not raw:
+              levels = [26, 34]
+          else:
+              levels = []
+              for part in raw.split(","):
+                  token = part.strip()
+                  if not token:
+                      continue
+                  if not token.isdigit():
+                      print(f"::error::Invalid API level '{token}'. Expected integer in range 24..36.")
+                      sys.exit(1)
+                  value = int(token)
+                  if not (24 <= value <= 36):
+                      print(f"::error::API level {value} out of supported range (24..36).")
+                      sys.exit(1)
+                  if value not in levels:
+                      levels.append(value)
+              if not levels:
+                  levels = [26, 34]
+
+          output = json.dumps(levels)
+          print(f"Resolved API matrix: {output}")
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as fh:
+                  fh.write(f"api_levels={output}\n")
+          PY
+
+  emulator-tests:
+    name: Instrumented Tests (API ${{ matrix.api-level }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: ${{ fromJSON(needs.prepare.outputs.api_levels) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for androidTest sources
+        id: check_tests
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          COUNT=0
+          if [ -d "app/src/androidTest" ]; then
+            COUNT="$(find app/src/androidTest -type f \( -name '*.kt' -o -name '*.java' \) | wc -l | tr -d ' ')"
+          fi
+          echo "Found $COUNT androidTest source file(s)."
+          if [ "$COUNT" -gt 0 ]; then
+            echo "has_tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_tests=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Nightly Emulator Tests (API $API_LEVEL)"
+              echo ""
+              echo "> ℹ️ No \`.kt\` or \`.java\` test files found under \`app/src/androidTest/\`. Skipping emulator boot."
+              echo ""
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          fi
+
+      - name: Set up JDK 21
+        if: steps.check_tests.outputs.has_tests == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        if: steps.check_tests.outputs.has_tests == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Make gradlew executable
+        if: steps.check_tests.outputs.has_tests == 'true'
+        run: chmod +x gradlew
+
+      - name: Enable KVM group access
+        if: steps.check_tests.outputs.has_tests == 'true'
+        shell: bash
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "::warning::/dev/kvm is unavailable on this runner; emulator performance may be degraded."
+          fi
+
+      - name: Run connectedDebugAndroidTest on emulator
+        if: steps.check_tests.outputs.has_tests == 'true'
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            set +e
+            mkdir -p app/build/outputs/logcat
+            adb logcat -c >/dev/null 2>&1 || true
+            adb logcat -v time > "app/build/outputs/logcat/logcat-api-${API_LEVEL}.txt" 2>&1 &
+            LOGCAT_PID=$!
+            ./gradlew connectedDebugAndroidTest --stacktrace
+            TEST_EXIT=$?
+            kill "$LOGCAT_PID" 2>/dev/null || true
+            wait "$LOGCAT_PID" 2>/dev/null || true
+            if [ "$TEST_EXIT" -ne 0 ]; then
+              adb logcat -d -v time > "app/build/outputs/logcat/logcat-dump-api-${API_LEVEL}.txt" 2>&1 || true
+            fi
+            exit "$TEST_EXIT"
+
+      - name: Summarize instrumented test results
+        if: always() && steps.check_tests.outputs.has_tests == 'true'
+        env:
+          API_LEVEL: ${{ matrix.api-level }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import xml.etree.ElementTree as ET
+
+          api_level = os.environ.get("API_LEVEL", "unknown")
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          xml_files = sorted(glob.glob("app/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True))
+
+          lines = [f"## Nightly Emulator Tests (API {api_level})", ""]
+
+          if not xml_files:
+              lines.append("> ⚠️ No connected test XML reports found. Emulator boot or test compilation may have failed.")
+          else:
+              total_tests = 0
+              total_failures = 0
+              total_errors = 0
+              total_skipped = 0
+              total_time = 0.0
+              failing_cases = []
+
+              for path in xml_files:
+                  try:
+                      root = ET.parse(path).getroot()
+                  except ET.ParseError as exc:
+                      failing_cases.append((os.path.basename(path), f"XML parse error: {exc}"))
+                      total_errors += 1
+                      continue
+
+                  suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+                  for suite in suites:
+                      total_tests += int(suite.attrib.get("tests", 0))
+                      total_failures += int(suite.attrib.get("failures", 0))
+                      total_errors += int(suite.attrib.get("errors", 0))
+                      total_skipped += int(suite.attrib.get("skipped", 0))
+                      try:
+                          total_time += float(suite.attrib.get("time", 0.0))
+                      except ValueError:
+                          pass
+
+                      for tc in suite.findall("testcase"):
+                          failure = tc.find("failure")
+                          error = tc.find("error")
+                          problem = failure if failure is not None else error
+                          if problem is not None:
+                              cls = tc.attrib.get("classname", "unknown")
+                              name = tc.attrib.get("name", "unknown")
+                              msg = (problem.attrib.get("message") or (problem.text or "")).strip().splitlines()
+                              snippet = msg[0][:160].replace("|", "\\|") if msg else "Failed"
+                              failing_cases.append((f"{cls}.{name}", snippet))
+
+              passed = max(0, total_tests - total_failures - total_errors - total_skipped)
+              status = "✅ PASSED" if (total_failures + total_errors) == 0 else "❌ FAILED"
+
+              lines.extend([
+                  f"**Result:** {status} ({len(xml_files)} suite file(s))",
+                  "",
+                  "| Tests | Passed | Failed | Errors | Skipped | Duration |",
+                  "| ---: | ---: | ---: | ---: | ---: | ---: |",
+                  f"| {total_tests} | {passed} | {total_failures} | {total_errors} | {total_skipped} | {total_time:.2f}s |",
+              ])
+
+              if failing_cases:
+                  lines.extend(["", "### Failing Tests", "", "| Test | Message |", "| --- | --- |"])
+                  for test_id, snippet in failing_cases[:50]:
+                      lines.append(f"| `{test_id}` | {snippet} |")
+
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report)
+          PY
+
+      - name: Upload instrumented test reports
+        if: always() && steps.check_tests.outputs.has_tests == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports-api-${{ matrix.api-level }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+
+      - name: Upload logcat on failure
+        if: failure() && steps.check_tests.outputs.has_tests == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-logcat-api-${{ matrix.api-level }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: app/build/outputs/logcat/

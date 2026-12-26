@@ -1,0 +1,103 @@
+name: Static Hygiene
+
+on:
+  push:
+    branches:
+      - main
+      - "sprint-**"
+      - "feat/**"
+      - "fix/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ensure PyYAML is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+
+      - name: Run repository hygiene audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/check_repo_hygiene.py \
+            --root . \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --json hygiene-report.json
+
+      - name: Validate workflow and Dependabot YAML syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          import sys
+          import yaml
+
+          files = sorted(pathlib.Path(".github/workflows").glob("*.yml"))
+          files.extend(sorted(pathlib.Path(".github/workflows").glob("*.yaml")))
+          dependabot = pathlib.Path(".github/dependabot.yml")
+          if dependabot.is_file():
+              files.append(dependabot)
+
+          if not files:
+              print("ERROR: No workflow YAML files found.", file=sys.stderr)
+              sys.exit(1)
+
+          for path in files:
+              with path.open("r", encoding="utf-8") as fh:
+                  data = yaml.safe_load(fh)
+              if not isinstance(data, dict):
+                  print(f"ERROR: {path} did not parse to a YAML mapping.", file=sys.stderr)
+                  sys.exit(1)
+              print(f"OK: {path}")
+          PY
+
+      - name: Lint GitHub Actions workflows with actionlint
+        shell: bash
+        env:
+          ACTIONLINT_VERSION: "1.7.7"
+        run: |
+          set -euo pipefail
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          TARBALL="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          URL="https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${TARBALL}"
+
+          if curl -fsSL --retry 3 --connect-timeout 10 "$URL" -o "$TMP_DIR/$TARBALL"; then
+            tar -xzf "$TMP_DIR/$TARBALL" -C "$TMP_DIR" actionlint
+            "$TMP_DIR/actionlint" -color
+          else
+            echo "::warning::Could not download actionlint v${ACTIONLINT_VERSION} from GitHub releases; skipping actionlint step."
+          fi
+
+      - name: Upload hygiene report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hygiene-report
+          if-no-files-found: ignore
+          path: hygiene-report.json

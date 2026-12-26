@@ -1,0 +1,704 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit Tests (Robolectric)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Cache Robolectric runtime SDKs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: >-
+          ./gradlew testDebugUnitTest --stacktrace
+          -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
+          -Drobolectric.dependency.repo.id=google-gcs-maven
+
+      - name: Summarize unit test results
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import xml.etree.ElementTree as ET
+
+          xml_files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+
+          lines = ["## Unit Test Summary (`testDebugUnitTest`)", ""]
+
+          if not xml_files:
+              lines.append("> ⚠️ No JUnit XML reports found under `app/build/test-results/testDebugUnitTest/`. The build may have failed before tests ran.")
+          else:
+              total_tests = 0
+              total_failures = 0
+              total_errors = 0
+              total_skipped = 0
+              total_time = 0.0
+              failing_cases = []
+
+              for path in xml_files:
+                  try:
+                      root = ET.parse(path).getroot()
+                  except ET.ParseError as exc:
+                      failing_cases.append((os.path.basename(path), f"XML parse error: {exc}"))
+                      total_errors += 1
+                      continue
+
+                  suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+                  for suite in suites:
+                      total_tests += int(suite.attrib.get("tests", 0))
+                      total_failures += int(suite.attrib.get("failures", 0))
+                      total_errors += int(suite.attrib.get("errors", 0))
+                      total_skipped += int(suite.attrib.get("skipped", 0))
+                      try:
+                          total_time += float(suite.attrib.get("time", 0.0))
+                      except ValueError:
+                          pass
+
+                      for tc in suite.findall("testcase"):
+                          failure = tc.find("failure")
+                          error = tc.find("error")
+                          problem = failure if failure is not None else error
+                          if problem is not None:
+                              cls = tc.attrib.get("classname", "unknown")
+                              name = tc.attrib.get("name", "unknown")
+                              msg = (problem.attrib.get("message") or (problem.text or "")).strip().splitlines()
+                              snippet = msg[0][:160] if msg else "Failed"
+                              snippet = snippet.replace("|", "\\|")
+                              failing_cases.append((f"{cls}.{name}", snippet))
+
+              passed = max(0, total_tests - total_failures - total_errors - total_skipped)
+              status = "✅ PASSED" if (total_failures + total_errors) == 0 else "❌ FAILED"
+
+              lines.extend([
+                  f"**Result:** {status} ({len(xml_files)} suite file(s))",
+                  "",
+                  "| Tests | Passed | Failed | Errors | Skipped | Duration |",
+                  "| ---: | ---: | ---: | ---: | ---: | ---: |",
+                  f"| {total_tests} | {passed} | {total_failures} | {total_errors} | {total_skipped} | {total_time:.2f}s |",
+              ])
+
+              if failing_cases:
+                  lines.extend(["", "### Failing Tests", "", "| Test | Message |", "| --- | --- |"])
+                  for test_id, snippet in failing_cases[:50]:
+                      lines.append(f"| `{test_id}` | {snippet} |")
+                  if len(failing_cases) > 50:
+                      lines.append(f"| _...and {len(failing_cases) - 50} more_ | See uploaded report artifact |")
+
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report)
+          PY
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+
+  lint:
+    name: Android Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run Android Lint
+        run: ./gradlew lintDebug --stacktrace
+
+      - name: Summarize lint results
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+
+          xml_path = "app/build/reports/lint-results-debug.xml"
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+
+          lines = ["## Android Lint Summary (`lintDebug`)", ""]
+
+          if not os.path.isfile(xml_path):
+              lines.append(f"> ⚠️ `{xml_path}` not found. Lint may have failed before writing its report.")
+          else:
+              try:
+                  root = ET.parse(xml_path).getroot()
+              except ET.ParseError as exc:
+                  lines.append(f"> ❌ Failed to parse `{xml_path}`: {exc}")
+              else:
+                  severities = Counter()
+                  issue_ids = Counter()
+                  errors = []
+
+                  for issue in root.findall("issue"):
+                      sev = issue.attrib.get("severity", "Unknown")
+                      issue_id = issue.attrib.get("id", "Unknown")
+                      severities[sev] += 1
+                      issue_ids[(issue_id, sev)] += 1
+
+                      if sev in ("Error", "Fatal"):
+                          loc = issue.find("location")
+                          file_ref = ""
+                          if loc is not None:
+                              f = loc.attrib.get("file", "")
+                              line = loc.attrib.get("line", "")
+                              file_ref = f"{os.path.basename(f)}:{line}" if line else os.path.basename(f)
+                          msg = (issue.attrib.get("message") or "").replace("\n", " ").replace("|", "\\|")[:160]
+                          errors.append((issue_id, file_ref, msg))
+
+                  error_count = severities["Error"] + severities["Fatal"]
+                  warning_count = severities["Warning"]
+                  info_count = severities["Information"]
+                  status = "✅ PASSED" if error_count == 0 else "❌ FAILED"
+
+                  lines.extend([
+                      f"**Result:** {status}",
+                      "",
+                      "| Fatal | Error | Warning | Information |",
+                      "| ---: | ---: | ---: | ---: |",
+                      f"| {severities['Fatal']} | {severities['Error']} | {warning_count} | {info_count} |",
+                  ])
+
+                  if errors:
+                      lines.extend(["", "### Errors & Fatals", "", "| Rule ID | Location | Message |", "| --- | --- | --- |"])
+                      for rule_id, file_ref, msg in errors[:25]:
+                          lines.append(f"| `{rule_id}` | `{file_ref}` | {msg} |")
+                      if len(errors) > 25:
+                          lines.append(f"| _...and {len(errors) - 25} more_ | | See uploaded lint report |")
+
+                  if issue_ids:
+                      lines.extend(["", "### Top Issues", "", "| Rule ID | Severity | Count |", "| --- | --- | ---: |"])
+                      for (rule_id, sev), count in issue_ids.most_common(10):
+                          lines.append(f"| `{rule_id}` | {sev} | {count} |")
+
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report)
+          PY
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-reports
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+
+  release-verify:
+    name: Release Verify (Unsigned AAB/APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Assemble unsigned release APK and AAB
+        run: ./gradlew assembleRelease bundleRelease --stacktrace
+
+      - name: Audit merged release manifest permissions
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import re
+          import shutil
+          import subprocess
+          import sys
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          apks = sorted(glob.glob("app/build/outputs/apk/release/*.apk"))
+          if not apks:
+              print("::error::No release APK found under app/build/outputs/apk/release/.")
+              sys.exit(1)
+          apk_path = apks[0]
+
+          sdk_root = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+
+          def find_sdk_tool(name, subdir):
+              found = shutil.which(name)
+              if found:
+                  return found
+              if sdk_root:
+                  candidates = sorted(glob.glob(os.path.join(sdk_root, subdir, name)), reverse=True)
+                  if candidates:
+                      return candidates[0]
+              return None
+
+          aapt2 = find_sdk_tool("aapt2", "build-tools/*")
+          apkanalyzer = find_sdk_tool("apkanalyzer", "cmdline-tools/*/bin")
+
+          raw_output = None
+          tool_used = None
+
+          if aapt2:
+              tool_used = aapt2
+              proc = subprocess.run([aapt2, "dump", "permissions", apk_path], capture_output=True, text=True)
+              if proc.returncode == 0:
+                  raw_output = proc.stdout
+              else:
+                  print(f"::warning::aapt2 failed ({proc.returncode}): {proc.stderr.strip()}")
+          if raw_output is None and apkanalyzer:
+              tool_used = apkanalyzer
+              proc = subprocess.run([apkanalyzer, "manifest", "permissions", apk_path], capture_output=True, text=True)
+              if proc.returncode == 0:
+                  raw_output = proc.stdout
+              else:
+                  print(f"::warning::apkanalyzer failed ({proc.returncode}): {proc.stderr.strip()}")
+
+          lines = ["## Merged Manifest Permission Audit", ""]
+
+          if raw_output is None:
+              msg = "Neither `aapt2` nor `apkanalyzer` succeeded/was found; skipping APK permission dump."
+              print(f"::warning::{msg}")
+              lines.append(f"> ⚠️ {msg}")
+              if summary_path:
+                  with open(summary_path, "a", encoding="utf-8") as fh:
+                      fh.write("\n".join(lines) + "\n")
+              sys.exit(0)
+
+          perms = set()
+          for line in raw_output.splitlines():
+              line = line.strip()
+              m = re.search(r"uses-permission:\s*name=['\"]([^'\"]+)['\"]", line)
+              if m:
+                  perms.add(m.group(1))
+              elif re.fullmatch(r"[A-Za-z0-9_.]+", line) and ".permission." in line:
+                  perms.add(line)
+
+          forbidden = {
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.READ_EXTERNAL_STORAGE",
+              "android.permission.WRITE_EXTERNAL_STORAGE",
+              "android.permission.CAMERA",
+              "android.permission.RECORD_AUDIO",
+          }
+          allowed = {
+              "android.permission.VIBRATE",
+              "com.satishkumardhule.apexrash.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+          }
+
+          found_forbidden = sorted(perms & forbidden)
+          unexpected = sorted(perms - allowed - forbidden)
+          all_sorted = sorted(perms)
+
+          lines.append(f"**Tool:** `{os.path.basename(tool_used)}` on `{os.path.basename(apk_path)}`")
+          lines.append("")
+          if all_sorted:
+              lines.append("| Permission | Status |")
+              lines.append("| --- | --- |")
+              for p in all_sorted:
+                  if p in forbidden:
+                      status = "❌ FORBIDDEN"
+                  elif p in allowed:
+                      status = "✅ Allowed"
+                  else:
+                      status = "⚠️ Review"
+                  lines.append(f"| `{p}` | {status} |")
+          else:
+              lines.append("_No `<uses-permission>` entries declared._")
+
+          for p in unexpected:
+              print(f"::warning::Unexpected permission in release APK: {p}")
+          for p in found_forbidden:
+              print(f"::error::Forbidden permission in release APK: {p}")
+
+          if found_forbidden:
+              lines.extend(["", f"> ❌ Audit failed: found forbidden permission(s): {', '.join(found_forbidden)}"])
+          else:
+              lines.extend(["", "> ✅ Zero forbidden permissions found."])
+
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report)
+
+          if found_forbidden:
+              sys.exit(1)
+          PY
+
+      - name: Run dead-SDK DEX guard
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import re
+          import shutil
+          import struct
+          import subprocess
+          import sys
+          import tempfile
+          import zipfile
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          apks = sorted(glob.glob("app/build/outputs/apk/release/*.apk"))
+          if not apks:
+              print("::error::No release APK found under app/build/outputs/apk/release/.")
+              sys.exit(1)
+          apk_path = apks[0]
+
+          sdk_root = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+          dexdump = shutil.which("dexdump")
+          if not dexdump and sdk_root:
+              candidates = sorted(glob.glob(os.path.join(sdk_root, "build-tools/*", "dexdump")), reverse=True)
+              if candidates:
+                  dexdump = candidates[0]
+
+          patterns = [
+              ("com/google/firebase", re.compile(r"com/google/firebase")),
+              ("com/google/android/filament", re.compile(r"com/google/android/filament")),
+              ("okhttp3/", re.compile(r"(?:^|[^A-Za-z0-9_])okhttp3/")),
+              ("retrofit2/", re.compile(r"(?:^|[^A-Za-z0-9_])retrofit2/")),
+              ("coil/", re.compile(r"(?:^|[^A-Za-z0-9_])coil/")),
+          ]
+
+          def read_uleb128(data, offset):
+              result = 0
+              shift = 0
+              while offset < len(data):
+                  b = data[offset]
+                  offset += 1
+                  result |= (b & 0x7F) << shift
+                  if (b & 0x80) == 0:
+                      break
+                  shift += 7
+              return result, offset
+
+          def extract_dex_strings(data):
+              if len(data) < 0x70 or data[:4] != b"dex\n":
+                  return None
+              string_ids_size, string_ids_off = struct.unpack_from("<II", data, 0x38)
+              strings = []
+              for i in range(string_ids_size):
+                  entry_off = string_ids_off + i * 4
+                  if entry_off + 4 > len(data):
+                      break
+                  str_data_off = struct.unpack_from("<I", data, entry_off)[0]
+                  if str_data_off >= len(data):
+                      continue
+                  _, pos = read_uleb128(data, str_data_off)
+                  end = data.find(b"\x00", pos)
+                  if end == -1:
+                      continue
+                  strings.append(data[pos:end].decode("utf-8", errors="ignore"))
+              return strings
+
+          hits = {label: set() for label, _ in patterns}
+          dex_count = 0
+          method_used = "dexdump + Python DEX string scan" if dexdump else "Python DEX string scan"
+
+          with tempfile.TemporaryDirectory() as tmp_dir, zipfile.ZipFile(apk_path, "r") as zf:
+              dex_names = sorted(n for n in zf.namelist() if re.fullmatch(r"classes\d*\.dex", n))
+              if not dex_names:
+                  print("::error::No classes*.dex files found inside release APK.")
+                  sys.exit(1)
+              dex_count = len(dex_names)
+
+              for name in dex_names:
+                  data = zf.read(name)
+                  dex_path = os.path.join(tmp_dir, name)
+                  with open(dex_path, "wb") as out:
+                      out.write(data)
+
+                  strings = extract_dex_strings(data)
+                  if strings is not None:
+                      for s in strings:
+                          for label, rx in patterns:
+                              if rx.search(s):
+                                  hits[label].add(s[:120])
+                  else:
+                      decoded = data.decode("latin-1", errors="ignore")
+                      for label, rx in patterns:
+                          if rx.search(decoded):
+                              hits[label].add(f"(raw match in {name})")
+
+                  if dexdump:
+                      proc = subprocess.run([dexdump, dex_path], capture_output=True, text=True)
+                      if proc.returncode == 0:
+                          for line in proc.stdout.splitlines():
+                              if "Class descriptor" in line:
+                                  for label, rx in patterns:
+                                      if rx.search(line):
+                                          hits[label].add(line.strip()[:120])
+
+          failed = any(hits.values())
+          lines = [
+              "## Dead-SDK DEX Guard",
+              "",
+              f"**APK:** `{os.path.basename(apk_path)}` ({dex_count} DEX file(s)) — **Method:** {method_used}",
+              "",
+              "| Forbidden Prefix | Matches | Sample |",
+              "| --- | ---: | --- |",
+          ]
+          for label, matches in hits.items():
+              sample = sorted(matches)[0].replace("|", "\\|") if matches else "—"
+              status = f"❌ {len(matches)}" if matches else "✅ 0"
+              lines.append(f"| `{label}` | {status} | `{sample}` |" if matches else f"| `{label}` | {status} | — |")
+
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report)
+
+          if failed:
+              print("::error::Dead SDK references detected in release DEX files.")
+              sys.exit(1)
+          PY
+
+      - name: Verify 16 KB ELF alignment for native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAB_PATH="$(find app/build/outputs/bundle/release -maxdepth 1 -name '*.aab' | sort | head -n 1)"
+          if [ -z "$AAB_PATH" ]; then
+            echo "::error::No release AAB found under app/build/outputs/bundle/release/."
+            exit 1
+          fi
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+
+          HAS_SO=0
+          if unzip -Z1 "$AAB_PATH" | grep -qE '^base/lib/.*\.so$'; then
+            HAS_SO=1
+            unzip -q "$AAB_PATH" 'base/lib/*' -d "$TMP_DIR"
+          fi
+
+          {
+            echo "## 16 KB ELF Alignment Check"
+            echo ""
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+          if [ "$HAS_SO" -eq 0 ]; then
+            echo "OK: No native .so libraries found in $AAB_PATH (pure Kotlin/Compose build)."
+            {
+              echo "> ✅ No native \`.so\` libraries found in \`$(basename "$AAB_PATH")\` (pure Kotlin/Compose build)."
+              echo ""
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            exit 0
+          fi
+
+          mapfile -t SO_FILES < <(find "$TMP_DIR" -type f -name '*.so' | sort)
+          FAILED=0
+          {
+            echo "| Library | LOAD Alignments | Status |"
+            echo "| --- | --- | --- |"
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+          for SO in "${SO_FILES[@]}"; do
+            REL="${SO#"$TMP_DIR"/}"
+            mapfile -t ALIGNS < <(readelf -lW "$SO" | awk '/^[[:space:]]*LOAD[[:space:]]/ { print $NF }')
+            if [ "${#ALIGNS[@]}" -eq 0 ]; then
+              echo "::error::Could not parse LOAD segments for $REL"
+              echo "| \`$REL\` | none | ❌ Parse error |" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+              FAILED=1
+              continue
+            fi
+            SO_OK=1
+            for ALIGN in "${ALIGNS[@]}"; do
+              ALIGN_DEC=$((ALIGN))
+              if [ "$ALIGN_DEC" -lt 16384 ]; then
+                echo "::error::$REL has LOAD alignment $ALIGN (< 0x4000)"
+                SO_OK=0
+                FAILED=1
+              fi
+            done
+            ALIGN_STR="$(IFS=', '; echo "${ALIGNS[*]}")"
+            if [ "$SO_OK" -eq 1 ]; then
+              echo "OK: $REL ($ALIGN_STR)"
+              echo "| \`$REL\` | \`$ALIGN_STR\` | ✅ >= 16 KB |" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            else
+              echo "| \`$REL\` | \`$ALIGN_STR\` | ❌ < 16 KB |" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            fi
+          done
+          echo "" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ "$FAILED" -ne 0 ]; then
+            exit 1
+          fi
+          echo "OK: All ${#SO_FILES[@]} native libraries satisfy 16 KB ELF alignment."
+
+      - name: Check artifact size budgets
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import sys
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          apks = sorted(glob.glob("app/build/outputs/apk/release/*.apk"))
+          aabs = sorted(glob.glob("app/build/outputs/bundle/release/*.aab"))
+          mapping_path = "app/build/outputs/mapping/release/mapping.txt"
+
+          if not aabs:
+              print("::error::No release AAB found under app/build/outputs/bundle/release/.")
+              sys.exit(1)
+
+          aab_path = aabs[0]
+          aab_mb = os.path.getsize(aab_path) / (1024 * 1024)
+
+          if apks:
+              apk_path = apks[0]
+              apk_mb = os.path.getsize(apk_path) / (1024 * 1024)
+              apk_label = f"`{os.path.basename(apk_path)}`"
+              apk_size_str = f"{apk_mb:.2f} MB"
+          else:
+              apk_label = "_missing_"
+              apk_size_str = "N/A"
+
+          if os.path.isfile(mapping_path):
+              mapping_kb = os.path.getsize(mapping_path) / 1024
+              mapping_size_str = f"{mapping_kb:.1f} KB"
+              mapping_status = "✅ Present"
+          else:
+              mapping_size_str = "N/A"
+              mapping_status = "⚠️ Missing"
+              print("::warning::R8 mapping.txt not found at app/build/outputs/mapping/release/mapping.txt.")
+
+          fail_budget = aab_mb > 40.0
+          warn_budget = 25.0 < aab_mb <= 40.0
+
+          if fail_budget:
+              aab_status = "❌ Over 40 MB limit"
+              print(f"::error::Release AAB size ({aab_mb:.2f} MB) exceeds 40 MB hard budget.")
+          elif warn_budget:
+              aab_status = "⚠️ Over 25 MB warning"
+              print(f"::warning::Release AAB size ({aab_mb:.2f} MB) exceeds 25 MB warning threshold.")
+          else:
+              aab_status = "✅ Within budget"
+
+          lines = [
+              "## Release Artifact Size Budgets",
+              "",
+              "| Artifact | File | Size | Budget / Status |",
+              "| --- | --- | ---: | --- |",
+              f"| Release AAB | `{os.path.basename(aab_path)}` | {aab_mb:.2f} MB | {aab_status} (warn > 25 MB, fail > 40 MB) |",
+              f"| Release APK | {apk_label} | {apk_size_str} | Informational |",
+              f"| R8 Mapping | `mapping.txt` | {mapping_size_str} | {mapping_status} |",
+              "",
+          ]
+
+          report = "\n".join(lines)
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report)
+
+          if fail_budget:
+              sys.exit(1)
+          PY
+
+      - name: Upload unsigned release AAB
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-unsigned-aab
+          retention-days: 14
+          path: app/build/outputs/bundle/release/*.aab
+
+      - name: Upload unsigned release APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-release-unsigned-apk
+          retention-days: 14
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Upload R8 mapping file
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping-release
+          if-no-files-found: warn
+          retention-days: 30
+          path: app/build/outputs/mapping/release/mapping.txt
