@@ -18,6 +18,7 @@ on:
       - "app/src/**"
       - ".github/scripts/capture_emulator_media.sh"
       - ".github/workflows/ci-media-capture.yml"
+      - "gradle/libs.versions.toml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

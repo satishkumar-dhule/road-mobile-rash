@@ -20,8 +20,232 @@ permissions:
   contents: read
 
 jobs:
-  unit-tests:
-    name: Unit Tests (Robolectric)
+  unit-tests-fast:
+    name: Unit Tests Fast (Robolectric)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Cache Robolectric runtime SDKs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('gradle/libs.versions.toml', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run fast unit tests
+        run: >-
+          ./gradlew testDebugUnitTest
+          --tests com.satishkumardhule.apexrash.RashCombatPoseTest
+          --tests com.satishkumardhule.apexrash.RashControlCustomizationTest
+          --tests com.satishkumardhule.apexrash.RashLaunchTest
+          --tests com.satishkumardhule.apexrash.RashMultiPathTest
+          --tests com.satishkumardhule.apexrash.RashStoryLicenseTest
+          --tests com.satishkumardhule.apexrash.RashWorldAuthenticityTest
+          --tests com.satishkumardhule.apexrash.TrackMusicProfilesTest
+          --stacktrace --build-cache --parallel
+          -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
+          -Drobolectric.dependency.repo.id=google-gcs-maven
+
+      - name: Summarize unit test results
+        if: always()
+        shell: bash
+        env:
+          SUITE_LABEL: "Fast Suite (7 classes)"
+          EXPECTED_MIN_TESTS: "21"
+          EXPECTED_CLASSES: "com.satishkumardhule.apexrash.RashCombatPoseTest,com.satishkumardhule.apexrash.RashControlCustomizationTest,com.satishkumardhule.apexrash.RashLaunchTest,com.satishkumardhule.apexrash.RashMultiPathTest,com.satishkumardhule.apexrash.RashStoryLicenseTest,com.satishkumardhule.apexrash.RashWorldAuthenticityTest,com.satishkumardhule.apexrash.TrackMusicProfilesTest"
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          results_dir = "app/build/test-results/testDebugUnitTest"
+          suite_label = os.environ.get("SUITE_LABEL", "Unit Tests")
+          raw_min = os.environ.get("EXPECTED_MIN_TESTS", "1")
+          expected_classes = {
+              c.strip() for c in os.environ.get("EXPECTED_CLASSES", "").split(",") if c.strip()
+          }
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+
+          lines = [f"## Unit Test Summary — {suite_label} (`testDebugUnitTest`)", ""]
+          hard_errors = []
+
+          try:
+              expected_min = int(raw_min)
+          except ValueError:
+              hard_errors.append(f"Invalid EXPECTED_MIN_TESTS value: `{raw_min}`.")
+              expected_min = 1
+          else:
+              if expected_min < 1:
+                  hard_errors.append(f"EXPECTED_MIN_TESTS must be >= 1, got {expected_min}.")
+
+          if not expected_classes:
+              hard_errors.append("EXPECTED_CLASSES environment variable is empty.")
+
+          def parse_int_attr(elem, attr_name, label):
+              raw = elem.attrib.get(attr_name, "0")
+              try:
+                  val = int(raw)
+              except ValueError:
+                  hard_errors.append(f"Malformed integer attribute `{attr_name}=\"{raw}\"` in `{label}`.")
+                  return None
+              if val < 0:
+                  hard_errors.append(f"Negative integer attribute `{attr_name}=\"{raw}\"` in `{label}`.")
+                  return None
+              return val
+
+          if not os.path.isdir(results_dir):
+              hard_errors.append(f"Missing results directory `{results_dir}` (compile failure or NO-SOURCE).")
+          else:
+              xml_files = sorted(glob.glob(os.path.join(results_dir, "TEST-*.xml")))
+              if not xml_files:
+                  hard_errors.append(f"No JUnit XML reports found under `{results_dir}/` (tests did not execute / NO-SOURCE).")
+              else:
+                  total_tests = 0
+                  total_failures = 0
+                  total_errors = 0
+                  total_skipped = 0
+                  total_time = 0.0
+                  failing_cases = []
+                  seen_suites = set()
+
+                  for path in xml_files:
+                      base = os.path.basename(path)
+                      try:
+                          root = ET.parse(path).getroot()
+                      except ET.ParseError as exc:
+                          err_msg = f"XML parse error in `{base}`: {exc}"
+                          hard_errors.append(err_msg)
+                          failing_cases.append((base, f"XML parse error: {exc}"))
+                          total_errors += 1
+                          continue
+
+                      suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+                      if not suites:
+                          hard_errors.append(f"`{base}` contains no `<testsuite>` elements.")
+                      for suite in suites:
+                          suite_name = suite.attrib.get("name", base)
+                          if suite_name in seen_suites:
+                              hard_errors.append(f"Duplicate test suite `{suite_name}` found across XML files.")
+                          seen_suites.add(suite_name)
+
+                          s_tests = parse_int_attr(suite, "tests", suite_name)
+                          s_failures = parse_int_attr(suite, "failures", suite_name)
+                          s_errors = parse_int_attr(suite, "errors", suite_name)
+                          s_skipped = parse_int_attr(suite, "skipped", suite_name)
+
+                          if s_tests is not None:
+                              if s_tests == 0:
+                                  hard_errors.append(f"Suite `{suite_name}` executed 0 tests (`tests=\"0\"`).")
+                              total_tests += s_tests
+                          if s_failures is not None:
+                              total_failures += s_failures
+                          if s_errors is not None:
+                              total_errors += s_errors
+                          if s_skipped is not None:
+                              total_skipped += s_skipped
+
+                          try:
+                              total_time += float(suite.attrib.get("time", 0.0))
+                          except ValueError:
+                              pass
+
+                          for tc in suite.findall("testcase"):
+                              failure = tc.find("failure")
+                              error = tc.find("error")
+                              problem = failure if failure is not None else error
+                              if problem is not None:
+                                  cls = tc.attrib.get("classname", "unknown")
+                                  name = tc.attrib.get("name", "unknown")
+                                  msg = (problem.attrib.get("message") or (problem.text or "")).strip().splitlines()
+                                  snippet = msg[0][:160].replace("|", "\\|") if msg else "Failed"
+                                  failing_cases.append((f"{cls}.{name}", snippet))
+
+                  if expected_classes:
+                      missing_classes = sorted(expected_classes - seen_suites)
+                      if missing_classes:
+                          hard_errors.append(f"Missing expected test suite(s): {', '.join(missing_classes)}")
+                      unexpected_classes = sorted(seen_suites - expected_classes)
+                      if unexpected_classes:
+                          hard_errors.append(f"Unexpected test suite(s): {', '.join(unexpected_classes)}")
+                  if total_tests == 0:
+                      hard_errors.append("Total executed tests is 0.")
+                  elif total_tests < expected_min:
+                      hard_errors.append(f"Executed {total_tests} test(s), fewer than expected minimum {expected_min}.")
+                  if total_skipped > 0:
+                      hard_errors.append(f"{total_skipped} test(s) were skipped (expected 0).")
+                  if (total_failures + total_errors) > 0:
+                      hard_errors.append(f"{total_failures} failure(s) and {total_errors} error(s) detected.")
+
+                  passed = max(0, total_tests - total_failures - total_errors - total_skipped)
+                  status = "✅ PASSED" if not hard_errors else "❌ FAILED"
+                  lines.extend([
+                      f"**Result:** {status} ({len(xml_files)} suite file(s))",
+                      "",
+                      "| Tests | Passed | Failed | Errors | Skipped | Duration |",
+                      "| ---: | ---: | ---: | ---: | ---: | ---: |",
+                      f"| {total_tests} | {passed} | {total_failures} | {total_errors} | {total_skipped} | {total_time:.2f}s |",
+                  ])
+
+                  if failing_cases:
+                      lines.extend(["", "### Failing Tests", "", "| Test | Message |", "| --- | --- |"])
+                      for test_id, snippet in failing_cases[:50]:
+                          lines.append(f"| `{test_id}` | {snippet} |")
+                      if len(failing_cases) > 50:
+                          lines.append(f"| _...and {len(failing_cases) - 50} more_ | See uploaded report artifact |")
+
+          if hard_errors:
+              lines.extend(["", "### Guard Failures"])
+              for err in hard_errors:
+                  clean_err = err.replace("\n", " ")
+                  lines.append(f"- ❌ {clean_err}")
+                  print(f"::error::{clean_err}")
+
+          report = "\n".join(lines) + "\n"
+          print(report)
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write(report)
+
+          if hard_errors:
+              sys.exit(1)
+          PY
+
+      - name: Upload fast unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports-fast
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+
+  unit-tests-sim:
+    name: Unit Tests Sim (AutoPlay & Swarms)
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -53,102 +277,195 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run unit tests
+      - name: Run simulation unit tests
         run: >-
-          ./gradlew testDebugUnitTest --stacktrace --build-cache --parallel
+          ./gradlew testDebugUnitTest
+          --tests com.satishkumardhule.apexrash.RashAutoPlayTest
+          --tests com.satishkumardhule.apexrash.RashSwarm20Test
+          --tests com.satishkumardhule.apexrash.RashSwarmPlaytestTest
+          --stacktrace --build-cache --parallel
           -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
           -Drobolectric.dependency.repo.id=google-gcs-maven
 
       - name: Summarize unit test results
         if: always()
         shell: bash
+        env:
+          SUITE_LABEL: "Simulation Suite (3 classes)"
+          EXPECTED_MIN_TESTS: "3"
+          EXPECTED_CLASSES: "com.satishkumardhule.apexrash.RashAutoPlayTest,com.satishkumardhule.apexrash.RashSwarm20Test,com.satishkumardhule.apexrash.RashSwarmPlaytestTest"
         run: |
           python3 - <<'PY'
           import glob
           import os
+          import sys
           import xml.etree.ElementTree as ET
 
-          xml_files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml"))
+          results_dir = "app/build/test-results/testDebugUnitTest"
+          suite_label = os.environ.get("SUITE_LABEL", "Unit Tests")
+          raw_min = os.environ.get("EXPECTED_MIN_TESTS", "1")
+          expected_classes = {
+              c.strip() for c in os.environ.get("EXPECTED_CLASSES", "").split(",") if c.strip()
+          }
           summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
 
-          lines = ["## Unit Test Summary (`testDebugUnitTest`)", ""]
+          lines = [f"## Unit Test Summary — {suite_label} (`testDebugUnitTest`)", ""]
+          hard_errors = []
 
-          if not xml_files:
-              lines.append("> ⚠️ No JUnit XML reports found under `app/build/test-results/testDebugUnitTest/`. The build may have failed before tests ran.")
+          try:
+              expected_min = int(raw_min)
+          except ValueError:
+              hard_errors.append(f"Invalid EXPECTED_MIN_TESTS value: `{raw_min}`.")
+              expected_min = 1
           else:
-              total_tests = 0
-              total_failures = 0
-              total_errors = 0
-              total_skipped = 0
-              total_time = 0.0
-              failing_cases = []
+              if expected_min < 1:
+                  hard_errors.append(f"EXPECTED_MIN_TESTS must be >= 1, got {expected_min}.")
 
-              for path in xml_files:
-                  try:
-                      root = ET.parse(path).getroot()
-                  except ET.ParseError as exc:
-                      failing_cases.append((os.path.basename(path), f"XML parse error: {exc}"))
-                      total_errors += 1
-                      continue
+          if not expected_classes:
+              hard_errors.append("EXPECTED_CLASSES environment variable is empty.")
 
-                  suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
-                  for suite in suites:
-                      total_tests += int(suite.attrib.get("tests", 0))
-                      total_failures += int(suite.attrib.get("failures", 0))
-                      total_errors += int(suite.attrib.get("errors", 0))
-                      total_skipped += int(suite.attrib.get("skipped", 0))
+          def parse_int_attr(elem, attr_name, label):
+              raw = elem.attrib.get(attr_name, "0")
+              try:
+                  val = int(raw)
+              except ValueError:
+                  hard_errors.append(f"Malformed integer attribute `{attr_name}=\"{raw}\"` in `{label}`.")
+                  return None
+              if val < 0:
+                  hard_errors.append(f"Negative integer attribute `{attr_name}=\"{raw}\"` in `{label}`.")
+                  return None
+              return val
+
+          if not os.path.isdir(results_dir):
+              hard_errors.append(f"Missing results directory `{results_dir}` (compile failure or NO-SOURCE).")
+          else:
+              xml_files = sorted(glob.glob(os.path.join(results_dir, "TEST-*.xml")))
+              if not xml_files:
+                  hard_errors.append(f"No JUnit XML reports found under `{results_dir}/` (tests did not execute / NO-SOURCE).")
+              else:
+                  total_tests = 0
+                  total_failures = 0
+                  total_errors = 0
+                  total_skipped = 0
+                  total_time = 0.0
+                  failing_cases = []
+                  seen_suites = set()
+
+                  for path in xml_files:
+                      base = os.path.basename(path)
                       try:
-                          total_time += float(suite.attrib.get("time", 0.0))
-                      except ValueError:
-                          pass
+                          root = ET.parse(path).getroot()
+                      except ET.ParseError as exc:
+                          err_msg = f"XML parse error in `{base}`: {exc}"
+                          hard_errors.append(err_msg)
+                          failing_cases.append((base, f"XML parse error: {exc}"))
+                          total_errors += 1
+                          continue
 
-                      for tc in suite.findall("testcase"):
-                          failure = tc.find("failure")
-                          error = tc.find("error")
-                          problem = failure if failure is not None else error
-                          if problem is not None:
-                              cls = tc.attrib.get("classname", "unknown")
-                              name = tc.attrib.get("name", "unknown")
-                              msg = (problem.attrib.get("message") or (problem.text or "")).strip().splitlines()
-                              snippet = msg[0][:160] if msg else "Failed"
-                              snippet = snippet.replace("|", "\\|")
-                              failing_cases.append((f"{cls}.{name}", snippet))
+                      suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+                      if not suites:
+                          hard_errors.append(f"`{base}` contains no `<testsuite>` elements.")
+                      for suite in suites:
+                          suite_name = suite.attrib.get("name", base)
+                          if suite_name in seen_suites:
+                              hard_errors.append(f"Duplicate test suite `{suite_name}` found across XML files.")
+                          seen_suites.add(suite_name)
 
-              passed = max(0, total_tests - total_failures - total_errors - total_skipped)
-              status = "✅ PASSED" if (total_failures + total_errors) == 0 else "❌ FAILED"
+                          s_tests = parse_int_attr(suite, "tests", suite_name)
+                          s_failures = parse_int_attr(suite, "failures", suite_name)
+                          s_errors = parse_int_attr(suite, "errors", suite_name)
+                          s_skipped = parse_int_attr(suite, "skipped", suite_name)
 
-              lines.extend([
-                  f"**Result:** {status} ({len(xml_files)} suite file(s))",
-                  "",
-                  "| Tests | Passed | Failed | Errors | Skipped | Duration |",
-                  "| ---: | ---: | ---: | ---: | ---: | ---: |",
-                  f"| {total_tests} | {passed} | {total_failures} | {total_errors} | {total_skipped} | {total_time:.2f}s |",
-              ])
+                          if s_tests is not None:
+                              if s_tests == 0:
+                                  hard_errors.append(f"Suite `{suite_name}` executed 0 tests (`tests=\"0\"`).")
+                              total_tests += s_tests
+                          if s_failures is not None:
+                              total_failures += s_failures
+                          if s_errors is not None:
+                              total_errors += s_errors
+                          if s_skipped is not None:
+                              total_skipped += s_skipped
 
-              if failing_cases:
-                  lines.extend(["", "### Failing Tests", "", "| Test | Message |", "| --- | --- |"])
-                  for test_id, snippet in failing_cases[:50]:
-                      lines.append(f"| `{test_id}` | {snippet} |")
-                  if len(failing_cases) > 50:
-                      lines.append(f"| _...and {len(failing_cases) - 50} more_ | See uploaded report artifact |")
+                          try:
+                              total_time += float(suite.attrib.get("time", 0.0))
+                          except ValueError:
+                              pass
+
+                          for tc in suite.findall("testcase"):
+                              failure = tc.find("failure")
+                              error = tc.find("error")
+                              problem = failure if failure is not None else error
+                              if problem is not None:
+                                  cls = tc.attrib.get("classname", "unknown")
+                                  name = tc.attrib.get("name", "unknown")
+                                  msg = (problem.attrib.get("message") or (problem.text or "")).strip().splitlines()
+                                  snippet = msg[0][:160].replace("|", "\\|") if msg else "Failed"
+                                  failing_cases.append((f"{cls}.{name}", snippet))
+
+                  if expected_classes:
+                      missing_classes = sorted(expected_classes - seen_suites)
+                      if missing_classes:
+                          hard_errors.append(f"Missing expected test suite(s): {', '.join(missing_classes)}")
+                      unexpected_classes = sorted(seen_suites - expected_classes)
+                      if unexpected_classes:
+                          hard_errors.append(f"Unexpected test suite(s): {', '.join(unexpected_classes)}")
+                  if total_tests == 0:
+                      hard_errors.append("Total executed tests is 0.")
+                  elif total_tests < expected_min:
+                      hard_errors.append(f"Executed {total_tests} test(s), fewer than expected minimum {expected_min}.")
+                  if total_skipped > 0:
+                      hard_errors.append(f"{total_skipped} test(s) were skipped (expected 0).")
+                  if (total_failures + total_errors) > 0:
+                      hard_errors.append(f"{total_failures} failure(s) and {total_errors} error(s) detected.")
+
+                  passed = max(0, total_tests - total_failures - total_errors - total_skipped)
+                  status = "✅ PASSED" if not hard_errors else "❌ FAILED"
+                  lines.extend([
+                      f"**Result:** {status} ({len(xml_files)} suite file(s))",
+                      "",
+                      "| Tests | Passed | Failed | Errors | Skipped | Duration |",
+                      "| ---: | ---: | ---: | ---: | ---: | ---: |",
+                      f"| {total_tests} | {passed} | {total_failures} | {total_errors} | {total_skipped} | {total_time:.2f}s |",
+                  ])
+
+                  if failing_cases:
+                      lines.extend(["", "### Failing Tests", "", "| Test | Message |", "| --- | --- |"])
+                      for test_id, snippet in failing_cases[:50]:
+                          lines.append(f"| `{test_id}` | {snippet} |")
+                      if len(failing_cases) > 50:
+                          lines.append(f"| _...and {len(failing_cases) - 50} more_ | See uploaded report artifact |")
+
+          if hard_errors:
+              lines.extend(["", "### Guard Failures"])
+              for err in hard_errors:
+                  clean_err = err.replace("\n", " ")
+                  lines.append(f"- ❌ {clean_err}")
+                  print(f"::error::{clean_err}")
 
           report = "\n".join(lines) + "\n"
           print(report)
           if summary_path:
               with open(summary_path, "a", encoding="utf-8") as fh:
                   fh.write(report)
+
+          if hard_errors:
+              sys.exit(1)
           PY
 
-      - name: Upload unit test reports
+      - name: Upload simulation unit test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports
-          if-no-files-found: ignore
+          name: unit-test-reports-sim
+          if-no-files-found: warn
           retention-days: 14
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
+            app/build/reports/ralph_loop_100_report.txt
+            app/build/reports/swarm_20_top_chart_report.txt
+            app/build/reports/swarm_10_agents_review.txt
 
   lint:
     name: Android Lint
