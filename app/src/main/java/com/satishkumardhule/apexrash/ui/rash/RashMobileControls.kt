@@ -8,8 +8,12 @@ import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
 import android.view.Display
 import android.view.Surface
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -17,13 +21,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material3.Icon
@@ -38,6 +48,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -45,30 +58,51 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.R
 import com.satishkumardhule.apexrash.rash.RashJoystickStyle
+import com.satishkumardhule.apexrash.rash.RashWeapon
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
-import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 
-private val JoyAmber = Color(0xFFFF8F2B)
-private val JoyAmberBright = Color(0xFFFFCF6E)
-private val JoyNitroCyan = Color(0xFF4BE3FF)
-private val JoyBrakeRed = Color(0xFFFF3852)
+// State-of-the-art motorsport control palette (WCAG > 7:1 on active Nitro)
+private val CtrlCarbonVoid = Color(0xFF080B12)
+private val CtrlSurface = Color(0xFF0F1521)
+private val CtrlElevated = Color(0xFF161F30)
+private val CtrlBorder = Color(0xFF2C3B55)
+private val CtrlEmber = Color(0xFFFF6B35)
+private val CtrlAmber = Color(0xFFFF9F1C)
+private val CtrlGold = Color(0xFFFFC93C)
+private val CtrlNitroCyan = Color(0xFF00E5FF)
+private val CtrlNitroSky = Color(0xFF38BDF8)
+private val CtrlNitroInk = Color(0xFF031926) // >11:1 contrast on #00E5FF, >8:1 on #38BDF8
+private val CtrlCrimson = Color(0xFFFF3B5C)
+private val CtrlBrakeRose = Color(0xFFFB7185)
+private val CtrlBrakeBg = Color(0xFF1F121B)
+private val CtrlMutedInk = Color(0xFF94A3B8)
+
+private val NitroActiveFillBrush = Brush.horizontalGradient(
+    listOf(CtrlNitroCyan, CtrlNitroSky, CtrlNitroCyan)
+)
+private val NitroActiveBorderBrush = Brush.horizontalGradient(
+    listOf(Color(0xFFE0FAFF), CtrlNitroCyan, Color(0xFFE0FAFF))
+)
 
 /**
  * Tactile CNC Motorsport Analog Thumbstick supporting both FLOATING (anchors under thumb)
@@ -83,7 +117,7 @@ fun AnalogSteerJoystick(
     isBraking: Boolean,
     isNitroActive: Boolean,
     hudOpacity: Float,
-    padSize: Dp = 138.dp,
+    padSize: Dp = 128.dp,
     onMove: (nx: Float, ny: Float) -> Unit,
     onRelease: () -> Unit,
     modifier: Modifier = Modifier
@@ -95,6 +129,7 @@ fun AnalogSteerJoystick(
     var normX by remember { mutableStateOf(0f) }
     var normY by remember { mutableStateOf(0f) }
     val joyCd = stringResource(id = R.string.cd_joystick_pad)
+    val scratchPath = remember { Path() }
 
     Box(
         modifier = modifier
@@ -107,7 +142,7 @@ fun AnalogSteerJoystick(
                     val w = size.width.coerceAtLeast(1).toFloat()
                     val h = size.height.coerceAtLeast(1).toFloat()
                     val defaultCenter = Offset(w * 0.5f, h * 0.5f)
-                    val maxTravel = (min(w, h) * 0.34f).coerceAtLeast(24f)
+                    val maxTravel = (min(w, h) * 0.34f).coerceAtLeast(22f)
 
                     val anchor = if (style == RashJoystickStyle.FLOATING) {
                         Offset(
@@ -163,17 +198,31 @@ fun AnalogSteerJoystick(
             val puckCenter = center + puckOffset
             val pullBraking = active && brakePullEnabled && normY > 0.72f && abs(normX) < 0.58f
             val accentCol = when {
-                pullBraking || isBraking -> JoyBrakeRed
-                isNitroActive -> JoyNitroCyan
-                else -> JoyAmberBright
+                pullBraking || isBraking -> CtrlCrimson
+                isNitroActive -> CtrlNitroCyan
+                else -> CtrlGold
+            }
+
+            // Outer ambient glow halo when actively steering / braking / boosting
+            if (active || isNitroActive || isBraking) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.68f to accentCol.copy(alpha = 0.22f * alpha),
+                        1.0f to Color.Transparent,
+                        center = center,
+                        radius = baseR * 1.18f
+                    ),
+                    radius = baseR * 1.18f,
+                    center = center
+                )
             }
 
             // Recessed carbon base well
             drawCircle(
                 brush = Brush.radialGradient(
-                    0f to Color(0xCC06090E).copy(alpha = 0.85f * alpha),
-                    0.78f to Color(0xBB0D131D).copy(alpha = 0.80f * alpha),
-                    1f to Color(0x661E2736).copy(alpha = alpha),
+                    0f to CtrlCarbonVoid.copy(alpha = 0.88f * alpha),
+                    0.74f to CtrlSurface.copy(alpha = 0.84f * alpha),
+                    1f to CtrlElevated.copy(alpha = 0.72f * alpha),
                     center = center,
                     radius = baseR
                 ),
@@ -183,36 +232,40 @@ fun AnalogSteerJoystick(
 
             // Machined outer bezel ring
             drawCircle(
-                color = (if (active) accentCol else Color(0xFF475569)).copy(alpha = if (active) 0.82f * alpha else 0.48f * alpha),
+                color = (if (active || isNitroActive) accentCol else CtrlBorder).copy(
+                    alpha = (if (active) 0.92f else 0.76f) * alpha
+                ),
                 radius = baseR,
                 center = center,
-                style = Stroke(width = if (active) 2.2.dp.toPx() else 1.4.dp.toPx())
+                style = Stroke(width = if (active) 2.2.dp.toPx() else 1.5.dp.toPx())
             )
 
             // Subtle inner deadzone boundary ring
             val dzR = (travelR * deadzone.coerceIn(0.03f, 0.25f)).coerceAtLeast(6.dp.toPx())
             drawCircle(
-                color = Color(0x38FFFFFF).copy(alpha = 0.35f * alpha),
+                color = Color(0x40F8FAFC).copy(alpha = 0.34f * alpha),
                 radius = dzR,
                 center = center,
                 style = Stroke(width = 1.dp.toPx())
             )
 
             // Left / Right directional chevron notches & lower Brake pull notch
-            val chevronCol = accentCol.copy(alpha = (if (active) 0.78f else 0.40f) * alpha)
-            val notch = 6.dp.toPx()
-            for (dir in listOf(-1f, 1f)) {
-                val nx = center.x + dir * (baseR * 0.78f)
-                val p = Path().apply {
-                    moveTo(nx, center.y - notch * 0.65f)
-                    lineTo(nx + dir * notch * 0.65f, center.y)
-                    lineTo(nx, center.y + notch * 0.65f)
-                }
-                drawPath(p, chevronCol, style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round))
+            val chevronCol = accentCol.copy(alpha = (if (active) 0.88f else 0.48f) * alpha)
+            val notch = 5.5.dp.toPx()
+            val dirStep = baseR * 0.77f
+            for (i in 0..1) {
+                val dir = if (i == 0) -1f else 1f
+                val nx = center.x + dir * dirStep
+                scratchPath.reset()
+                scratchPath.moveTo(nx, center.y - notch * 0.65f)
+                scratchPath.lineTo(nx + dir * notch * 0.65f, center.y)
+                scratchPath.lineTo(nx, center.y + notch * 0.65f)
+                drawPath(scratchPath, chevronCol, style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round))
             }
             if (brakePullEnabled) {
+                val bCol = (if (pullBraking) CtrlCrimson else CtrlBrakeRose.copy(alpha = 0.55f)).copy(alpha = alpha)
                 drawArc(
-                    color = (if (pullBraking) JoyBrakeRed else Color(0x55FF4242)).copy(alpha = alpha),
+                    color = bCol,
                     startAngle = 55f,
                     sweepAngle = 70f,
                     useCenter = false,
@@ -220,6 +273,14 @@ fun AnalogSteerJoystick(
                     size = Size(baseR * 1.76f, baseR * 1.76f),
                     style = Stroke(width = if (pullBraking) 3.dp.toPx() else 1.8.dp.toPx(), cap = StrokeCap.Round)
                 )
+                // Downward chevron cue indicating pull-to-brake
+                val by = center.y + baseR * 0.68f
+                val bsz = 4.dp.toPx()
+                scratchPath.reset()
+                scratchPath.moveTo(center.x - bsz, by - bsz * 0.45f)
+                scratchPath.lineTo(center.x, by + bsz * 0.55f)
+                scratchPath.lineTo(center.x + bsz, by - bsz * 0.45f)
+                drawPath(scratchPath, bCol, style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round))
             }
 
             // Live steering deflection arc along rim
@@ -227,7 +288,7 @@ fun AnalogSteerJoystick(
                 val startDeg = if (normX > 0f) -32f else -148f
                 val sweepDeg = normX * 64f
                 drawArc(
-                    color = accentCol.copy(alpha = 0.90f * alpha),
+                    color = accentCol.copy(alpha = 0.94f * alpha),
                     startAngle = startDeg,
                     sweepAngle = sweepDeg,
                     useCenter = false,
@@ -237,10 +298,10 @@ fun AnalogSteerJoystick(
                 )
             }
 
-            // Stem shadow connecting base center to thumb puck
+            // Stem glow connecting base center to thumb puck
             if (active && puckOffset.getDistance() > 4f) {
                 drawLine(
-                    color = accentCol.copy(alpha = 0.36f * alpha),
+                    color = accentCol.copy(alpha = 0.42f * alpha),
                     start = center,
                     end = puckCenter,
                     strokeWidth = 6.dp.toPx(),
@@ -249,17 +310,17 @@ fun AnalogSteerJoystick(
             }
 
             // Sculpted metallic anodized thumb puck
-            val puckR = baseR * 0.42f
+            val puckR = baseR * 0.43f
             drawCircle(
-                color = Color(0x70000000).copy(alpha = alpha),
-                radius = puckR * 1.06f,
+                color = Color(0x88000000).copy(alpha = alpha),
+                radius = puckR * 1.08f,
                 center = puckCenter + Offset(0f, 3.dp.toPx())
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    0f to (if (active) accentCol else Color(0xFF475569)).copy(alpha = alpha),
-                    0.55f to (if (active) JoyAmber else Color(0xFF283242)).copy(alpha = alpha),
-                    1f to Color(0xFF121720).copy(alpha = alpha),
+                    0f to (if (active) accentCol else Color(0xFF566987)).copy(alpha = alpha),
+                    0.55f to (if (active) (if (isNitroActive) CtrlNitroSky else if (pullBraking || isBraking) CtrlCrimson else CtrlEmber) else Color(0xFF283549)).copy(alpha = alpha),
+                    1f to CtrlSurface.copy(alpha = alpha),
                     center = puckCenter - Offset(puckR * 0.25f, puckR * 0.25f),
                     radius = puckR * 1.25f
                 ),
@@ -267,15 +328,15 @@ fun AnalogSteerJoystick(
                 center = puckCenter
             )
             drawCircle(
-                color = Color.White.copy(alpha = (if (active) 0.72f else 0.32f) * alpha),
+                color = Color.White.copy(alpha = (if (active) 0.78f else 0.36f) * alpha),
                 radius = puckR,
                 center = puckCenter,
                 style = Stroke(width = 1.6.dp.toPx())
             )
             // Center concave grip dimple
             drawCircle(
-                color = Color(0x6606080D).copy(alpha = alpha),
-                radius = puckR * 0.34f,
+                color = CtrlCarbonVoid.copy(alpha = 0.65f * alpha),
+                radius = puckR * 0.33f,
                 center = puckCenter
             )
         }
@@ -301,56 +362,505 @@ fun TiltSteerHudWidget(
     val cdZero = stringResource(id = R.string.cd_tilt_calibrate)
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF0D131D).copy(alpha = 0.72f * alpha),
-        border = BorderStroke(1.1.dp, JoyNitroCyan.copy(alpha = 0.65f * alpha)),
+        shape = RoundedCornerShape(14.dp),
+        color = CtrlSurface.copy(alpha = 0.84f * alpha),
+        border = BorderStroke(1.2.dp, CtrlNitroCyan.copy(alpha = 0.72f * alpha)),
         modifier = modifier
-            .width(142.dp)
-            .height(62.dp)
+            .width(128.dp)
+            .height(58.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onCalibrate)
             .testTag("rash_tilt_calibrate")
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 9.dp, vertical = 5.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Icon(
                     imageVector = Icons.Rounded.ScreenRotation,
                     contentDescription = cdZero,
-                    tint = JoyNitroCyan,
-                    modifier = Modifier.size(16.dp)
+                    tint = CtrlNitroCyan,
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = if (abs(relDeg) < 1.5f) "TILT 0°" else String.format(java.util.Locale.US, "%+.0f°", relDeg),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 10.sp),
-                    color = if (abs(frac) > 0.25f) JoyAmberBright else TextPrimary
+                    text = if (abs(relDeg) < 1.5f) "0°" else String.format(java.util.Locale.US, "%+.0f°", relDeg),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
+                    color = if (abs(frac) > 0.25f) CtrlGold else TextPrimary,
+                    maxLines = 1
                 )
                 Icon(
                     imageVector = Icons.Rounded.CenterFocusStrong,
                     contentDescription = cdZero,
-                    tint = TextSecondary,
+                    tint = CtrlMutedInk,
                     modifier = Modifier.size(14.dp)
                 )
             }
-            Canvas(modifier = Modifier.width(116.dp).height(12.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+            ) {
                 val w = size.width
                 val h = size.height
-                drawLine(Color(0xFF283344), Offset(4f, h * 0.5f), Offset(w - 4f, h * 0.5f), 4.dp.toPx(), StrokeCap.Round)
-                drawLine(Color(0x66FFFFFF), Offset(w * 0.5f, 1f), Offset(w * 0.5f, h - 1f), 1.5.dp.toPx())
-                val dotX = (w * 0.5f + frac * (w * 0.44f)).coerceIn(8f, w - 8f)
-                drawCircle(JoyAmberBright, 5.dp.toPx(), Offset(dotX, h * 0.5f))
+                drawLine(CtrlBorder, Offset(4f, h * 0.5f), Offset(w - 4f, h * 0.5f), 3.5.dp.toPx(), StrokeCap.Round)
+                drawLine(Color(0x88F8FAFC), Offset(w * 0.5f, 1f), Offset(w * 0.5f, h - 1f), 1.5.dp.toPx())
+                val dotX = (w * 0.5f + frac * (w * 0.44f)).coerceIn(7f, w - 7f)
+                drawCircle(CtrlGold, 4.5.dp.toPx(), Offset(dotX, h * 0.5f))
             }
             Text(
-                text = "TAP TO ZERO",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp, letterSpacing = 0.9.sp),
-                color = TextSecondary
+                text = "TAP ZERO",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
+                color = CtrlMutedInk,
+                maxLines = 1
             )
+        }
+    }
+}
+
+/**
+ * Tactile steering button pad for Dual-Pad mode with press glow and >=48dp ergonomics.
+ */
+@Composable
+fun RashSteerPad(
+    isLeft: Boolean,
+    active: Boolean,
+    hudOpacity: Float = 0.90f,
+    onPress: () -> Unit,
+    onRelease: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val alpha = hudOpacity.coerceIn(0.45f, 1.0f)
+    val pressScale by animateFloatAsState(
+        targetValue = if (active) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessHigh),
+        label = "steerPadScale"
+    )
+    Surface(
+        shape = RoundedCornerShape(15.dp),
+        color = if (active) CtrlEmber.copy(alpha = 0.40f) else CtrlSurface.copy(alpha = 0.76f * alpha),
+        border = BorderStroke(
+            if (active) 2.dp else 1.2.dp,
+            if (active) CtrlGold else CtrlBorder.copy(alpha = 0.90f * alpha)
+        ),
+        modifier = modifier
+            .scale(pressScale)
+            .clip(RoundedCornerShape(15.dp))
+            .pointerInput(isLeft) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    onPress()
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id }
+                        if (ch == null || !ch.pressed) {
+                            onRelease()
+                            break
+                        }
+                        ch.consume()
+                    }
+                }
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (active) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                listOf(CtrlGold.copy(alpha = 0.28f), Color.Transparent)
+                            )
+                        )
+                )
+            }
+            Icon(
+                imageVector = if (isLeft) Icons.AutoMirrored.Rounded.ArrowBack else Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = if (isLeft) "Steer left" else "Steer right",
+                tint = if (active) Color.White else CtrlGold.copy(alpha = alpha),
+                modifier = Modifier.size(26.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Slate-rose tactile Brake trigger with instant press response & crisp disc-stop vector glyph.
+ */
+@Composable
+fun RashBrakeButton(
+    isBraking: Boolean,
+    hudOpacity: Float = 0.90f,
+    onSetBrake: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val alpha = hudOpacity.coerceIn(0.45f, 1.0f)
+    val pressScale by animateFloatAsState(
+        targetValue = if (isBraking) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessHigh),
+        label = "brakeScale"
+    )
+    Surface(
+        shape = RoundedCornerShape(13.dp),
+        color = if (isBraking) CtrlCrimson else CtrlBrakeBg.copy(alpha = 0.80f * alpha),
+        border = BorderStroke(
+            if (isBraking) 2.dp else 1.2.dp,
+            if (isBraking) Color(0xFFFFB4C2) else CtrlBrakeRose.copy(alpha = 0.62f * alpha)
+        ),
+        modifier = modifier
+            .scale(pressScale)
+            .clip(RoundedCornerShape(13.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    onSetBrake(true)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id }
+                        if (ch == null || !ch.pressed) {
+                            onSetBrake(false)
+                            break
+                        }
+                        ch.consume()
+                    }
+                }
+            }
+            .testTag("rash_brake_button")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val iconTint = if (isBraking) Color.White else CtrlBrakeRose
+            Canvas(modifier = Modifier.size(16.dp)) {
+                val r = size.minDimension * 0.42f
+                val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                drawCircle(color = iconTint, radius = r, center = c, style = Stroke(width = 1.9.dp.toPx()))
+                drawCircle(color = iconTint, radius = r * 0.36f, center = c)
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "BRAKE",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.1.sp
+                ),
+                color = if (isBraking) Color.White else CtrlBrakeRose,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Distinct color-coded tactile combat button:
+ * - KICK uses energetic Amber (#FF9F1C / #FFC93C)
+ * - STRIKE uses intense Crimson (#FF3B5C)
+ * Features custom vector silhouettes, 1-word micro-labels, and press/range glow.
+ */
+@Composable
+fun RashCombatActionButton(
+    label: String,
+    isKickGlyph: Boolean,
+    weapon: RashWeapon,
+    glow: Boolean,
+    activePulse: Float,
+    hudOpacity: Float = 0.90f,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val active = activePulse > 0.08f
+    val alpha = hudOpacity.coerceIn(0.45f, 1.0f)
+    val accent = if (isKickGlyph) CtrlAmber else CtrlCrimson
+    val brightAccent = if (isKickGlyph) CtrlGold else Color(0xFFFF7A92)
+    val pressScale by animateFloatAsState(
+        targetValue = if (active) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessHigh),
+        label = "combatScale"
+    )
+    val bootPath = remember { Path() }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = when {
+            active -> accent.copy(alpha = 0.46f)
+            glow -> accent.copy(alpha = 0.30f)
+            else -> CtrlSurface.copy(alpha = 0.80f * alpha)
+        },
+        border = BorderStroke(
+            if (glow || active) 2.dp else 1.25.dp,
+            if (glow || active) brightAccent else accent.copy(alpha = 0.70f * alpha)
+        ),
+        modifier = modifier
+            .scale(pressScale)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (glow || active) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                listOf(brightAccent.copy(alpha = if (active) 0.34f else 0.18f), Color.Transparent)
+                            )
+                        )
+                )
+            }
+            if (activePulse > 0.05f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(activePulse.coerceIn(0f, 1f))
+                        .background(accent.copy(alpha = 0.24f))
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                val glyphColor = if (glow || active) Color.White else brightAccent
+                Canvas(modifier = Modifier.size(22.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    if (isKickGlyph) {
+                        drawLine(glyphColor.copy(alpha = 0.6f), Offset(w * 0.06f, h * 0.42f), Offset(w * 0.24f, h * 0.42f), 2.dp.toPx(), StrokeCap.Round)
+                        drawLine(glyphColor.copy(alpha = 0.6f), Offset(w * 0.02f, h * 0.62f), Offset(w * 0.20f, h * 0.62f), 2.dp.toPx(), StrokeCap.Round)
+                        bootPath.reset()
+                        bootPath.moveTo(w * 0.28f, h * 0.18f)
+                        bootPath.lineTo(w * 0.50f, h * 0.18f)
+                        bootPath.lineTo(w * 0.54f, h * 0.52f)
+                        bootPath.lineTo(w * 0.90f, h * 0.60f)
+                        bootPath.quadraticTo(w * 0.96f, h * 0.72f, w * 0.86f, h * 0.82f)
+                        bootPath.lineTo(w * 0.26f, h * 0.82f)
+                        bootPath.close()
+                        drawPath(bootPath, glyphColor)
+                        drawRoundRect(
+                            color = CtrlCarbonVoid,
+                            topLeft = Offset(w * 0.34f, h * 0.46f),
+                            size = Size(w * 0.16f, h * 0.09f),
+                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        )
+                    } else when (weapon) {
+                        RashWeapon.FISTS -> {
+                            drawRoundRect(
+                                color = glyphColor,
+                                topLeft = Offset(w * 0.20f, h * 0.30f),
+                                size = Size(w * 0.60f, h * 0.46f),
+                                cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = glyphColor.copy(alpha = 0.86f),
+                                topLeft = Offset(w * 0.31f, h * 0.74f),
+                                size = Size(w * 0.36f, h * 0.14f),
+                                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                            )
+                            for (k in 0..3) {
+                                val kx = w * (0.30f + k * 0.13f)
+                                drawCircle(CtrlCarbonVoid, 1.5.dp.toPx(), Offset(kx, h * 0.35f))
+                                drawLine(CtrlCarbonVoid, Offset(kx, h * 0.48f), Offset(kx, h * 0.66f), 1.2.dp.toPx(), StrokeCap.Round)
+                            }
+                        }
+                        RashWeapon.CHAIN -> {
+                            for (lk in 0..2) {
+                                rotate(degrees = -28f, pivot = Offset(w * (0.28f + lk * 0.22f), h * 0.50f)) {
+                                    drawRoundRect(
+                                        color = glyphColor,
+                                        topLeft = Offset(w * (0.14f + lk * 0.22f), h * 0.38f),
+                                        size = Size(w * 0.28f, h * 0.24f),
+                                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                                        style = Stroke(width = 2.3.dp.toPx())
+                                    )
+                                }
+                            }
+                        }
+                        RashWeapon.PIPE -> {
+                            rotate(degrees = -34f, pivot = Offset(w * 0.50f, h * 0.50f)) {
+                                drawRoundRect(
+                                    color = glyphColor,
+                                    topLeft = Offset(w * 0.10f, h * 0.40f),
+                                    size = Size(w * 0.80f, h * 0.20f),
+                                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = CtrlCarbonVoid,
+                                    topLeft = Offset(w * 0.16f, h * 0.43f),
+                                    size = Size(w * 0.18f, h * 0.14f),
+                                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 0.6.sp
+                    ),
+                    color = if (glow || active) Color.White else TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * High-contrast Electric Cyan NITRO boost button.
+ * Guarantees WCAG contrast > 7:1 in every state:
+ * - Active: solid #00E5FF -> #38BDF8 fill with #031926 dark ink (~8.4:1..11.7:1).
+ * - Ready idle: deep #071A26 surface with #00E5FF label (>10:1) & separate bottom fuel gauge.
+ * - Low (<12%): muted carbon surface with #94A3B8 ink (>6.5:1).
+ */
+@Composable
+fun RashNitroBoostButton(
+    nitroFuel: Float,
+    isNitroActive: Boolean,
+    hudOpacity: Float = 0.90f,
+    onSetNitro: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val frac = nitroFuel.coerceIn(0f, 1f)
+    val hasFuel = frac >= 0.10f
+    val alpha = hudOpacity.coerceIn(0.45f, 1.0f)
+    val pressScale by animateFloatAsState(
+        targetValue = if (isNitroActive) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessHigh),
+        label = "nitroScale"
+    )
+    val labelInk = when {
+        isNitroActive -> CtrlNitroInk
+        hasFuel -> CtrlNitroCyan
+        else -> CtrlMutedInk
+    }
+    val cdNitro = stringResource(id = R.string.cd_nitro_button)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = when {
+            isNitroActive -> CtrlNitroCyan
+            hasFuel -> Color(0xFF071A26).copy(alpha = 0.88f * alpha)
+            else -> CtrlSurface.copy(alpha = 0.72f * alpha)
+        },
+        border = if (isNitroActive) {
+            BorderStroke(2.2.dp, NitroActiveBorderBrush)
+        } else {
+            BorderStroke(
+                1.3.dp,
+                if (hasFuel) CtrlNitroCyan.copy(alpha = 0.82f * alpha) else CtrlBorder.copy(alpha = 0.65f * alpha)
+            )
+        },
+        modifier = modifier
+            .scale(pressScale)
+            .clip(RoundedCornerShape(14.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    onSetNitro(true)
+                    while (true) {
+                        val ev = awaitPointerEvent()
+                        val ch = ev.changes.firstOrNull { it.id == down.id }
+                        if (ch == null || !ch.pressed) {
+                            onSetNitro(false)
+                            break
+                        }
+                        ch.consume()
+                    }
+                }
+            }
+            .testTag("rash_nitro_button")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .let { if (isNitroActive) it.background(NitroActiveFillBrush) else it }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = cdNitro,
+                        tint = labelInk,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "NITRO",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp
+                        ),
+                        color = labelInk,
+                        maxLines = 1
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${(frac * 100f).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 11.sp
+                        ),
+                        color = labelInk,
+                        maxLines = 1
+                    )
+                }
+
+                // Separate bottom-edge gauge so text never crosses a half-lit background seam
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isNitroActive) CtrlNitroInk.copy(alpha = 0.25f) else Color(0xFF142A3A))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(frac)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isNitroActive) CtrlNitroInk else if (hasFuel) CtrlNitroCyan else CtrlMutedInk)
+                    )
+                }
+            }
         }
     }
 }

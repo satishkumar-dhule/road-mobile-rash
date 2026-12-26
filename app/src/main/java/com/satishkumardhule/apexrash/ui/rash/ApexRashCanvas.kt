@@ -240,7 +240,7 @@ private class CanvasScreenCache {
     val threatStroke = Stroke(width = 5f, cap = StrokeCap.Round)
     val wetReflPoliceRed = Brush.verticalGradient(listOf(Color(0x55FF2442), Color.Transparent), startY = 0f, endY = 1f)
     val wetReflPoliceBlue = Brush.verticalGradient(listOf(Color(0x552B8CFF), Color.Transparent), startY = 0f, endY = 1f)
-    val wetReflOncoming = Brush.verticalGradient(listOf(Color(0x55FFF0B8), Color.Transparent), startY = 0f, endY = 1f)
+    val wetReflOncoming = Brush.verticalGradient(listOf(Color(0x78FFF4C8), Color.Transparent), startY = 0f, endY = 1f)
     val wetReflCarTail = Brush.verticalGradient(listOf(Color(0x55FF2E2E), Color.Transparent), startY = 0f, endY = 1f)
     val wetReflCopBike = Brush.verticalGradient(listOf(Color(0x444DABF7), Color.Transparent), startY = 0f, endY = 1f)
     val wetReflRivalBike = Brush.verticalGradient(listOf(Color(0x44FF3636), Color.Transparent), startY = 0f, endY = 1f)
@@ -618,7 +618,7 @@ fun ApexRashCanvas(
                 )
 
                 // Build exact metric curve & elevation nodes starting at distM = 0 (reusing pre-allocated pool!)
-                val maxNodes = 50
+                val maxNodes = 54
                 nodes.clear()
 
                 val ppm0 = focalPx / camZ
@@ -1146,7 +1146,7 @@ fun ApexRashCanvas(
                 for (ti in 0 until traffic.size) {
                     val car = traffic[ti]
                     val distM = car.z - state.playerZ
-                    if (distM in 0.8f..520f) depthQueue.addCar(distM, car)
+                    if (distM in 0.5f..540f) depthQueue.addCar(distM, car)
                 }
                 val rivals = state.rivals
                 for (ri in 0 until rivals.size) {
@@ -1295,13 +1295,13 @@ fun ApexRashCanvas(
                                 density = fogDensityEntity,
                                 maxFog = 0.72f
                             )
-                            if (biome.wetAsphalt && ppm > 5f) {
+                            if (biome.wetAsphalt && (if (car.oncoming) ppm > 2.5f else ppm > 5f)) {
                                 val rBrush = when {
                                     car.kind == TrafficKind.POLICE -> if (sin(state.raceTimeSec * 12f + car.id) > 0f) screenCache.wetReflPoliceRed else screenCache.wetReflPoliceBlue
                                     car.oncoming -> screenCache.wetReflOncoming
                                     else -> screenCache.wetReflCarTail
                                 }
-                                val rH = 2.8f * ppm
+                                val rH = (if (car.oncoming) 3.8f else 2.8f) * ppm
                                 withTransform({
                                     translate(left = 0f, top = sy)
                                     scale(scaleX = 1f, scaleY = rH, pivot = Offset.Zero)
@@ -1313,6 +1313,7 @@ fun ApexRashCanvas(
                                     )
                                 }
                             }
+                            val sameBranch = car.branch == RouteBranch.MAIN || isMainBranch || car.branch == state.activeBranch
                             drawTrafficCarPro(
                                 cx, sy, ppm, car, biome.isNight, MetricDims.ROAD_HALF_W * ppm,
                                 sedanSprite = sedanSprite,
@@ -1322,7 +1323,9 @@ fun ApexRashCanvas(
                                 timeSec = state.raceTimeSec,
                                 tempPath = quadPath,
                                 envTint = envTint,
-                                fogAlpha = entityFog
+                                fogAlpha = entityFog,
+                                distM = item.distM,
+                                playerX = if (sameBranch) state.playerX else 99f
                             )
                         }
                         DEPTH_RIVAL -> {

@@ -100,25 +100,53 @@ private object VehicleDrawCache {
         endY = 1f
     )
     val headlightConeNightBrush = Brush.verticalGradient(
-        listOf(Color(0xFFFFF4C7).copy(alpha = 0.34f), Color.Transparent),
+        listOf(Color(0xFFFFF7D6).copy(alpha = 0.50f), Color(0xFFFFF0B8).copy(alpha = 0.16f), Color.Transparent),
         startY = 0f,
         endY = 1f
     )
     val headlightConeDayBrush = Brush.verticalGradient(
-        listOf(Color(0xFFFFF4C7).copy(alpha = 0.16f), Color.Transparent),
+        listOf(Color(0xFFFFF7D6).copy(alpha = 0.30f), Color(0xFFFFF0B8).copy(alpha = 0.08f), Color.Transparent),
         startY = 0f,
         endY = 1f
     )
+    val headlightPoolNightBrush = Brush.radialGradient(
+        listOf(Color(0x99FFF5CC), Color(0x44FFE596), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val headlightPoolDayBrush = Brush.radialGradient(
+        listOf(Color(0x66FFF5CC), Color(0x28FFE596), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
     val xenonNightBrush = Brush.radialGradient(
-        listOf(Color(0xFFFFFFFF).copy(alpha = 0.92f), Color(0xFFFFE59E).copy(alpha = 0.432f), Color.Transparent),
+        listOf(Color(0xFFFFFFFF).copy(alpha = 0.98f), Color(0xFFFFF0B8).copy(alpha = 0.62f), Color(0x88FFD97D).copy(alpha = 0.22f), Color.Transparent),
         center = Offset.Zero,
         radius = 1f
     )
     val xenonDayBrush = Brush.radialGradient(
-        listOf(Color(0xFFFFFFFF).copy(alpha = 0.58f), Color(0xFFFFE59E).copy(alpha = 0.228f), Color.Transparent),
+        listOf(Color(0xFFFFFFFF).copy(alpha = 0.92f), Color(0xFFFFE59E).copy(alpha = 0.48f), Color.Transparent),
         center = Offset.Zero,
         radius = 1f
     )
+    val glareStreakBrush = Brush.horizontalGradient(
+        listOf(Color.Transparent, Color(0xDDFFF8DE), Color.Transparent),
+        startX = 0f,
+        endX = 1f
+    )
+    val windshieldBrush = Brush.verticalGradient(
+        listOf(Color(0xFF0D1928), Color(0xFF1F3B58), Color(0xFF0A111A)),
+        startY = 0f,
+        endY = 1f
+    )
+    val oncomingDangerStroke = Stroke(width = 2.0f)
+    val oncomingDangerAmber = Color(0xFFFFB74D)
+    val grilleDarkCol = Color(0xFF0F131A)
+    val bumperMaskCol = Color(0xFF1A2029)
+    val grilleTrimCol = Color(0xFF8694A8)
+    val headlightHousingCol = Color(0xFF161D26)
+    val cabRoofMarkerCol = Color(0xFFFFB020)
+    val windshieldGlareCol = Color(0x66D6EEFF)
     val tailNightBrush = Brush.radialGradient(
         listOf(Color(0xFFFF4D4D).copy(alpha = 0.612f), Color(0xFFFF1A1A).copy(alpha = 0.18f), Color.Transparent),
         center = Offset.Zero,
@@ -191,7 +219,9 @@ internal fun DrawScope.drawTrafficCarPro(
     timeSec: Float = 0f,
     tempPath: Path? = null,
     envTint: Color? = null,
-    fogAlpha: Float = 0f
+    fogAlpha: Float = 0f,
+    distM: Float = 0f,
+    playerX: Float = 99f
 ) {
     val isTruck = car.kind == TrafficKind.PICKUP && (car.id % 2 == 1)
     val sprite = when {
@@ -208,7 +238,30 @@ internal fun DrawScope.drawTrafficCarPro(
     val spriteAspect = sprite.height.toFloat() / sprite.width.coerceAtLeast(1).toFloat()
     val cw = realW * ppm
     val ch = (cw * spriteAspect).coerceAtLeast(4f)
-    if (cw < 4f) return
+    val beamStrength = (1f - fogAlpha * 0.22f).coerceIn(0.78f, 1f)
+    val isHeadOnThreat = car.oncoming && distM in 8f..170f && abs(car.x - playerX) < 0.34f
+    val threatPulse = if (isHeadOnThreat) 0.65f + 0.35f * abs(sin(timeSec * 18f)) else 0f
+
+    // Horizon headlight beacons so oncoming cars glint unmistakably at 300-540m on 720p/1080p phones
+    if (cw < 4f) {
+        if (car.oncoming && ppm >= 0.8f) {
+            val lampSpread = (cw * 0.36f).coerceAtLeast(2.2f)
+            val lampY = by - (if (isTruck) 0.65f else 0.50f) * ppm.coerceAtLeast(1.8f)
+            val beaconR = if (isNight) 7.5f else 6.0f
+            val flareBrush = if (isNight) VehicleDrawCache.xenonNightBrush else VehicleDrawCache.xenonDayBrush
+            for (side in -1..1 step 2) {
+                val lx = cx + side * lampSpread
+                withTransform({
+                    translate(left = lx, top = lampY)
+                    scale(scaleX = beaconR, scaleY = beaconR, pivot = Offset.Zero)
+                }) {
+                    drawCircle(brush = flareBrush, radius = 1f, center = Offset.Zero, alpha = beamStrength)
+                }
+                drawCircle(Color.White.copy(alpha = beamStrength), 1.9f, Offset(lx, lampY))
+            }
+        }
+        return
+    }
 
     // Tight, grounded tire-contact ambient occlusion shadow (replaces oversized floating oval)
     val shR = (cw * 0.56f).coerceAtLeast(0.5f)
@@ -223,26 +276,53 @@ internal fun DrawScope.drawTrafficCarPro(
         )
     }
 
-    // Projected oncoming headlight beams onto asphalt
-    if (car.oncoming && ppm > 6f) {
-        val beamLen = (7.2f * ppm).coerceAtMost(roadHalfW * 1.05f)
-        val lampY = by - ch * (if (isTruck) 0.22f else 0.36f)
-        val spanY = (by + beamLen - lampY).coerceAtLeast(1f)
+    // Exact pixel-measured front-fascia lamp coordinates covering 100% of rear red taillights!
+    val oncomingLampY = by - ch * when {
+        isTruck -> 0.27f
+        car.kind == TrafficKind.PICKUP -> 0.505f
+        else -> 0.58f
+    }
+    val oncomingLampOx = cw * when {
+        isTruck -> 0.31f
+        car.kind == TrafficKind.PICKUP -> 0.36f
+        else -> 0.325f
+    }
+
+    // Projected oncoming headlight beams + ground light pool visible right out toward the horizon (ppm > 2.2f!)
+    if (car.oncoming && ppm > 2.2f) {
+        val beamLen = (8.8f * ppm).coerceAtMost(roadHalfW * 1.18f)
+        val spanY = (by + beamLen - oncomingLampY).coerceAtLeast(1f)
         val cone = tempPath ?: VehicleDrawCache.tempPath
         val beamBrush = if (isNight) VehicleDrawCache.headlightConeNightBrush else VehicleDrawCache.headlightConeDayBrush
+        val poolBrush = if (isNight) VehicleDrawCache.headlightPoolNightBrush else VehicleDrawCache.headlightPoolDayBrush
+        val coneAlpha = (beamStrength * (if (isHeadOnThreat) 1.0f else 0.92f)).coerceIn(0f, 1f)
+        val poolW = cw * 1.52f
+        val poolH = (ch * 0.32f).coerceAtLeast(4f)
+        val poolR = (poolW * 0.55f).coerceAtLeast(1f)
         withTransform({
-            translate(left = 0f, top = lampY)
+            translate(left = cx, top = by + poolH * 0.28f)
+            scale(scaleX = poolR, scaleY = poolR, pivot = Offset.Zero)
+        }) {
+            drawOval(
+                brush = poolBrush,
+                topLeft = Offset((-poolW * 0.5f) / poolR, (-poolH * 0.5f) / poolR),
+                size = Size(poolW / poolR, poolH / poolR),
+                alpha = coneAlpha
+            )
+        }
+        withTransform({
+            translate(left = 0f, top = oncomingLampY)
             scale(scaleX = 1f, scaleY = spanY, pivot = Offset.Zero)
         }) {
             for (side in -1..1 step 2) {
-                val lx = cx + cw * (side * 0.34f)
+                val lx = cx + side * oncomingLampOx
                 cone.reset()
-                cone.moveTo(lx - 0.14f * ppm, 0f)
-                cone.lineTo(lx + 0.14f * ppm, 0f)
-                cone.lineTo(lx + 0.85f * ppm, 1f)
-                cone.lineTo(lx - 0.85f * ppm, 1f)
+                cone.moveTo(lx - (0.18f * ppm).coerceAtLeast(1f), 0f)
+                cone.lineTo(lx + (0.18f * ppm).coerceAtLeast(1f), 0f)
+                cone.lineTo(lx + 1.05f * ppm, 1f)
+                cone.lineTo(lx - 1.05f * ppm, 1f)
                 cone.close()
-                drawPath(cone, beamBrush)
+                drawPath(cone, beamBrush, alpha = coneAlpha)
             }
         }
     }
@@ -262,7 +342,7 @@ internal fun DrawScope.drawTrafficCarPro(
         isNight -> VehicleDrawCache.nightCarFilter
         else -> null
     }
-    val spriteAlpha = (1f - fogAlpha * 0.68f).coerceIn(0.28f, 1f)
+    val spriteAlpha = (1f - fogAlpha * (if (car.oncoming) 0.50f else 0.68f)).coerceIn(0.36f, 1f)
 
     // Inverted alpha-faded planar reflection on wet/icy asphalt (with soft vertical fade eliminating hard bottom edge)
     if (reflectionAlpha > 0.04f && ppm > 4.5f) {
@@ -301,6 +381,121 @@ internal fun DrawScope.drawTrafficCarPro(
         filterQuality = FilterQuality.High
     )
 
+    // Front-fascia transformation for oncoming traffic: replaces rear taillights, spare tire,
+    // exhaust tips, and painted truck tailgate with dark tinted windshield, front grille & bumper!
+    if (car.oncoming && cw >= 7f) {
+        val glassCol = VehicleDrawCache.windshieldBrush
+        val glassGlare = VehicleDrawCache.windshieldGlareCol.copy(alpha = 0.40f * spriteAlpha)
+        val darkGrille = VehicleDrawCache.grilleDarkCol.copy(alpha = spriteAlpha)
+        val bumperMask = VehicleDrawCache.bumperMaskCol.copy(alpha = spriteAlpha)
+        val trimCol = VehicleDrawCache.grilleTrimCol.copy(alpha = 0.85f * spriteAlpha)
+        val housingCol = VehicleDrawCache.headlightHousingCol.copy(alpha = spriteAlpha)
+
+        when {
+            isTruck -> {
+                // Dark front cab windshield covering top of rear tarp/red tailgate edge + diagonal sky reflection
+                val wsTop = by - ch * 0.88f
+                val wsH = (ch * 0.27f).coerceAtLeast(1f)
+                val wsW = cw * 0.82f
+                withTransform({
+                    translate(left = cx - wsW * 0.5f, top = wsTop)
+                    scale(scaleX = 1f, scaleY = wsH, pivot = Offset.Zero)
+                }) {
+                    drawRoundRect(glassCol, Offset.Zero, Size(wsW, 1f), CornerRadius(cw * 0.04f, (cw * 0.04f) / wsH), alpha = spriteAlpha)
+                }
+                drawLine(glassGlare, Offset(cx - wsW * 0.28f, wsTop + wsH * 0.14f), Offset(cx + wsW * 0.06f, wsTop + wsH * 0.86f), (cw * 0.08f).coerceAtLeast(1.2f), StrokeCap.Round)
+                // Solid matte front cab face masking painted rear tailgate text & red/orange rear lamps
+                drawRect(bumperMask, Offset(cx - cw * 0.45f, by - ch * 0.62f), Size(cw * 0.90f, ch * 0.46f))
+                // Heavy horizontal chrome freight-truck grille slats
+                val gLeft = cx - cw * 0.24f
+                val gTop = by - ch * 0.50f
+                val gW = cw * 0.48f
+                val gH = ch * 0.24f
+                drawRoundRect(darkGrille, Offset(gLeft, gTop), Size(gW, gH), CornerRadius(2f, 2f))
+                for (bar in 0..3) {
+                    val barY = gTop + gH * (0.18f + bar * 0.22f)
+                    drawLine(trimCol, Offset(gLeft + 2f, barY), Offset(gLeft + gW - 2f, barY), (cw * 0.022f).coerceAtLeast(1f))
+                }
+                // 3 amber cab roof clearance marker lamps
+                val markerY = by - ch * 0.91f
+                val markerR = (cw * 0.026f).coerceAtLeast(1.2f)
+                val markerCol = VehicleDrawCache.cabRoofMarkerCol.copy(alpha = beamStrength)
+                for (m in -1..1) {
+                    drawCircle(markerCol, markerR, Offset(cx + m * cw * 0.20f, markerY))
+                }
+            }
+            car.kind == TrafficKind.PICKUP -> {
+                // Tinted front SUV windshield + reflection slash
+                val wsTop = by - ch * 0.86f
+                val wsH = (ch * 0.24f).coerceAtLeast(1f)
+                val wsW = cw * 0.70f
+                withTransform({
+                    translate(left = cx - wsW * 0.5f, top = wsTop)
+                    scale(scaleX = 1f, scaleY = wsH, pivot = Offset.Zero)
+                }) {
+                    drawRoundRect(glassCol, Offset.Zero, Size(wsW, 1f), CornerRadius(cw * 0.05f, (cw * 0.05f) / wsH), alpha = spriteAlpha)
+                }
+                drawLine(glassGlare, Offset(cx - wsW * 0.24f, wsTop + wsH * 0.16f), Offset(cx + wsW * 0.08f, wsTop + wsH * 0.84f), (cw * 0.07f).coerceAtLeast(1f), StrokeCap.Round)
+                // Mask rear spare wheel cover cleanly with sculpted SUV front grille & skid bumper
+                drawRoundRect(bumperMask, Offset(cx - cw * 0.36f, by - ch * 0.62f), Size(cw * 0.72f, ch * 0.44f), CornerRadius(cw * 0.05f, cw * 0.05f))
+                val gW = cw * 0.48f
+                val gH = ch * 0.18f
+                val gTop = by - ch * 0.53f
+                drawRoundRect(darkGrille, Offset(cx - gW * 0.5f, gTop), Size(gW, gH), CornerRadius(2.5f, 2.5f))
+                for (bar in 0..2) {
+                    val barY = gTop + gH * (0.24f + bar * 0.26f)
+                    drawLine(trimCol, Offset(cx - gW * 0.46f, barY), Offset(cx + gW * 0.46f, barY), (cw * 0.02f).coerceAtLeast(1f))
+                }
+                drawRect(trimCol.copy(alpha = 0.52f * spriteAlpha), Offset(cx - cw * 0.26f, by - ch * 0.25f), Size(cw * 0.52f, (ch * 0.05f).coerceAtLeast(1.5f)))
+            }
+            else -> {
+                // Tinted front sedan windshield + diagonal sun glare slash
+                val wsTop = by - ch * 0.89f
+                val wsH = (ch * 0.20f).coerceAtLeast(1f)
+                val wsW = cw * 0.68f
+                withTransform({
+                    translate(left = cx - wsW * 0.5f, top = wsTop)
+                    scale(scaleX = 1f, scaleY = wsH, pivot = Offset.Zero)
+                }) {
+                    drawRoundRect(glassCol, Offset.Zero, Size(wsW, 1f), CornerRadius(cw * 0.05f, (cw * 0.05f) / wsH), alpha = spriteAlpha)
+                }
+                drawLine(glassGlare, Offset(cx - wsW * 0.22f, wsTop + wsH * 0.15f), Offset(cx + wsW * 0.10f, wsTop + wsH * 0.85f), (cw * 0.065f).coerceAtLeast(1f), StrokeCap.Round)
+                // Dark front radiator grille masking trunk badge + lower bumper air-dam masking rear exhaust pipes
+                val gW = cw * 0.40f
+                val gH = ch * 0.18f
+                val gTop = by - ch * 0.57f
+                drawRoundRect(darkGrille, Offset(cx - gW * 0.5f, gTop), Size(gW, gH), CornerRadius(2.5f, 2.5f))
+                drawLine(trimCol, Offset(cx - gW * 0.46f, gTop + gH * 0.34f), Offset(cx + gW * 0.46f, gTop + gH * 0.34f), (cw * 0.018f).coerceAtLeast(1f))
+                drawLine(trimCol, Offset(cx - gW * 0.46f, gTop + gH * 0.68f), Offset(cx + gW * 0.46f, gTop + gH * 0.68f), (cw * 0.018f).coerceAtLeast(1f))
+                drawRoundRect(bumperMask, Offset(cx - cw * 0.42f, by - ch * 0.26f), Size(cw * 0.84f, ch * 0.13f), CornerRadius(2f, 2f))
+                // Alternating police grille takedown wig-wag strobes
+                if (car.kind == TrafficKind.POLICE && ppm > 4.5f) {
+                    val blueLeft = sin(timeSec * 16f + car.id) > 0f
+                    val lc = if (blueLeft) Color(0xFF38A0FF) else Color.White
+                    val rc = if (blueLeft) Color.White else Color(0xFFFF2E4C)
+                    drawCircle(lc.copy(alpha = 0.88f), (cw * 0.048f).coerceAtLeast(1.8f), Offset(cx - gW * 0.30f, gTop + gH * 0.5f))
+                    drawCircle(rc.copy(alpha = 0.88f), (cw * 0.048f).coerceAtLeast(1.8f), Offset(cx + gW * 0.30f, gTop + gH * 0.5f))
+                }
+            }
+        }
+
+        // Opaque dark headlight housing bezels completely covering measured rear red taillight lenses!
+        val hw = cw * when {
+            isTruck -> 0.19f
+            car.kind == TrafficKind.PICKUP -> 0.17f
+            else -> 0.27f
+        }
+        val hh = (ch * when {
+            isTruck -> 0.11f
+            car.kind == TrafficKind.PICKUP -> 0.18f
+            else -> 0.16f
+        }).coerceAtLeast(2.5f)
+        for (side in -1..1 step 2) {
+            val hx = cx + side * oncomingLampOx - hw * 0.5f
+            drawRoundRect(housingCol, Offset(hx, oncomingLampY - hh * 0.5f), Size(hw, hh), CornerRadius(hh * 0.32f, hh * 0.32f))
+        }
+    }
+
     // Flashing red/blue lightbar strobes on police cruisers + yellow roof sign on NYC taxis
     if (car.kind == TrafficKind.POLICE && ppm > 3.5f) {
         val redOn = sin(timeSec * 12f + car.id) > 0f
@@ -315,20 +510,52 @@ internal fun DrawScope.drawTrafficCarPro(
         drawRoundRect(Color(0xFFFFD60A), Offset(cx - cw * 0.14f, by - ch * 0.95f), Size(cw * 0.28f, ch * 0.08f), CornerRadius(3f, 3f))
     }
 
-    // Live glowing LED brake/tail lights OR bright oncoming xenon projector flares
+    // Blazing oncoming xenon projector flares + hot-white cores + horizontal glare streak
+    // OR live glowing LED red brake/tail lights on same-way traffic.
     if (car.oncoming) {
-        val lampY = by - ch * (if (isTruck) 0.24f else 0.38f)
-        val flareR = (cw * (if (isNight) 0.28f else 0.20f)).coerceAtLeast(0.5f)
-        val oxMag = cw * 0.34f
+        val boost = if (isHeadOnThreat) 1f + threatPulse * 0.32f else 1f
+        val flareR = (cw * (if (isNight) 0.44f else 0.36f) * boost).coerceAtLeast(6.5f)
+        val coreR = (cw * 0.085f).coerceAtLeast(2.2f)
         val flareBrush = if (isNight) VehicleDrawCache.xenonNightBrush else VehicleDrawCache.xenonDayBrush
         for (side in -1..1 step 2) {
-            val ox = side * oxMag
+            val lx = cx + side * oncomingLampOx
             withTransform({
-                translate(left = cx + ox, top = lampY)
+                translate(left = lx, top = oncomingLampY)
                 scale(scaleX = flareR, scaleY = flareR, pivot = Offset.Zero)
             }) {
-                drawCircle(brush = flareBrush, radius = 1f, center = Offset.Zero)
+                drawCircle(brush = flareBrush, radius = 1f, center = Offset.Zero, alpha = beamStrength)
             }
+            drawCircle(Color.White.copy(alpha = beamStrength), coreR, Offset(lx, oncomingLampY))
+        }
+        // Subtle horizontal anamorphic headlight glare streak linking both lamps when approaching
+        if (ppm > 2.5f) {
+            val streakW = cw * (if (isHeadOnThreat) 1.65f else 1.18f)
+            val streakH = (cw * (if (isHeadOnThreat) 0.07f else 0.045f)).coerceIn(2f, 8f)
+            withTransform({
+                translate(left = cx - streakW * 0.5f, top = oncomingLampY - streakH * 0.5f)
+                scale(scaleX = streakW, scaleY = 1f, pivot = Offset.Zero)
+            }) {
+                drawRect(
+                    brush = VehicleDrawCache.glareStreakBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(1f, streakH),
+                    alpha = (if (isNight) 0.72f else 0.48f) * beamStrength
+                )
+            }
+        }
+        // Subtle amber/white closing-speed warning glint when oncoming car is inside player's lane!
+        if (isHeadOnThreat) {
+            val ringR = (cw * 0.62f).coerceIn(10f, 90f)
+            val warnCol = VehicleDrawCache.oncomingDangerAmber.copy(alpha = (0.68f * threatPulse).coerceIn(0f, 1f))
+            drawCircle(warnCol, ringR, Offset(cx, by - ch * 0.45f), style = VehicleDrawCache.oncomingDangerStroke)
+            val tipY = by - ch - (6f + threatPulse * 5f)
+            val chev = tempPath ?: VehicleDrawCache.tempPath
+            chev.reset()
+            chev.moveTo(cx, tipY + 9f)
+            chev.lineTo(cx - 7f, tipY)
+            chev.lineTo(cx + 7f, tipY)
+            chev.close()
+            drawPath(chev, warnCol)
         }
     } else if (ppm > 5f) {
         val lampY = by - ch * (if (isTruck) 0.32f else if (car.kind == TrafficKind.PICKUP) 0.49f else 0.53f)

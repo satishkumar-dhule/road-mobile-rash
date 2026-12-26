@@ -93,6 +93,23 @@ jobs:
             } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           fi
 
+      - name: Free runner disk space
+        if: steps.kvm.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Disk usage BEFORE cleanup ==="
+          df -h / "$HOME"
+          # Remove only large unused toolchains; do NOT remove apt system packages (e.g. libX11) needed by the emulator.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk || true
+          echo "=== Disk usage AFTER cleanup ==="
+          df -h / "$HOME"
+          AVAIL_MB="$(df -Pm "$HOME" | awk 'NR==2 { print $4 }')"
+          echo "Available space at \$HOME: ${AVAIL_MB} MB"
+          if [ "$AVAIL_MB" -lt 15360 ]; then
+            echo "::warning::Less than 15 GB free after cleanup (${AVAIL_MB} MB); AVD uses disk-size=2048M to stay within budget."
+          fi
+
       - name: Set up JDK 21
         if: steps.kvm.outputs.available == 'true'
         uses: actions/setup-java@v4
@@ -134,7 +151,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: ${{ runner.os }}-avd-api-${{ steps.inputs.outputs.api_level }}-google_apis-x86_64-pixel_6-v1
+          key: ${{ runner.os }}-avd-api-${{ steps.inputs.outputs.api_level }}-google_apis-x86_64-pixel_6-v2-2g
 
       - name: Capture screenshots and gameplay video on emulator
         if: steps.kvm.outputs.available == 'true'
@@ -150,6 +167,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           avd-name: ci_media_pixel6
+          disk-size: 2048M
+          ram-size: 2048M
+          heap-size: 512M
           force-avd-creation: false
           emulator-boot-timeout: 300
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none

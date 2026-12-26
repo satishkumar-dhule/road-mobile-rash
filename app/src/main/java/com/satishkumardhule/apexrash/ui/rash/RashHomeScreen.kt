@@ -7,12 +7,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,11 +20,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -34,18 +31,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -74,16 +73,23 @@ import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashLicenseStatus
 import com.satishkumardhule.apexrash.rash.RashStoryline
 import com.satishkumardhule.apexrash.rash.RashUiState
-import com.satishkumardhule.apexrash.ui.theme.BodyFontFamily
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
+import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
+import com.satishkumardhule.apexrash.ui.theme.RashAmber
+import com.satishkumardhule.apexrash.ui.theme.RashBorder
+import com.satishkumardhule.apexrash.ui.theme.RashCrimsonSoft
+import com.satishkumardhule.apexrash.ui.theme.RashCyan
+import com.satishkumardhule.apexrash.ui.theme.RashDangerSurface
+import com.satishkumardhule.apexrash.ui.theme.RashGold
+import com.satishkumardhule.apexrash.ui.theme.RashGreen
+import com.satishkumardhule.apexrash.ui.theme.RashSurface
+import com.satishkumardhule.apexrash.ui.theme.RashSurfaceElevated
+import com.satishkumardhule.apexrash.ui.theme.RashSurfaceGlass
+import com.satishkumardhule.apexrash.ui.theme.RashVoid
+import com.satishkumardhule.apexrash.ui.theme.TextMuted
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
-import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 import java.text.NumberFormat
 import java.util.Locale
-
-private val RashAmber = Color(0xFFFF8F2B)
-private val RashAmberBright = Color(0xFFFFCF6E)
-private val RashInk = Color(0xFF14110E)
 
 @Composable
 fun RashHomeScreen(
@@ -97,513 +103,487 @@ fun RashHomeScreen(
     onToggleMusic: () -> Unit = {}
 ) {
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
-    val track = remember(state.selectedTrackIndex) { RashCatalog.tracks.getOrElse(state.selectedTrackIndex) { RashCatalog.tracks.first() } }
-    val bike = remember(state.playerBikeId) { RashCatalog.bikes.firstOrNull { it.id == state.playerBikeId } ?: RashCatalog.bikes.first() }
-    val operator = remember(state.selectedOperatorId) { RashCatalog.operators.firstOrNull { it.id == state.selectedOperatorId } ?: RashCatalog.operators.first() }
+    val track = remember(state.selectedTrackIndex) {
+        RashCatalog.tracks.getOrElse(state.selectedTrackIndex) { RashCatalog.tracks.first() }
+    }
+    val bike = remember(state.playerBikeId) {
+        RashCatalog.bikes.firstOrNull { it.id == state.playerBikeId } ?: RashCatalog.bikes.first()
+    }
+    val operator = remember(state.selectedOperatorId) {
+        RashCatalog.operators.firstOrNull { it.id == state.selectedOperatorId } ?: RashCatalog.operators.first()
+    }
     val profile = state.riderProfile
     val isConfiscated = profile.licenseStatus == RashLicenseStatus.CONFISCATED
-    val entryFee = RashStoryline.entryFeeCash(track, profile.licenseStatus, state.cash)
+    val entryFee = remember(track, profile.licenseStatus, state.cash) {
+        RashStoryline.entryFeeCash(track, profile.licenseStatus, state.cash)
+    }
+
+    val backdropBrush = remember(operator.accentColor) {
+        Brush.radialGradient(
+            0f to operator.accentColor.copy(alpha = 0.24f),
+            0.52f to RashSurface,
+            1f to RashVoid
+        )
+    }
+    val heroBorderBrush = remember(operator.accentColor, bike.accentColor) {
+        Brush.linearGradient(
+            listOf(
+                operator.accentColor.copy(alpha = 0.85f),
+                RashBorder,
+                RashGold.copy(alpha = 0.58f)
+            )
+        )
+    }
+    val bountyFrac = remember(state.dailyBountyDone, state.dailyBountyProgress, state.dailyBountyTarget) {
+        when {
+            state.dailyBountyDone -> 1f
+            state.dailyBountyTarget > 0 -> (state.dailyBountyProgress.toFloat() / state.dailyBountyTarget.toFloat()).coerceIn(0f, 1f)
+            else -> 0f
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0A0E14))
+            .background(RashVoid)
     ) {
-        // Full-bleed studio backdrop gradient behind the 2D hero bike showcase
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        0f to operator.accentColor.copy(alpha = 0.22f),
-                        0.48f to Color(0xFF101620),
-                        1f to Color(0xFF05070B)
-                    )
-                )
+                .background(backdropBrush)
         )
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 560.dp)
-                .align(Alignment.Center)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            // Top bar: squad badge + cash + settings
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val licAccent = profile.licenseStatus.accent
-                Surface(
-                    onClick = onOpenProfile,
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (isConfiscated) Color(0xD8290C15) else Color(0xD810141B),
-                    border = BorderStroke(1.dp, licAccent.copy(alpha = 0.72f)),
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("rash_profile_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(licAccent)
-                        )
-                        Text(
-                            text = if (isConfiscated) "LIC REVOKED • ACT ${profile.storyChapter}" else "ACT ${profile.storyChapter} • ${profile.licenseStatus.badge}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = DisplayFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                fontSize = 9.5.sp
-                            ),
-                            color = licAccent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+            val isShort = maxHeight < 650.dp
+            val isNarrow = maxWidth < 380.dp
+            val gap = if (isShort) 6.dp else 9.dp
+            val hPad = if (isNarrow) 12.dp else 16.dp
+            val vPad = if (isShort) 6.dp else 10.dp
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RashCashPill(formattedCash = fmt.format(state.cash))
-                    RashPillIconButton(
-                        icon = if (state.musicEnabled) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
-                        contentDescription = if (state.musicEnabled) "Mute music" else "Unmute music",
-                        onClick = onToggleMusic,
-                        tint = if (state.musicEnabled) Color(0xFF62E6FF) else TextSecondary,
-                        borderColor = if (state.musicEnabled) Color(0xFF62E6FF).copy(alpha = 0.45f) else Color(0x30FFFFFF),
-                        bgColor = Color(0xD810141B),
-                        iconSize = 20.dp,
-                        tag = "rash_quick_mute_button"
-                    )
-                    RashPillIconButton(
-                        icon = Icons.Rounded.Tune,
-                        contentDescription = stringResource(id = R.string.cd_controls_button),
-                        onClick = onOpenControls,
-                        tint = Color(0xFF62E6FF),
-                        borderColor = Color(0xFF62E6FF).copy(alpha = 0.45f),
-                        bgColor = Color(0xD810141B),
-                        iconSize = 20.dp,
-                        tag = "rash_controls_button"
-                    )
-                    RashPillIconButton(
-                        icon = Icons.Rounded.Settings,
-                        contentDescription = stringResource(id = R.string.cd_settings_button),
-                        onClick = onOpenSettings,
-                        borderColor = RashAmber.copy(alpha = 0.45f),
-                        bgColor = Color(0xD810141B),
-                        iconSize = 22.dp,
-                        tag = "rash_settings_button"
-                    )
-                }
-            }
-
-            // Centerpiece 2D Layered Studio Hero / Superbike Showcase Card
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF0C1017),
-                border = BorderStroke(
-                    1.3.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            operator.accentColor.copy(alpha = 0.85f),
-                            Color(0xFF283344),
-                            RashAmberBright.copy(alpha = 0.50f)
-                        )
-                    )
-                ),
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                    .fillMaxSize()
+                    .widthIn(max = 560.dp)
+                    .align(Alignment.Center)
+                    .padding(horizontal = hPad, vertical = vPad),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    HomeBikeStudioStage(
-                        bike = bike,
-                        operatorAccent = operator.accentColor,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("home_3d_stage")
-                    )
-                    // Top subtle studio rim scrim so upper badges read cleanly over studio glow
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(74.dp)
-                            .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color(0x88070A0F),
-                                    1f to Color.Transparent
-                                )
-                            )
-                    )
-
-                    // Top-left operator callsign & tactical codename badge inside showcase
+                // Compact single-row cockpit top bar: Tier/License pill | Cash | Mute | Controls
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val licAccent = profile.licenseStatus.accent
                     Surface(
-                        onClick = onOpenGarage,
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xCC0D1219),
-                        border = BorderStroke(1.dp, operator.accentColor.copy(alpha = 0.65f)),
+                        onClick = onOpenProfile,
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isConfiscated) RashDangerSurface else RashSurfaceGlass,
+                        border = BorderStroke(1.dp, licAccent.copy(alpha = 0.72f)),
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(12.dp)
+                            .weight(1f, fill = false)
                             .heightIn(min = 48.dp)
-                            .testTag("home_operator_badge")
+                            .testTag("rash_profile_button")
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (isConfiscated) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = RashCrimsonSoft,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(licAccent)
+                                )
+                            }
                             Text(
-                                text = operator.callsign,
-                                style = MaterialTheme.typography.titleMedium.copy(
+                                text = if (isConfiscated) {
+                                    "REVOKED • T${track.difficultyTier}"
+                                } else {
+                                    "T${track.difficultyTier} • ACT ${profile.storyChapter}"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = DisplayFontFamily,
-                                    letterSpacing = 1.4.sp
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.7.sp
                                 ),
-                                color = operator.accentColor
-                            )
-                            Text(
-                                text = "${operator.codename} • ${operator.perkSummary}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = TextPrimary,
+                                color = if (isConfiscated) RashCrimsonSoft else licAccent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
 
-                    // Top-right equipped bike name & vehicle class badge
-                    Surface(
-                        onClick = onOpenGarage,
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xCC0D1219),
-                        border = BorderStroke(1.dp, bike.accentColor.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(12.dp)
+                    Spacer(modifier = Modifier.size(6.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.End
+                        RashCashPill(formattedCash = fmt.format(state.cash))
+                        RashPillIconButton(
+                            icon = if (state.musicEnabled) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
+                            contentDescription = if (state.musicEnabled) "Mute music" else "Unmute music",
+                            onClick = onToggleMusic,
+                            tint = if (state.musicEnabled) RashCyan else TextMuted,
+                            borderColor = if (state.musicEnabled) RashCyan.copy(alpha = 0.50f) else RashBorder,
+                            bgColor = RashSurfaceGlass,
+                            iconSize = 20.dp,
+                            tag = "rash_quick_mute_button"
+                        )
+                        RashPillIconButton(
+                            icon = Icons.Rounded.Tune,
+                            contentDescription = stringResource(id = R.string.cd_controls_button),
+                            onClick = onOpenControls,
+                            tint = RashCyan,
+                            borderColor = RashCyan.copy(alpha = 0.45f),
+                            bgColor = RashSurfaceGlass,
+                            iconSize = 20.dp,
+                            tag = "rash_controls_button"
+                        )
+                    }
+                }
+
+                // Hero Bike Showcase Card (absorbs remaining vertical space -> zero scroll at 360x640)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = RashSurface,
+                    border = BorderStroke(1.25.dp, heroBorderBrush),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .heightIn(min = 176.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HomeBikeStudioStage(
+                            bike = bike,
+                            operatorAccent = operator.accentColor,
+                            isCompact = isShort,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("home_3d_stage")
+                        )
+
+                        // Top subtle scrim for operator & bike badges
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color(0x9905080F),
+                                        1f to Color.Transparent
+                                    )
+                                )
+                        )
+
+                        // Top-left operator badge
+                        Surface(
+                            onClick = onOpenGarage,
+                            shape = RoundedCornerShape(13.dp),
+                            color = RashSurfaceGlass,
+                            border = BorderStroke(1.dp, operator.accentColor.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                                .heightIn(min = 42.dp)
+                                .widthIn(max = 152.dp)
+                                .testTag("home_operator_badge")
                         ) {
-                            Text(
-                                text = bike.name,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = 10.5.sp,
-                                    letterSpacing = 0.8.sp
-                                ),
-                                color = TextPrimary,
-                                maxLines = 1
-                            )
                             Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(6.dp)
+                                        .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(bike.vehicleClass.badgeColor)
+                                        .background(operator.accentColor)
                                 )
-                                Text(
-                                    text = "${bike.vehicleClass.shortLabel} • ${bike.massKg.toInt()}KG",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontSize = 8.sp,
-                                        letterSpacing = 0.9.sp
-                                    ),
-                                    color = bike.vehicleClass.badgeColor
-                                )
-                            }
-                        }
-                    }
-
-                    // Subtle bottom scrim + title lockup anchored cleanly at the base of the stage
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    1f to Color(0xE60B0E14)
-                                )
-                            )
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
-                        Column {
-                            Text(
-                                text = stringResource(id = R.string.rash_title),
-                                style = MaterialTheme.typography.displayMedium.copy(
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = 30.sp,
-                                    letterSpacing = 2.8.sp
-                                ),
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = stringResource(id = R.string.rash_tagline),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = BodyFontFamily,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = RashAmberBright.copy(alpha = 0.92f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Sleek Tactical Command Console
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color(0xD60B1018),
-                border = BorderStroke(
-                    1.1.dp,
-                    Brush.verticalGradient(
-                        listOf(
-                            RashAmberBright.copy(alpha = 0.55f),
-                            RashAmber.copy(alpha = 0.28f),
-                            Color(0x30FFFFFF)
-                        )
-                    )
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Direct-jump Loadout Chips
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            onClick = onOpenTracks,
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xB8141A24),
-                            border = BorderStroke(1.dp, track.accent.copy(alpha = 0.5f)),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column {
                                     Text(
-                                        "CIRCUIT • T${track.difficultyTier} • ${track.drivingSideLabel}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.7.sp),
-                                        color = TextSecondary,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = track.name,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                                        color = track.accent,
+                                        text = operator.callsign,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = DisplayFontFamily,
+                                            letterSpacing = 0.9.sp
+                                        ),
+                                        color = operator.accentColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                }
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = track.accent.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
-                            }
-                        }
-                        Surface(
-                            onClick = onOpenGarage,
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xB8141A24),
-                            border = BorderStroke(1.dp, operator.accentColor.copy(alpha = 0.5f)),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("SQUAD & BIKE", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.7.sp), color = TextSecondary)
                                     Text(
-                                        text = "${operator.callsign} • ${bike.name.substringBefore(" ")} • ${state.equippedWeapon.displayName}",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
+                                        text = operator.perkSummary.substringBefore(" •"),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                         color = TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = operator.accentColor.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
                             }
                         }
-                    }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RashStat("TAKEDOWNS", state.totalTakedowns.toString(), RashAmberBright, Modifier.weight(1f))
-                        Box(Modifier.width(1.dp).height(24.dp).background(RashAmber.copy(alpha = 0.25f)))
-                        RashStat("TOP SPEED", "${track.displaySpeed(state.topSpeedEver.toFloat())} ${track.speedUnitLabel}", Color(0xFF62E6FF), Modifier.weight(1.1f))
-                        Box(Modifier.width(1.dp).height(24.dp).background(RashAmber.copy(alpha = 0.25f)))
-                        RashStat("STREAK", "×${state.winStreak}", if (state.winStreak >= 2) Color(0xFF62F5A8) else TextPrimary, Modifier.weight(0.78f))
-                    }
-
-                    // Daily Bounty Retention Strip with crisp live progress track
-                    val bountyFrac = if (state.dailyBountyTarget > 0) {
-                        (state.dailyBountyProgress.toFloat() / state.dailyBountyTarget.toFloat()).coerceIn(0f, 1f)
-                    } else 0f
-                    Surface(
-                        shape = RoundedCornerShape(11.dp),
-                        color = if (state.dailyBountyDone) Color(0xCC0D261C) else Color(0xC2141A26),
-                        border = BorderStroke(
-                            0.9.dp,
-                            if (state.dailyBountyDone) Color(0xFF62F5A8).copy(alpha = 0.72f) else RashAmberBright.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("home_daily_bounty")
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "DAILY • ${state.dailyBountyTitle}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontSize = 9.5.sp,
-                                        letterSpacing = 0.8.sp
-                                    ),
-                                    color = if (state.dailyBountyDone) Color(0xFF62F5A8) else RashAmberBright,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = if (state.dailyBountyDone) "CLAIMED" else "${state.dailyBountyProgress}/${state.dailyBountyTarget} • +$${state.dailyBountyReward}",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontSize = 9.5.sp
-                                    ),
-                                    color = if (state.dailyBountyDone) Color(0xFF62F5A8) else Color.White,
-                                    maxLines = 1
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(3.5.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0x28FFFFFF))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(if (state.dailyBountyDone) 1f else bountyFrac.coerceAtLeast(0.03f))
-                                        .height(3.5.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (state.dailyBountyDone) Color(0xFF62F5A8) else RashAmberBright)
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onOpenTracks,
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("rash_tracks_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFF343E4F)),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151921))
-                        ) {
-                            Icon(Icons.Rounded.Map, contentDescription = null, tint = RashAmberBright, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                stringResource(id = R.string.rash_action_tracks),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.5.sp),
-                                color = TextPrimary,
-                                maxLines = 1
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = onOpenGarage,
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("rash_garage_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFF343E4F)),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151921))
-                        ) {
-                            Icon(Icons.Rounded.Build, contentDescription = null, tint = Color(0xFF62E6FF), modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                stringResource(id = R.string.rash_action_garage),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.5.sp),
-                                color = TextPrimary,
-                                maxLines = 1
-                            )
-                        }
-
-                        OutlinedButton(
-                            onClick = onOpenProfile,
-                            modifier = Modifier.weight(1f).height(48.dp).testTag("rash_profile_quick_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, profile.licenseStatus.accent.copy(alpha = 0.55f)),
-                            colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151921))
-                        ) {
-                            Icon(Icons.Rounded.Badge, contentDescription = null, tint = profile.licenseStatus.accent, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                stringResource(id = R.string.rash_action_profile),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.5.sp),
-                                color = if (isConfiscated) Color(0xFFFF8FA3) else TextPrimary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    if (state.entryErrorMessage != null) {
+                        // Top-right equipped bike pill
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF311018),
-                            border = BorderStroke(1.dp, Color(0xFFFF4D6D)),
-                            modifier = Modifier.fillMaxWidth().testTag("home_entry_error_banner")
+                            onClick = onOpenGarage,
+                            shape = RoundedCornerShape(13.dp),
+                            color = RashSurfaceGlass,
+                            border = BorderStroke(1.dp, bike.accentColor.copy(alpha = 0.60f)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .heightIn(min = 42.dp)
+                                .widthIn(max = 156.dp)
                         ) {
-                            Text(
-                                text = state.entryErrorMessage,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
-                                color = Color(0xFFFFB4C0),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.End
+                            ) {
+                                Text(
+                                    text = bike.name,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = DisplayFontFamily,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(bike.vehicleClass.badgeColor)
+                                    )
+                                    Text(
+                                        text = bike.vehicleClass.shortLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = DisplayFontFamily,
+                                            letterSpacing = 0.7.sp
+                                        ),
+                                        color = bike.vehicleClass.badgeColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // Bottom lockup: brand title + clickable circuit chip + 3 compact stat chips
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.38f to Color(0xCC080B12),
+                                        1f to Color(0xF5080B12)
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = if (isShort) 8.dp else 10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 7.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(id = R.string.rash_title),
+                                        style = MaterialTheme.typography.displaySmall.copy(
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = if (isShort) 24.sp else 28.sp,
+                                            letterSpacing = 2.2.sp
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(modifier = Modifier.size(6.dp))
+                                    // Direct circuit switcher chip (visual side cue replaces jargon)
+                                    Surface(
+                                        onClick = onOpenTracks,
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = RashSurfaceElevated.copy(alpha = 0.92f),
+                                        border = BorderStroke(1.dp, track.accent.copy(alpha = 0.65f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Flag,
+                                                contentDescription = null,
+                                                tint = track.accent,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = "T${track.difficultyTier} ${if (track.isLeftHandTraffic) "←L" else "R→"}",
+                                                style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                                                    letterSpacing = 0.4.sp
+                                                ),
+                                                color = track.accent,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    CompactStatChip(
+                                        label = "KO",
+                                        value = state.totalTakedowns.toString(),
+                                        icon = Icons.Rounded.Whatshot,
+                                        accentColor = RashAmber,
+                                        surfaceColor = RashSurfaceElevated.copy(alpha = 0.88f),
+                                        borderColor = RashAmber.copy(alpha = 0.35f),
+                                        compact = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    CompactStatChip(
+                                        label = track.speedUnitLabel,
+                                        value = track.displaySpeed(state.topSpeedEver.toFloat()).toString(),
+                                        icon = Icons.Rounded.Speed,
+                                        accentColor = RashCyan,
+                                        surfaceColor = RashSurfaceElevated.copy(alpha = 0.88f),
+                                        borderColor = RashCyan.copy(alpha = 0.35f),
+                                        compact = true,
+                                        modifier = Modifier.weight(1.15f)
+                                    )
+                                    CompactStatChip(
+                                        label = "WIN",
+                                        value = "×${state.winStreak}",
+                                        icon = Icons.Rounded.EmojiEvents,
+                                        accentColor = if (state.winStreak >= 2) RashGreen else RashGold,
+                                        surfaceColor = RashSurfaceElevated.copy(alpha = 0.88f),
+                                        borderColor = (if (state.winStreak >= 2) RashGreen else RashGold).copy(alpha = 0.35f),
+                                        compact = true,
+                                        modifier = Modifier.weight(0.9f)
+                                    )
+                                }
+                            }
                         }
                     }
+                }
 
-                    RashPrimaryCta(
+                // Compact visual daily mission pill (real progress bar — 0/3 renders cleanly at 0%)
+                EmotionBannerPill(
+                    text = state.dailyBountyTitle,
+                    icon = if (state.dailyBountyDone) Icons.Rounded.CheckCircle else Icons.Rounded.EmojiEvents,
+                    tone = if (state.dailyBountyDone) RashTone.EMERALD else RashTone.GOLD,
+                    trailingText = if (state.dailyBountyDone) {
+                        "DONE"
+                    } else {
+                        "${state.dailyBountyProgress}/${state.dailyBountyTarget} • +$${state.dailyBountyReward}"
+                    },
+                    progress = bountyFrac,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_daily_bounty")
+                )
+
+                if (state.entryErrorMessage != null) {
+                    EmotionBannerPill(
+                        text = state.entryErrorMessage,
+                        icon = Icons.Rounded.Warning,
+                        tone = RashTone.DANGER,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_entry_error_banner")
+                    )
+                }
+
+                // Pinned Thumb-Zone Action Dock
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(if (isShort) 6.dp else 8.dp)
+                ) {
+                    StickyPrimaryCta(
                         text = when {
-                            isConfiscated && entryFee > 0 -> "ILLEGAL RACE • $${entryFee} CASH"
-                            isConfiscated -> "ILLEGAL SCRAP RUN ($0)"
+                            isConfiscated -> "ILLEGAL RACE"
                             else -> stringResource(id = R.string.rash_action_race)
                         },
+                        subtitle = when {
+                            isConfiscated && entryFee > 0 -> "FEE $${entryFee} • ${track.name}"
+                            isConfiscated -> "SCRAP RUN • $0"
+                            else -> track.name
+                        },
                         onClick = onRace,
+                        tone = if (isConfiscated) RashTone.DANGER else RashTone.EMBER,
+                        leadingIcon = Icons.Rounded.Flag,
                         trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                        fontSizeSp = if (isConfiscated) 16f else 21f,
-                        height = 54.dp,
-                        modifier = Modifier.fillMaxWidth().testTag("rash_race_button")
+                        height = if (isShort) 52.dp else 58.dp,
+                        tag = "rash_race_button",
+                        modifier = Modifier.fillMaxWidth()
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 4.dp else 8.dp)
+                    ) {
+                        ActionIconBadge(
+                            icon = Icons.Rounded.Build,
+                            label = stringResource(id = R.string.rash_action_garage),
+                            onClick = onOpenGarage,
+                            accentColor = RashCyan,
+                            tag = "rash_garage_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ActionIconBadge(
+                            icon = Icons.Rounded.Map,
+                            label = stringResource(id = R.string.rash_action_tracks),
+                            onClick = onOpenTracks,
+                            accentColor = RashGold,
+                            tag = "rash_tracks_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ActionIconBadge(
+                            icon = Icons.Rounded.Badge,
+                            label = stringResource(id = R.string.rash_action_profile),
+                            onClick = onOpenProfile,
+                            accentColor = profile.licenseStatus.accent,
+                            contentColor = if (isConfiscated) RashCrimsonSoft else TextPrimary,
+                            borderColor = profile.licenseStatus.accent.copy(alpha = if (isConfiscated) 0.72f else 0.40f),
+                            showDot = isConfiscated,
+                            tag = "rash_profile_quick_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                        ActionIconBadge(
+                            icon = Icons.Rounded.Settings,
+                            label = stringResource(id = R.string.cd_settings_button).uppercase(Locale.US),
+                            onClick = onOpenSettings,
+                            accentColor = RashAmber,
+                            tag = "rash_settings_button",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -614,6 +594,7 @@ fun RashHomeScreen(
 private fun HomeBikeStudioStage(
     bike: RashBikeSpec,
     operatorAccent: Color,
+    isCompact: Boolean,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "home_bike_idle")
@@ -627,7 +608,7 @@ private fun HomeBikeStudioStage(
         label = "bike_sway"
     )
     val glowPulse by transition.animateFloat(
-        initialValue = 0.65f,
+        initialValue = 0.68f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
@@ -636,137 +617,137 @@ private fun HomeBikeStudioStage(
         label = "glow_pulse"
     )
 
+    val stageBgBrush = remember {
+        Brush.verticalGradient(
+            0f to Color(0xFF0A101B),
+            0.55f to Color(0xFF131D2E),
+            1f to Color(0xFF070A10)
+        )
+    }
+    val ambientGlowBrush = remember(bike.id, operatorAccent) {
+        Brush.radialGradient(
+            0f to bike.accentColor.copy(alpha = 0.34f),
+            0.48f to operatorAccent.copy(alpha = 0.16f),
+            1f to Color.Transparent
+        )
+    }
+    val bikeRimBrush = remember(bike.id) {
+        Brush.radialGradient(
+            0f to bike.primaryColor.copy(alpha = 0.34f),
+            0.55f to bike.accentColor.copy(alpha = 0.14f),
+            1f to Color.Transparent
+        )
+    }
+    val innerStroke = remember { Stroke(width = 2.2f) }
+    val outerStroke = remember { Stroke(width = 1.2f) }
+
     Box(
-        modifier = modifier.background(
-            Brush.verticalGradient(
-                0f to Color(0xFF0A1019),
-                0.55f to Color(0xFF101826),
-                1f to Color(0xFF070A0F)
-            )
-        ),
+        modifier = modifier.background(stageBgBrush),
         contentAlignment = Alignment.Center
     ) {
-        // Parallax studio grid, spotlight halo, turntable rings & ground contact shadow
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val cx = w * 0.5f + sway * 10f
-            val floorY = h * 0.78f
-
-            // Ambient radial studio glow matching bike + operator accents
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0f to bike.accentColor.copy(alpha = 0.30f * glowPulse),
-                    0.45f to operatorAccent.copy(alpha = 0.14f * glowPulse),
-                    1f to Color.Transparent,
-                    center = Offset(cx, h * 0.44f),
-                    radius = maxOf(w, h) * 0.62f
-                ),
-                radius = maxOf(w, h) * 0.62f,
-                center = Offset(cx, h * 0.44f)
-            )
-
-            // Subtle diagonal speed-line accents in background
-            val lineColor = bike.accentColor.copy(alpha = 0.08f)
-            for (i in 0 until 6) {
-                val yOff = h * (0.14f + i * 0.11f) + sway * (i % 2 * 2 - 1) * 4f
-                drawLine(
-                    color = lineColor,
-                    start = Offset(0f, yOff + 28f),
-                    end = Offset(w, yOff - 28f),
-                    strokeWidth = 1.5f
-                )
-            }
-
-            // Perspective studio floor lines
-            val gridColor = Color(0x229FB0C4)
-            for (step in -3..3) {
-                drawLine(
-                    color = gridColor,
-                    start = Offset(w * 0.5f + step * w * 0.06f, h * 0.58f),
-                    end = Offset(w * 0.5f + step * w * 0.24f - sway * 6f, h),
-                    strokeWidth = 1.2f
-                )
-            }
-
-            // Concentric turntable rings on studio floor
-            val ringW = w * 0.64f
-            val ringH = h * 0.15f
-            drawOval(
-                color = bike.accentColor.copy(alpha = 0.32f * glowPulse),
-                topLeft = Offset(cx - ringW * 0.5f, floorY - ringH * 0.5f),
-                size = Size(ringW, ringH),
-                style = Stroke(width = 2.2f)
-            )
-            drawOval(
-                color = operatorAccent.copy(alpha = 0.20f),
-                topLeft = Offset(cx - ringW * 0.64f, floorY - ringH * 0.66f),
-                size = Size(ringW * 1.28f, ringH * 1.32f),
-                style = Stroke(width = 1.2f)
-            )
-
-            // Soft ground shadow anchored directly beneath the bike tires
-            val shW = w * 0.34f
-            val shH = h * 0.065f
-            drawOval(
-                brush = Brush.radialGradient(
-                    0f to Color(0xCC000000),
-                    0.7f to Color(0x55000000),
-                    1f to Color.Transparent,
-                    center = Offset(cx, floorY),
-                    radius = shW * 0.55f
-                ),
-                topLeft = Offset(cx - shW * 0.5f, floorY - shH * 0.5f),
-                size = Size(shW, shH)
-            )
-        }
-
-        // Layered bike hero sprite with subtle ambient sway & rim aura
+        // Cached ambient radial halo shifted smoothly on the render thread
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 34.dp, bottom = 58.dp),
+                .graphicsLayer {
+                    translationX = sway * 12f
+                    alpha = glowPulse
+                }
+                .background(ambientGlowBrush)
+        )
+
+        // Cached static studio perspective lines, turntable rings & contact shadow
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w * 0.5f
+                    val floorY = h * 0.72f
+                    val lineColor = bike.accentColor.copy(alpha = 0.08f)
+                    val gridColor = Color(0x229FB0C4)
+                    val ringW = w * 0.66f
+                    val ringH = h * 0.14f
+                    val shW = w * 0.38f
+                    val shH = h * 0.06f
+                    val shadowBrush = Brush.radialGradient(
+                        0f to Color(0xCC000000),
+                        0.7f to Color(0x55000000),
+                        1f to Color.Transparent,
+                        center = Offset(cx, floorY),
+                        radius = shW * 0.56f
+                    )
+
+                    onDrawBehind {
+                        for (i in 0 until 5) {
+                            val yOff = h * (0.14f + i * 0.12f)
+                            drawLine(
+                                color = lineColor,
+                                start = Offset(0f, yOff + 24f),
+                                end = Offset(w, yOff - 24f),
+                                strokeWidth = 1.4f
+                            )
+                        }
+                        for (step in -3..3) {
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(cx + step * w * 0.06f, h * 0.52f),
+                                end = Offset(cx + step * w * 0.25f, h),
+                                strokeWidth = 1.2f
+                            )
+                        }
+                        drawOval(
+                            color = bike.accentColor.copy(alpha = 0.34f),
+                            topLeft = Offset(cx - ringW * 0.5f, floorY - ringH * 0.5f),
+                            size = Size(ringW, ringH),
+                            style = innerStroke
+                        )
+                        drawOval(
+                            color = operatorAccent.copy(alpha = 0.22f),
+                            topLeft = Offset(cx - ringW * 0.64f, floorY - ringH * 0.66f),
+                            size = Size(ringW * 1.28f, ringH * 1.32f),
+                            style = outerStroke
+                        )
+                        drawOval(
+                            brush = shadowBrush,
+                            topLeft = Offset(cx - shW * 0.5f, floorY - shH * 0.5f),
+                            size = Size(shW, shH)
+                        )
+                    }
+                }
+        )
+
+        // Hero bike silhouette with subtle hover breathing & rim aura
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = if (isCompact) 38.dp else 44.dp,
+                    bottom = if (isCompact) 78.dp else 94.dp
+                ),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(210.dp)
-                    .background(
-                        Brush.radialGradient(
-                            0f to bike.primaryColor.copy(alpha = 0.30f * glowPulse),
-                            0.55f to bike.accentColor.copy(alpha = 0.12f),
-                            1f to Color.Transparent
-                        )
-                    )
+                    .size(if (isCompact) 160.dp else 210.dp)
+                    .graphicsLayer { alpha = glowPulse }
+                    .background(bikeRimBrush)
             )
             Image(
                 painter = painterResource(id = R.drawable.img_char_player_bike),
                 contentDescription = "${bike.name} ${bike.vehicleClass.shortLabel} showcase",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .fillMaxSize(0.86f)
+                    .fillMaxSize(0.90f)
                     .graphicsLayer {
-                        translationX = sway * 8f
-                        translationY = sway * sway * -5f
-                        rotationZ = sway * 1.8f
+                        translationX = sway * 7f
+                        translationY = sway * sway * -4f
+                        rotationZ = sway * 1.6f
                         scaleX = 1f + 0.015f * glowPulse
                         scaleY = 1f + 0.015f * glowPulse
                     }
             )
         }
-    }
-}
-
-@Composable
-private fun RashStat(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, letterSpacing = 0.9.sp), color = TextSecondary)
-        Text(
-            value,
-            style = MaterialTheme.typography.labelLarge.copy(fontFamily = DisplayFontFamily, fontSize = 14.sp),
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
