@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +21,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,16 +48,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,15 +68,28 @@ import com.satishkumardhule.apexrash.rash.RashHandedness
 import com.satishkumardhule.apexrash.rash.RashJoystickStyle
 import com.satishkumardhule.apexrash.rash.RashSteerMode
 import com.satishkumardhule.apexrash.rash.RashUiState
-import com.satishkumardhule.apexrash.ui.theme.BodyFontFamily
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
+import com.satishkumardhule.apexrash.ui.theme.RashAmber
+import com.satishkumardhule.apexrash.ui.theme.RashBorder
+import com.satishkumardhule.apexrash.ui.theme.RashCyan
+import com.satishkumardhule.apexrash.ui.theme.RashCyanSurface
+import com.satishkumardhule.apexrash.ui.theme.RashEmberSoft
+import com.satishkumardhule.apexrash.ui.theme.RashGold
+import com.satishkumardhule.apexrash.ui.theme.RashGreen
+import com.satishkumardhule.apexrash.ui.theme.RashInk
+import com.satishkumardhule.apexrash.ui.theme.RashNitroInk
+import com.satishkumardhule.apexrash.ui.theme.RashSurface
+import com.satishkumardhule.apexrash.ui.theme.RashSurfaceElevated
+import com.satishkumardhule.apexrash.ui.theme.RashVoid
+import com.satishkumardhule.apexrash.ui.theme.TextMuted
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import com.satishkumardhule.apexrash.ui.theme.TextSecondary
+import java.util.Locale
 import kotlin.math.abs
 
-private val CtrlAmber = Color(0xFFFF8F2B)
-private val CtrlAmberBright = Color(0xFFFFCF6E)
-private val CtrlCyan = Color(0xFF4BE3FF)
+private val PreviewBgBrush = Brush.verticalGradient(
+    listOf(Color(0xFF0C1422), Color(0xFF151E2E), RashVoid)
+)
 
 @Composable
 fun RashControlsStudioModal(
@@ -96,371 +114,451 @@ fun RashControlsStudioModal(
     val cfg = state.controlConfig
     var previewJoyX by remember { mutableFloatStateOf(0f) }
     var previewJoyY by remember { mutableFloatStateOf(0f) }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0 = SETUP, 1 = TUNING
     val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 590.dp)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .heightIn(max = 576.dp)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // Header
+        // Compact header
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = "CONTROL STUDIO",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = DisplayFontFamily,
-                        letterSpacing = 2.sp
-                    ),
-                    color = CtrlCyan
-                )
-                Text(
-                    text = "${cfg.steerMode.label} • ${cfg.handedness.label}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = RashCyanSurface,
+                    border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.55f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = RashCyan,
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(18.dp)
+                    )
+                }
+                Column {
+                    Text(
+                        text = "CONTROL STUDIO",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 15.sp,
+                            letterSpacing = 1.4.sp
+                        ),
+                        color = RashCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${cfg.steerMode.label} • ${cfg.handedness.label}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             RashPillIconButton(
                 icon = Icons.Rounded.Close,
                 contentDescription = "Close",
                 onClick = onClose,
-                bgColor = Color(0xFF151C28),
-                borderColor = Color(0x36FFFFFF),
+                bgColor = RashSurfaceElevated,
+                borderColor = RashBorder,
+                iconSize = 19.dp,
                 tag = "controls_close_button"
             )
         }
 
-        HorizontalDivider(color = CtrlCyan.copy(alpha = 0.22f))
+        HorizontalDivider(color = RashCyan.copy(alpha = 0.22f))
 
+        // Always-pinned Live Interactive Control Preview
+        ControlLayoutPreviewSandbox(
+            cfg = cfg,
+            liveTiltDeg = state.liveTiltDeg,
+            previewJoyX = previewJoyX,
+            previewJoyY = previewJoyY,
+            onPreviewJoyMove = { nx, ny ->
+                previewJoyX = nx
+                previewJoyY = ny
+            },
+            onPreviewJoyRelease = {
+                previewJoyX = 0f
+                previewJoyY = 0f
+            },
+            onCalibrateTiltZero = onCalibrateTiltZero
+        )
+
+        // Always-pinned Primary Steering Input Segmented Bar (preserves steer_mode_* testTags)
+        Surface(
+            shape = RoundedCornerShape(13.dp),
+            color = RashVoid,
+            border = BorderStroke(1.dp, RashBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                RashSteerMode.entries.forEach { mode ->
+                    val active = cfg.steerMode == mode
+                    val modeIcon = when (mode) {
+                        RashSteerMode.JOYSTICK -> Icons.Rounded.SportsEsports
+                        RashSteerMode.BUTTONS -> Icons.Rounded.TouchApp
+                        RashSteerMode.TILT -> Icons.Rounded.ScreenRotation
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) RashCyan else Color.Transparent)
+                            .clickable { onSelectSteerMode(mode) }
+                            .testTag("steer_mode_${mode.name.lowercase()}")
+                            .padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = modeIcon,
+                            contentDescription = null,
+                            tint = if (active) RashNitroInk else TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.4.sp
+                            ),
+                            color = if (active) RashNitroInk else TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // Compact SETUP | TUNING segmented tabs (cuts scrolling to zero on 360x640!)
+        CompactSegmentedTabs(
+            tabs = listOf("SETUP", "TUNING"),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it },
+            accentColor = RashGold,
+            selectedContentColor = RashInk,
+            icons = listOf(Icons.Rounded.SportsEsports, Icons.Rounded.Tune),
+            tagPrefix = "ctrl_tab"
+        )
+
+        // Scroll safety-net only for huge font scaling
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // 1. Live Interactive Control Layout & Ergonomics Sandbox Preview
-            ControlLayoutPreviewSandbox(
-                cfg = cfg,
-                liveTiltDeg = state.liveTiltDeg,
-                previewJoyX = previewJoyX,
-                previewJoyY = previewJoyY,
-                onPreviewJoyMove = { nx, ny ->
-                    previewJoyX = nx
-                    previewJoyY = ny
-                },
-                onPreviewJoyRelease = {
-                    previewJoyX = 0f
-                    previewJoyY = 0f
-                },
-                onCalibrateTiltZero = onCalibrateTiltZero
-            )
-
-            // 2. Primary Steering Mode Selector (directly under preview for immediate visual feedback)
-            Text(
-                text = "STEERING INPUT",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = DisplayFontFamily,
-                    letterSpacing = 1.2.sp
-                ),
-                color = CtrlCyan
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RashSteerMode.entries.forEach { mode ->
-                    val active = cfg.steerMode == mode
-                    Surface(
-                        shape = RoundedCornerShape(13.dp),
-                        color = if (active) CtrlCyan.copy(alpha = 0.20f) else Color(0xFF0E141F),
-                        border = BorderStroke(1.2.dp, if (active) CtrlCyan else Color(0x30FFFFFF)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .clickable { onSelectSteerMode(mode) }
-                            .testTag("steer_mode_${mode.name.lowercase()}")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+            if (selectedTab == 0) {
+                // 2x2 Quick Presets (no horizontal scrolling hidden off-edge!)
+                val presets = RashControlPreset.entries
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (row in 0..1) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 10.sp),
-                                color = if (active) Color.White else TextPrimary,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = mode.subtitle,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                color = if (active) CtrlCyan else TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            for (col in 0..1) {
+                                val preset = presets[row * 2 + col]
+                                val selected = when (preset) {
+                                    RashControlPreset.PRO_STICK -> cfg.steerMode == RashSteerMode.JOYSTICK && cfg.handedness == RashHandedness.STANDARD && cfg.joystickStyle == RashJoystickStyle.FLOATING
+                                    RashControlPreset.ARCADE_PADS -> cfg.steerMode == RashSteerMode.BUTTONS && cfg.handedness == RashHandedness.STANDARD
+                                    RashControlPreset.GYRO_TILT -> cfg.steerMode == RashSteerMode.TILT
+                                    RashControlPreset.LEFTY_PRO -> cfg.steerMode == RashSteerMode.JOYSTICK && cfg.handedness == RashHandedness.LEFT_HANDED
+                                }
+                                val pIcon = when (preset) {
+                                    RashControlPreset.PRO_STICK -> Icons.Rounded.SportsEsports
+                                    RashControlPreset.ARCADE_PADS -> Icons.Rounded.TouchApp
+                                    RashControlPreset.GYRO_TILT -> Icons.Rounded.ScreenRotation
+                                    RashControlPreset.LEFTY_PRO -> Icons.Rounded.SwapHoriz
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = if (selected) RashAmber.copy(alpha = 0.22f) else RashSurfaceElevated,
+                                    border = BorderStroke(1.dp, if (selected) RashGold else RashBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .clickable { onApplyPreset(preset) }
+                                        .testTag("preset_${preset.name.lowercase()}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = pIcon,
+                                            contentDescription = null,
+                                            tint = if (selected) RashGold else TextMuted,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = preset.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = DisplayFontFamily,
+                                                fontSize = 9.5.sp
+                                            ),
+                                            color = if (selected) RashGold else TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
 
-            // 3. One-Tap Mobile Ergonomic Presets
-            Text(
-                text = "QUICK PRESETS",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = DisplayFontFamily,
-                    letterSpacing = 1.2.sp
-                ),
-                color = CtrlAmberBright
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RashControlPreset.entries.forEach { preset ->
-                    val selected = when (preset) {
-                        RashControlPreset.PRO_STICK -> cfg.steerMode == RashSteerMode.JOYSTICK && cfg.handedness == RashHandedness.STANDARD && cfg.joystickStyle == RashJoystickStyle.FLOATING
-                        RashControlPreset.ARCADE_PADS -> cfg.steerMode == RashSteerMode.BUTTONS && cfg.handedness == RashHandedness.STANDARD
-                        RashControlPreset.GYRO_TILT -> cfg.steerMode == RashSteerMode.TILT
-                        RashControlPreset.LEFTY_PRO -> cfg.steerMode == RashSteerMode.JOYSTICK && cfg.handedness == RashHandedness.LEFT_HANDED
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) CtrlAmber.copy(alpha = 0.22f) else Color(0xFF0E141F),
-                        border = BorderStroke(1.1.dp, if (selected) CtrlAmberBright else Color(0x2EFFFFFF)),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onApplyPreset(preset) }
-                            .testTag("preset_${preset.name.lowercase()}")
+                // Mode-Specific Options
+                if (cfg.steerMode == RashSteerMode.JOYSTICK) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = preset.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
-                                color = if (selected) CtrlAmberBright else TextPrimary
-                            )
-                            Text(
-                                text = preset.subtitle,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = TextSecondary,
-                                maxLines = 1
-                            )
+                        RashJoystickStyle.entries.forEach { js ->
+                            val active = cfg.joystickStyle == js
+                            Surface(
+                                shape = RoundedCornerShape(11.dp),
+                                color = if (active) RashCyanSurface else RashSurfaceElevated,
+                                border = BorderStroke(1.dp, if (active) RashCyan else RashBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .clickable { onSelectJoystickStyle(js) }
+                                    .testTag("joy_style_${js.name.lowercase()}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = js.label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = 9.5.sp
+                                        ),
+                                        color = if (active) RashCyan else TextSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
-
-            // 4. Mode-Specific Options (Joystick Style OR Tilt Calibration)
-            if (cfg.steerMode == RashSteerMode.JOYSTICK) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    RashJoystickStyle.entries.forEach { js ->
-                        val active = cfg.joystickStyle == js
+                } else if (cfg.steerMode == RashSteerMode.TILT) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (active) CtrlAmber.copy(alpha = 0.20f) else Color(0xFF0E141F),
-                            border = BorderStroke(1.dp, if (active) CtrlAmberBright else Color(0x28FFFFFF)),
+                            shape = RoundedCornerShape(11.dp),
+                            color = RashCyanSurface,
+                            border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.65f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelectJoystickStyle(js) }
-                                .testTag("joy_style_${js.name.lowercase()}")
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable(onClick = onCalibrateTiltZero)
+                                .testTag("ctrl_calibrate_tilt_button")
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, tint = RashCyan, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = js.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
-                                    color = if (active) CtrlAmberBright else TextPrimary
+                                    text = "ZERO ${String.format(Locale.US, "%.0f°", cfg.tiltZeroOffsetDeg)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
+                                    color = TextPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (cfg.invertTilt) RashAmber.copy(alpha = 0.22f) else RashSurfaceElevated,
+                            border = BorderStroke(1.dp, if (cfg.invertTilt) RashGold else RashBorder),
+                            modifier = Modifier
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable(onClick = onToggleInvertTilt)
+                                .testTag("ctrl_invert_tilt_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ScreenRotation,
+                                    contentDescription = null,
+                                    tint = if (cfg.invertTilt) RashGold else TextSecondary,
+                                    modifier = Modifier.size(15.dp)
                                 )
                                 Text(
-                                    text = js.subtitle,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = if (cfg.invertTilt) "INVERTED" else "NORMAL",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
+                                    color = if (cfg.invertTilt) RashGold else TextPrimary,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
                 }
-                ControlToggleRow(
-                    label = "Pull Thumbstick Down to Brake",
-                    checked = cfg.joystickBrakePull,
-                    onToggle = onToggleJoystickBrakePull,
-                    tag = "ctrl_joy_brake_switch"
-                )
-            } else if (cfg.steerMode == RashSteerMode.TILT) {
+
+                // Handedness Selector
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF0D1724),
-                        border = BorderStroke(1.dp, CtrlCyan.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onCalibrateTiltZero)
-                            .testTag("ctrl_calibrate_tilt_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
+                    RashHandedness.entries.forEach { hand ->
+                        val active = cfg.handedness == hand
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (active) RashCyanSurface else RashSurfaceElevated,
+                            border = BorderStroke(1.dp, if (active) RashCyan else RashBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable { onSelectHandedness(hand) }
+                                .testTag("hand_${hand.name.lowercase()}")
                         ) {
-                            Icon(Icons.Rounded.CenterFocusStrong, contentDescription = null, tint = CtrlCyan, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "ZERO TILT (${String.format(java.util.Locale.US, "%.0f°", cfg.tiltZeroOffsetDeg)})",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (cfg.invertTilt) CtrlAmber.copy(alpha = 0.22f) else Color(0xFF0E141F),
-                        border = BorderStroke(1.dp, if (cfg.invertTilt) CtrlAmberBright else Color(0x2EFFFFFF)),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onToggleInvertTilt)
-                            .testTag("ctrl_invert_tilt_button")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.ScreenRotation, contentDescription = null, tint = if (cfg.invertTilt) CtrlAmberBright else TextSecondary, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = if (cfg.invertTilt) "INVERTED" else "NORMAL",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
-                                color = if (cfg.invertTilt) CtrlAmberBright else TextPrimary
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    Icons.Rounded.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = if (active) RashCyan else TextMuted,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = hand.label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
+                                    color = if (active) Color.White else TextPrimary,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            // 5. Handedness & Upper-Screen Road Drag
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RashHandedness.entries.forEach { hand ->
-                    val active = cfg.handedness == hand
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (active) CtrlCyan.copy(alpha = 0.18f) else Color(0xFF0E141F),
-                        border = BorderStroke(1.dp, if (active) CtrlCyan else Color(0x28FFFFFF)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectHandedness(hand) }
-                            .testTag("hand_${hand.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = if (active) CtrlCyan else TextSecondary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = hand.label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
-                                color = if (active) Color.White else TextPrimary
-                            )
-                        }
+                // Compact side-by-side switch pills (zero extra vertical stack!)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (cfg.steerMode == RashSteerMode.JOYSTICK) {
+                        CompactTogglePill(
+                            label = "↓ BRAKE",
+                            checked = cfg.joystickBrakePull,
+                            onToggle = onToggleJoystickBrakePull,
+                            tag = "ctrl_joy_brake_switch",
+                            modifier = Modifier.weight(1f)
+                        )
                     }
+                    CompactTogglePill(
+                        label = "ROAD DRAG",
+                        checked = cfg.roadDragEnabled,
+                        onToggle = onToggleRoadDrag,
+                        tag = "ctrl_road_drag_switch",
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-            }
-
-            ControlToggleRow(
-                label = "Swipe Upper Road to Steer",
-                checked = cfg.roadDragEnabled,
-                onToggle = onToggleRoadDrag,
-                tag = "ctrl_road_drag_switch"
-            )
-
-            // 6. Precision Sliders (Sensitivity, Deadzone, Scale, Opacity)
-            ControlSliderRow(
-                label = "Steering Sensitivity",
-                valueText = "${(cfg.steerSensitivity * 100f).toInt()}%",
-                value = ((cfg.steerSensitivity - 0.60f) / 1.05f).coerceIn(0f, 1f),
-                accent = CtrlAmberBright,
-                onFractionChange = { f -> onSensitivityChange(0.60f + f * 1.05f) },
-                tag = "ctrl_sensitivity_slider"
-            )
-            ControlSliderRow(
-                label = "Center Deadzone",
-                valueText = "${(cfg.steerDeadzone * 100f).toInt()}%",
-                value = (cfg.steerDeadzone / 0.22f).coerceIn(0f, 1f),
-                accent = CtrlCyan,
-                onFractionChange = { f -> onDeadzoneChange(f * 0.22f) },
-                tag = "ctrl_deadzone_slider"
-            )
-            ControlSliderRow(
-                label = "Control Size Scale",
-                valueText = "${(cfg.controlScale * 100f).toInt()}%",
-                value = ((cfg.controlScale - 0.80f) / 0.45f).coerceIn(0f, 1f),
-                accent = CtrlAmber,
-                onFractionChange = { f -> onScaleChange(0.80f + f * 0.45f) },
-                tag = "ctrl_scale_slider"
-            )
-            ControlSliderRow(
-                label = "HUD Control Opacity",
-                valueText = "${(cfg.hudOpacity * 100f).toInt()}%",
-                value = ((cfg.hudOpacity - 0.45f) / 0.55f).coerceIn(0f, 1f),
-                accent = Color(0xFF62F5A8),
-                onFractionChange = { f -> onOpacityChange(0.45f + f * 0.55f) },
-                tag = "ctrl_opacity_slider"
-            )
-
-            // 7. Thumb Vertical Reach Offset Steppers
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                VerticalReachStepper(
-                    label = "STEER Y",
-                    offsetDp = cfg.steerYOffsetDp,
-                    onDec = { onAdjustSteerY(4f) },
-                    onInc = { onAdjustSteerY(-4f) },
-                    modifier = Modifier.weight(1f)
+            } else {
+                // TUNING TAB: 4 crisp inline slider rows + Y offset steppers
+                CompactSliderRow(
+                    icon = Icons.Rounded.Speed,
+                    label = "SENS",
+                    valueText = "${(cfg.steerSensitivity * 100f).toInt()}%",
+                    value = ((cfg.steerSensitivity - 0.60f) / 1.05f).coerceIn(0f, 1f),
+                    accent = RashGold,
+                    onFractionChange = { f -> onSensitivityChange(0.60f + f * 1.05f) },
+                    tag = "ctrl_sensitivity_slider"
                 )
-                VerticalReachStepper(
-                    label = "COMBAT Y",
-                    offsetDp = cfg.actionYOffsetDp,
-                    onDec = { onAdjustActionY(4f) },
-                    onInc = { onAdjustActionY(-4f) },
-                    modifier = Modifier.weight(1f)
+                CompactSliderRow(
+                    icon = Icons.Rounded.MyLocation,
+                    label = "DEAD",
+                    valueText = "${(cfg.steerDeadzone * 100f).toInt()}%",
+                    value = (cfg.steerDeadzone / 0.22f).coerceIn(0f, 1f),
+                    accent = RashCyan,
+                    onFractionChange = { f -> onDeadzoneChange(f * 0.22f) },
+                    tag = "ctrl_deadzone_slider"
                 )
+                CompactSliderRow(
+                    icon = Icons.Rounded.AspectRatio,
+                    label = "SIZE",
+                    valueText = "${(cfg.controlScale * 100f).toInt()}%",
+                    value = ((cfg.controlScale - 0.80f) / 0.45f).coerceIn(0f, 1f),
+                    accent = RashEmberSoft,
+                    onFractionChange = { f -> onScaleChange(0.80f + f * 0.45f) },
+                    tag = "ctrl_scale_slider"
+                )
+                CompactSliderRow(
+                    icon = Icons.Rounded.Visibility,
+                    label = "ALPHA",
+                    valueText = "${(cfg.hudOpacity * 100f).toInt()}%",
+                    value = ((cfg.hudOpacity - 0.45f) / 0.55f).coerceIn(0f, 1f),
+                    accent = RashGreen,
+                    onFractionChange = { f -> onOpacityChange(0.45f + f * 0.55f) },
+                    tag = "ctrl_opacity_slider"
+                )
+
+                // Thumb Vertical Reach Offset Steppers
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    VerticalReachStepper(
+                        label = "STEER Y",
+                        offsetDp = cfg.steerYOffsetDp,
+                        onDec = { onAdjustSteerY(4f) },
+                        onInc = { onAdjustSteerY(-4f) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    VerticalReachStepper(
+                        label = "COMBAT Y",
+                        offsetDp = cfg.actionYOffsetDp,
+                        onDec = { onAdjustActionY(4f) },
+                        onInc = { onAdjustActionY(-4f) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -477,14 +575,14 @@ fun RashControlsStudioModal(
                     .testTag("ctrl_reset_button"),
                 shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFF151B26),
+                    containerColor = RashSurfaceElevated,
                     contentColor = TextSecondary
                 ),
-                border = BorderStroke(1.dp, Color(0x32FFFFFF))
+                border = BorderStroke(1.dp, RashBorder)
             ) {
                 Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(5.dp))
-                Text("RESET", style = MaterialTheme.typography.labelLarge.copy(fontFamily = DisplayFontFamily))
+                Text("RESET", style = MaterialTheme.typography.labelLarge.copy(fontFamily = DisplayFontFamily, fontSize = 12.sp))
             }
             RashPrimaryCta(
                 text = "DONE",
@@ -510,50 +608,46 @@ private fun ControlLayoutPreviewSandbox(
     onCalibrateTiltZero: () -> Unit
 ) {
     val isLefty = cfg.handedness == RashHandedness.LEFT_HANDED
-    val steerDotCount = abs(previewJoyX)
+    val steerMag = abs(previewJoyX)
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF0A0F18),
-        border = BorderStroke(1.1.dp, Color(0x36FFFFFF)),
+        shape = RoundedCornerShape(14.dp),
+        color = RashVoid,
+        border = BorderStroke(1.1.dp, RashBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .height(114.dp)
+            .height(94.dp)
             .testTag("controls_preview_sandbox")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Perspective highway horizon & lane stripes behind live controls preview
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                drawRect(
-                    Brush.verticalGradient(listOf(Color(0xFF0D1420), Color(0xFF151B24), Color(0xFF0B0E14))),
-                    Offset.Zero,
-                    size
-                )
-                val steerShift = previewJoyX * 26f
-                drawLine(Color(0x444BE3FF), Offset(w * 0.44f, 0f), Offset(w * 0.14f + steerShift, h), 1.5.dp.toPx())
-                drawLine(Color(0x444BE3FF), Offset(w * 0.56f, 0f), Offset(w * 0.86f + steerShift, h), 1.5.dp.toPx())
-                drawLine(Color(0x55FFCF6E), Offset(w * 0.50f, h * 0.10f), Offset(w * 0.50f + steerShift, h), 2.dp.toPx())
+                drawRect(PreviewBgBrush, Offset.Zero, size)
+                val steerShift = previewJoyX * 24f
+                drawLine(RashCyan.copy(alpha = 0.28f), Offset(w * 0.44f, 0f), Offset(w * 0.14f + steerShift, h), 1.4.dp.toPx())
+                drawLine(RashCyan.copy(alpha = 0.28f), Offset(w * 0.56f, 0f), Offset(w * 0.86f + steerShift, h), 1.4.dp.toPx())
+                drawLine(RashGold.copy(alpha = 0.36f), Offset(w * 0.50f, h * 0.12f), Offset(w * 0.50f + steerShift, h), 1.8.dp.toPx())
             }
 
-            // Preview tag pill at top
             Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = Color(0xAA080C12),
+                color = RashVoid.copy(alpha = 0.78f),
+                border = BorderStroke(0.8.dp, RashBorder),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 6.dp)
+                    .padding(top = 5.dp)
             ) {
                 Text(
                     text = if (cfg.steerMode == RashSteerMode.JOYSTICK) {
-                        if (steerDotCount > 0.05f) String.format(java.util.Locale.US, "LIVE TEST  •  STEER %+.0f%%", previewJoyX * 100f)
-                        else "TEST JOYSTICK HERE  •  ${cfg.joystickStyle.label}"
+                        if (steerMag > 0.05f) String.format(Locale.US, "LIVE %+.0f%%", previewJoyX * 100f)
+                        else "DRAG TEST • ${cfg.joystickStyle.label}"
                     } else {
-                        "LAYOUT PREVIEW  •  ${cfg.handedness.label}"
+                        "PREVIEW • ${cfg.handedness.label}"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.5.sp),
-                    color = CtrlAmberBright,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    color = RashGold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
                 )
             }
 
@@ -567,25 +661,25 @@ private fun ControlLayoutPreviewSandbox(
                             isBraking = cfg.joystickBrakePull && previewJoyY > 0.72f && abs(previewJoyX) < 0.58f,
                             isNitroActive = false,
                             hudOpacity = cfg.hudOpacity,
-                            padSize = (82f * cfg.controlScale.coerceIn(0.82f, 1.15f)).dp,
+                            padSize = (68f * cfg.controlScale.coerceIn(0.84f, 1.12f)).dp,
                             onMove = onPreviewJoyMove,
                             onRelease = onPreviewJoyRelease
                         )
                     }
                     RashSteerMode.BUTTONS -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                             repeat(2) { idx ->
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFF0D131D).copy(alpha = cfg.hudOpacity),
-                                    border = BorderStroke(1.dp, CtrlAmberBright.copy(alpha = 0.75f * cfg.hudOpacity)),
-                                    modifier = Modifier.size((44f * cfg.controlScale).dp)
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = RashSurface.copy(alpha = cfg.hudOpacity),
+                                    border = BorderStroke(1.dp, RashGold.copy(alpha = 0.78f * cfg.hudOpacity)),
+                                    modifier = Modifier.size((38f * cfg.controlScale.coerceIn(0.85f, 1.12f)).dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
                                             text = if (idx == 0) "◀" else "▶",
                                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                                            color = CtrlAmberBright
+                                            color = RashGold
                                         )
                                     }
                                 }
@@ -607,34 +701,33 @@ private fun ControlLayoutPreviewSandbox(
             val actionSlot = @Composable {
                 Column(
                     horizontalAlignment = if (isLefty) Alignment.Start else Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        listOf("KICK" to CtrlAmber, "STRIKE" to CtrlCyan).forEach { (lbl, col) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("KICK" to RashGold, "HIT" to Color(0xFFFF3B5C)).forEach { (lbl, col) ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF0D131D).copy(alpha = cfg.hudOpacity),
-                                border = BorderStroke(1.dp, col.copy(alpha = 0.72f * cfg.hudOpacity)),
+                                shape = RoundedCornerShape(8.dp),
+                                color = RashSurface.copy(alpha = cfg.hudOpacity),
+                                border = BorderStroke(1.dp, col.copy(alpha = 0.76f * cfg.hudOpacity)),
                                 modifier = Modifier
-                                    .width((54f * cfg.controlScale).dp)
-                                    .height((34f * cfg.controlScale).dp)
+                                    .width((46f * cfg.controlScale.coerceIn(0.85f, 1.12f)).dp)
+                                    .height((26f * cfg.controlScale.coerceIn(0.85f, 1.12f)).dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.sp), color = col)
+                                    Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 7.5.sp), color = col)
                                 }
                             }
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFF081A26).copy(alpha = cfg.hudOpacity),
-                        border = BorderStroke(1.dp, CtrlCyan.copy(alpha = 0.85f * cfg.hudOpacity)),
+                        shape = RoundedCornerShape(8.dp),
+                        color = RashCyan.copy(alpha = 0.90f * cfg.hudOpacity),
                         modifier = Modifier
-                            .width((113f * cfg.controlScale).dp)
-                            .height((28f * cfg.controlScale).dp)
+                            .width((96f * cfg.controlScale.coerceIn(0.85f, 1.12f)).dp)
+                            .height((22f * cfg.controlScale.coerceIn(0.85f, 1.12f)).dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("NITRO", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.sp), color = CtrlCyan)
+                            Text("NITRO", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 7.5.sp), color = RashNitroInk)
                         }
                     }
                 }
@@ -644,7 +737,7 @@ private fun ControlLayoutPreviewSandbox(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
@@ -661,37 +754,57 @@ private fun ControlLayoutPreviewSandbox(
 }
 
 @Composable
-private fun ControlToggleRow(
+private fun CompactTogglePill(
     label: String,
     checked: Boolean,
     onToggle: () -> Unit,
-    tag: String
+    tag: String,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = if (checked) RashSurfaceElevated else RashSurface,
+        border = BorderStroke(1.dp, if (checked) RashCyan.copy(alpha = 0.55f) else RashBorder),
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(11.dp))
             .clickable(onClick = onToggle)
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = CtrlCyan, modifier = Modifier.size(18.dp))
-            Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = BodyFontFamily), color = TextPrimary)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
+                color = if (checked) TextPrimary else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 4.dp)
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = { onToggle() },
+                modifier = Modifier.testTag(tag),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = RashNitroInk,
+                    checkedTrackColor = RashCyan,
+                    uncheckedThumbColor = TextMuted,
+                    uncheckedTrackColor = RashVoid
+                )
+            )
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-            modifier = Modifier.testTag(tag),
-            colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF14110E), checkedTrackColor = CtrlAmber)
-        )
     }
 }
 
 @Composable
-private fun ControlSliderRow(
+private fun CompactSliderRow(
+    icon: ImageVector,
     label: String,
     valueText: String,
     value: Float,
@@ -699,20 +812,40 @@ private fun ControlSliderRow(
     onFractionChange: (Float) -> Unit,
     tag: String
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.labelSmall.copy(fontFamily = BodyFontFamily), color = TextSecondary)
-            Text(valueText, style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily), color = accent)
-        }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
+            color = TextSecondary,
+            maxLines = 1,
+            modifier = Modifier.width(38.dp)
+        )
         Slider(
             value = value.coerceIn(0f, 1f),
             onValueChange = onFractionChange,
             colors = SliderDefaults.colors(
                 thumbColor = accent,
                 activeTrackColor = accent,
-                inactiveTrackColor = Color(0xFF283140)
+                inactiveTrackColor = RashBorder
             ),
-            modifier = Modifier.fillMaxWidth().testTag(tag)
+            modifier = Modifier
+                .weight(1f)
+                .testTag(tag)
+        )
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 10.sp),
+            color = accent,
+            maxLines = 1,
+            modifier = Modifier.width(34.dp)
         )
     }
 }
@@ -726,13 +859,15 @@ private fun VerticalReachStepper(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = Color(0xFF0E141F),
-        border = BorderStroke(1.dp, Color(0x28FFFFFF)),
+        shape = RoundedCornerShape(11.dp),
+        color = RashSurfaceElevated,
+        border = BorderStroke(1.dp, RashBorder),
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -743,14 +878,15 @@ private fun VerticalReachStepper(
                     .clickable(onClick = onDec),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Remove, contentDescription = "Lower $label", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Remove, contentDescription = "Lower $label", tint = TextPrimary, modifier = Modifier.size(17.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.8.sp), color = TextSecondary)
+                Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.5.sp), color = TextMuted, maxLines = 1)
                 Text(
-                    text = String.format(java.util.Locale.US, "%+.0fdp", -offsetDp),
+                    text = String.format(Locale.US, "%+.0fdp", -offsetDp),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 10.sp),
-                    color = CtrlAmberBright
+                    color = RashGold,
+                    maxLines = 1
                 )
             }
             Box(
@@ -760,7 +896,7 @@ private fun VerticalReachStepper(
                     .clickable(onClick = onInc),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Raise $label", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Add, contentDescription = "Raise $label", tint = TextPrimary, modifier = Modifier.size(17.dp))
             }
         }
     }

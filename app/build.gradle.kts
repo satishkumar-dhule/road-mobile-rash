@@ -1,9 +1,27 @@
 import java.util.Properties
+import org.gradle.api.GradleException
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
 }
+
+val defaultVersionCode = 1
+val defaultVersionName = "1.0"
+val appVersionCode = providers.gradleProperty("versionCode")
+  .map { raw ->
+    raw.trim().toIntOrNull()?.takeIf { it > 0 }
+      ?: throw GradleException("Invalid -PversionCode='$raw': expected a positive integer.")
+  }
+  .orElse(defaultVersionCode)
+  .get()
+val appVersionName = providers.gradleProperty("versionName")
+  .map { raw ->
+    raw.trim().takeIf { it.isNotEmpty() }
+      ?: throw GradleException("Invalid -PversionName='$raw': must not be blank.")
+  }
+  .orElse(defaultVersionName)
+  .get()
 
 val keystoreProperties = Properties().apply {
   val file = rootProject.file("keystore.properties")
@@ -37,8 +55,8 @@ android {
     applicationId = "com.satishkumardhule.apexrash"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = appVersionCode
+    versionName = appVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

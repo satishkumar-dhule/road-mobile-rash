@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import com.satishkumardhule.apexrash.rash.RashTrack
 import com.satishkumardhule.apexrash.rash.RashWeather
@@ -21,6 +22,80 @@ import kotlin.math.sin
  * 3. Pretto & Chatziastros peripheral optic-flow velocity streaks (strictly outside central foveal vision).
  */
 internal object RashAtmosphericOptics {
+
+    // 1-entry unit-space brush caches (safe on single Compose draw thread; change only on track switch)
+    private var lastMieSun: Color = Color.Unspecified
+    private var lastMieFog: Color = Color.Unspecified
+    private var lastMieAlpha: Float = -1f
+    private var cachedMieBrush: Brush? = null
+
+    private var lastHazeFog: Color = Color.Unspecified
+    private var lastHazeGround: Color = Color.Unspecified
+    private var cachedHazeBrush: Brush? = null
+
+    private var lastVeilFog: Color = Color.Unspecified
+    private var lastVeilSun: Color = Color.Unspecified
+    private var lastVeilNight: Boolean = false
+    private var cachedVeilBrush: Brush? = null
+
+    private fun mieBrushFor(sunColor: Color, horizonFog: Color, peakAlpha: Float): Brush {
+        val existing = cachedMieBrush
+        if (existing != null && sunColor == lastMieSun && horizonFog == lastMieFog && peakAlpha == lastMieAlpha) {
+            return existing
+        }
+        val b = Brush.radialGradient(
+            0.0f to sunColor.copy(alpha = peakAlpha),
+            0.42f to horizonFog.copy(alpha = peakAlpha * 0.45f),
+            1.0f to Color.Transparent,
+            center = Offset.Zero,
+            radius = 1f
+        )
+        lastMieSun = sunColor
+        lastMieFog = horizonFog
+        lastMieAlpha = peakAlpha
+        cachedMieBrush = b
+        return b
+    }
+
+    private fun hazeBrushFor(horizonFog: Color, groundBase: Color): Brush {
+        val existing = cachedHazeBrush
+        if (existing != null && horizonFog == lastHazeFog && groundBase == lastHazeGround) {
+            return existing
+        }
+        val b = Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.38f to horizonFog.copy(alpha = 0.28f),
+            0.76f to horizonFog.copy(alpha = 0.72f),
+            1.0f to groundBase,
+            startY = 0f,
+            endY = 1f
+        )
+        lastHazeFog = horizonFog
+        lastHazeGround = groundBase
+        cachedHazeBrush = b
+        return b
+    }
+
+    private fun veilBrushFor(horizonFog: Color, sunColor: Color, isNight: Boolean): Brush {
+        val existing = cachedVeilBrush
+        if (existing != null && horizonFog == lastVeilFog && sunColor == lastVeilSun && isNight == lastVeilNight) {
+            return existing
+        }
+        val veilTint = if (isNight) horizonFog else lerp(horizonFog, sunColor, 0.22f)
+        val b = Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.28f to veilTint.copy(alpha = 0.54f),
+            0.55f to horizonFog.copy(alpha = 0.34f),
+            1.0f to Color.Transparent,
+            startY = 0f,
+            endY = 1f
+        )
+        lastVeilFog = horizonFog
+        lastVeilSun = sunColor
+        lastVeilNight = isNight
+        cachedVeilBrush = b
+        return b
+    }
 
     /**
      * Warm/cool horizon haze tuned to each track's real biome & skybox so the road vanishing
@@ -101,39 +176,41 @@ internal object RashAtmosphericOptics {
             val sunX = w * (0.50f + (skyOffset * 0.08f).coerceIn(-0.22f, 0.22f))
             val sunY = horizonBaseY - h * (if (isManhattanSky) 0.02f else 0.055f)
             val lobeR = w * (if (isManhattanSky) 0.34f else 0.38f)
-            val peakAlpha = when {
-                isNight -> 0.08f
-                isManhattanSky -> 0.14f
-                else -> 0.22f
+            if (lobeR > 0.5f) {
+                val peakAlpha = when {
+                    isNight -> 0.08f
+                    isManhattanSky -> 0.14f
+                    else -> 0.22f
+                }
+                val mieBrush = mieBrushFor(sunColor, horizonFog, peakAlpha)
+                withTransform({
+                    translate(left = sunX, top = sunY)
+                    scale(scaleX = lobeR, scaleY = lobeR, pivot = Offset.Zero)
+                }) {
+                    drawCircle(
+                        brush = mieBrush,
+                        radius = 1f,
+                        center = Offset.Zero
+                    )
+                }
             }
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to sunColor.copy(alpha = peakAlpha),
-                    0.42f to horizonFog.copy(alpha = peakAlpha * 0.45f),
-                    1.0f to Color.Transparent,
-                    center = Offset(sunX, sunY),
-                    radius = lobeR
-                ),
-                radius = lobeR,
-                center = Offset(sunX, sunY)
-            )
         }
 
         // Smooth vertical aerial-perspective dissolve eliminating any hard photo-to-terrain edge
         val hazeTop = horizonBaseY - h * (if (isManhattanSky) 0.055f else 0.085f)
         val hazeEnd = horizonBaseY + h * 0.025f
-        drawRect(
-            brush = Brush.verticalGradient(
-                0.0f to Color.Transparent,
-                0.38f to horizonFog.copy(alpha = 0.28f),
-                0.76f to horizonFog.copy(alpha = 0.72f),
-                1.0f to groundBase,
-                startY = hazeTop,
-                endY = hazeEnd
-            ),
-            topLeft = Offset(-120f, hazeTop),
-            size = Size(w + 240f, (hazeEnd - hazeTop).coerceAtLeast(16f))
-        )
+        val hazeH = (hazeEnd - hazeTop).coerceAtLeast(16f)
+        val hazeBrush = hazeBrushFor(horizonFog, groundBase)
+        withTransform({
+            translate(left = 0f, top = hazeTop)
+            scale(scaleX = 1f, scaleY = hazeH, pivot = Offset.Zero)
+        }) {
+            drawRect(
+                brush = hazeBrush,
+                topLeft = Offset(-120f, 0f),
+                size = Size(w + 240f, 1f)
+            )
+        }
     }
 
     /**
@@ -148,21 +225,20 @@ internal object RashAtmosphericOptics {
         sunColor: Color,
         isNight: Boolean
     ) {
-        val veilTint = if (isNight) horizonFog else lerp(horizonFog, sunColor, 0.22f)
         val top = horizonBaseY - h * 0.022f
         val end = horizonBaseY + h * 0.115f
-        drawRect(
-            brush = Brush.verticalGradient(
-                0.0f to Color.Transparent,
-                0.28f to veilTint.copy(alpha = 0.54f),
-                0.55f to horizonFog.copy(alpha = 0.34f),
-                1.0f to Color.Transparent,
-                startY = top,
-                endY = end
-            ),
-            topLeft = Offset(-120f, top),
-            size = Size(w + 240f, (end - top).coerceAtLeast(24f))
-        )
+        val veilH = (end - top).coerceAtLeast(24f)
+        val veilBrush = veilBrushFor(horizonFog, sunColor, isNight)
+        withTransform({
+            translate(left = 0f, top = top)
+            scale(scaleX = 1f, scaleY = veilH, pivot = Offset.Zero)
+        }) {
+            drawRect(
+                brush = veilBrush,
+                topLeft = Offset(-120f, 0f),
+                size = Size(w + 240f, 1f)
+            )
+        }
     }
 
     /**

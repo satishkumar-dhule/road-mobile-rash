@@ -42,6 +42,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Validate numeric inputs
         shell: bash
@@ -86,9 +88,12 @@ jobs:
           STAGE_DIR="$(mktemp -d)"
           trap 'rm -rf "$STAGE_DIR"' EXIT
 
+          IM_CONVERT="$(command -v magick || command -v convert)"
+
           mkdir -p "$OUT_DIR/app/src/main/res/drawable-nodpi"
           touch "$OUT_DIR/replacements.txt"
 
+          EXISTING_WEBP=("$SRC_DIR"/*.webp)
           TOTAL_BEFORE=0
           TOTAL_AFTER=0
           CONVERTED_COUNT=0
@@ -99,12 +104,13 @@ jobs:
             echo ""
             echo "- Mode: \`$([ "$CREATE_PR" = "true" ] && echo "create PR" || echo "dry-run (artifact only)")\`"
             echo "- Settings: \`opaque_quality=$OPAQUE_QUALITY\`, \`alpha_quality=$ALPHA_QUALITY\`, \`max_sky_width=$MAX_SKY_WIDTH\`"
+            echo "- Existing \`.webp\` files already optimized: \`${#EXISTING_WEBP[@]}\`"
             echo ""
             echo "| Asset | Action | Before | After | Saved |"
             echo "| :--- | :--- | ---: | ---: | ---: |"
           } >> "$OUT_DIR/summary.md"
 
-          for src in "$SRC_DIR"/*.jpg "$SRC_DIR"/*.png; do
+          for src in "$SRC_DIR"/*.jpg "$SRC_DIR"/*.jpeg "$SRC_DIR"/*.png; do
             base="$(basename "$src")"
             stem="${base%.*}"
             ext="${base##*.}"
@@ -115,15 +121,36 @@ jobs:
             candidate="$STAGE_DIR/${stem}.webp"
             action="convert"
 
-            if [ "$base" = "img_launcher_apex_rash.jpg" ]; then
-              # Resize launcher artwork cleanly to 432x432 before encoding.
-              convert "$src" -auto-orient -resize "432x432^" -gravity center -extent "432x432" "$prep"
-              cwebp -quiet -q "$OPAQUE_QUALITY" -m 6 "$prep" -o "$candidate"
-              action="resize 432x432 + webp"
-            elif [[ "$base" == img_sky_*.jpg ]]; then
+            if [ "$stem" = "img_player_kick" ] || [ "$stem" = "img_player_punch" ] || \
+               [ "$stem" = "img_player_pipe" ] || [ "$stem" = "img_player_chain" ] || \
+               [ "$stem" = "img_rival_punch" ] || [ "$stem" = "img_cop_baton" ] || \
+               [ "$stem" = "img_crash_player_bike" ] || [ "$stem" = "img_crash_rival_bike" ] || \
+               [ "$stem" = "img_crash_cop_bike" ]; then
+              TOTAL_AFTER=$((TOTAL_AFTER + before_bytes))
+              KEPT_COUNT=$((KEPT_COUNT + 1))
+              printf "| \`%s\` | kept png (RashCombatPoseTest PNG signature check) | %d B | %d B | 0 B (0%%) |\n" \
+                "$base" "$before_bytes" "$before_bytes" >> "$OUT_DIR/summary.md"
+              continue
+            elif [ "$stem" = "img_launcher_apex_rash" ]; then
+              # Resize launcher artwork cleanly to 432x432 (adaptive-icon foreground safe size) before encoding.
+              "$IM_CONVERT" "$src" -auto-orient -resize "432x432^" -gravity center -extent "432x432" "$prep"
+              if [ "$ext" = "png" ]; then
+                is_opaque="$(identify -format '%[opaque]' "$prep" 2>/dev/null || echo "False")"
+                if [ "$is_opaque" = "True" ] || [ "$is_opaque" = "true" ]; then
+                  cwebp -quiet -q "$OPAQUE_QUALITY" -m 6 "$prep" -o "$candidate"
+                  action="resize 432x432 + webp (opaque)"
+                else
+                  cwebp -quiet -q "$ALPHA_QUALITY" -alpha_q 90 -m 6 "$prep" -o "$candidate"
+                  action="resize 432x432 + webp (alpha)"
+                fi
+              else
+                cwebp -quiet -q "$OPAQUE_QUALITY" -m 6 "$prep" -o "$candidate"
+                action="resize 432x432 + webp"
+              fi
+            elif [[ "$stem" == img_sky_* ]]; then
               width="$(identify -format '%w' "$src")"
               if [ "$width" -gt "$MAX_SKY_WIDTH" ]; then
-                convert "$src" -auto-orient -resize "${MAX_SKY_WIDTH}x>" "$prep"
+                "$IM_CONVERT" "$src" -auto-orient -resize "${MAX_SKY_WIDTH}x>" "$prep"
                 action="cap ${MAX_SKY_WIDTH}px + webp"
               else
                 cp "$src" "$prep"
@@ -161,6 +188,20 @@ jobs:
                 "$base" "$before_bytes" "$before_bytes" >> "$OUT_DIR/summary.md"
             fi
           done
+
+          # Verify launcher foreground adaptive icon still resolves to an existing drawable.
+          LAUNCHER_FG="app/src/main/res/drawable/ic_launcher_foreground.xml"
+          if [ -f "$LAUNCHER_FG" ]; then
+            fg_ref="$(grep -oE '@drawable/[A-Za-z0-9_]+' "$LAUNCHER_FG" | head -n 1 | sed 's|@drawable/||' || true)"
+            if [ -n "$fg_ref" ]; then
+              if compgen -G "$SRC_DIR/${fg_ref}.*" >/dev/null || [ -f "app/src/main/res/drawable/${fg_ref}.xml" ] || compgen -G "$OUT_DIR/$SRC_DIR/${fg_ref}.webp" >/dev/null; then
+                echo "- Launcher foreground check: ✅ \`@drawable/${fg_ref}\` resolved." >> "$OUT_DIR/summary.md"
+              else
+                echo "::warning::Launcher foreground target @drawable/${fg_ref} not found in drawable/ or drawable-nodpi/."
+                echo "- Launcher foreground check: ⚠️ \`@drawable/${fg_ref}\` not found." >> "$OUT_DIR/summary.md"
+              fi
+            fi
+          fi
 
           SAVED_BYTES=$((TOTAL_BEFORE - TOTAL_AFTER))
           if [ "$TOTAL_BEFORE" -gt 0 ]; then
@@ -200,6 +241,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Download optimized WebP artifact
         uses: actions/download-artifact@v4
@@ -224,6 +267,15 @@ jobs:
               rm -f "$RES_DIR/$orig_file"
             fi
           done < "webp-output/replacements.txt"
+
+          LAUNCHER_FG="app/src/main/res/drawable/ic_launcher_foreground.xml"
+          if [ -f "$LAUNCHER_FG" ]; then
+            fg_ref="$(grep -oE '@drawable/[A-Za-z0-9_]+' "$LAUNCHER_FG" | head -n 1 | sed 's|@drawable/||' || true)"
+            if [ -n "$fg_ref" ] && ! compgen -G "$RES_DIR/${fg_ref}.*" >/dev/null && [ ! -f "app/src/main/res/drawable/${fg_ref}.xml" ]; then
+              echo "ERROR: Adaptive launcher foreground @drawable/${fg_ref} missing after WebP replacement." >&2
+              exit 1
+            fi
+          fi
 
       - name: Create pull request with optimized WebP assets
         uses: peter-evans/create-pull-request@v7

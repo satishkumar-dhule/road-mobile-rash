@@ -7,6 +7,9 @@ on:
   pull_request:
     branches:
       - main
+      - "sprint-**"
+      - "perf/**"
+      - "feat/**"
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
@@ -24,13 +27,15 @@ jobs:
   wrapper-validation:
     name: Gradle Wrapper Validation
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Validate Gradle wrapper JAR checksum
         uses: gradle/actions/wrapper-validation@v4
@@ -56,23 +61,36 @@ jobs:
       - name: Checkout repository with full history
         uses: actions/checkout@v4
         with:
+          # Full history is required so gitleaks audits past commits, not only HEAD.
           fetch-depth: 0
+
+      - name: Cache gitleaks binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apex-ci/gitleaks
+          key: ${{ runner.os }}-gitleaks-${{ env.GITLEAKS_VERSION }}
 
       - name: Install pinned gitleaks binary
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          CHECKSUMS="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-          BASE_URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
-          TMP_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TMP_DIR"' EXIT
+          BIN_DIR="$HOME/.cache/apex-ci/gitleaks/${GITLEAKS_VERSION}"
+          GITLEAKS_BIN="${BIN_DIR}/gitleaks"
+          if [ ! -x "$GITLEAKS_BIN" ]; then
+            ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+            CHECKSUMS="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+            BASE_URL="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+            TMP_DIR="$(mktemp -d)"
+            trap 'rm -rf "$TMP_DIR"' EXIT
 
-          curl -sSL --fail "${BASE_URL}/${ARCHIVE}" -o "${TMP_DIR}/${ARCHIVE}"
-          curl -sSL --fail "${BASE_URL}/${CHECKSUMS}" -o "${TMP_DIR}/${CHECKSUMS}"
-          (cd "$TMP_DIR" && sha256sum -c --ignore-missing "$CHECKSUMS")
-          tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "$TMP_DIR" gitleaks
-          sudo install -m 0755 "${TMP_DIR}/gitleaks" /usr/local/bin/gitleaks
+            curl -sSL --retry 3 --fail "${BASE_URL}/${ARCHIVE}" -o "${TMP_DIR}/${ARCHIVE}"
+            curl -sSL --retry 3 --fail "${BASE_URL}/${CHECKSUMS}" -o "${TMP_DIR}/${CHECKSUMS}"
+            (cd "$TMP_DIR" && sha256sum -c --ignore-missing "$CHECKSUMS")
+            mkdir -p "$BIN_DIR"
+            tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "$TMP_DIR" gitleaks
+            install -m 0755 "${TMP_DIR}/gitleaks" "$GITLEAKS_BIN"
+          fi
+          sudo install -m 0755 "$GITLEAKS_BIN" /usr/local/bin/gitleaks
           gitleaks version
 
       - name: Run gitleaks secret detection
@@ -137,37 +155,66 @@ jobs:
   dependency-and-manifest-audit:
     name: Dependency & Manifest Audit
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     permissions:
       contents: read
+    env:
+      TRIVY_VERSION: "0.77.0"
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Compute Trivy DB cache key
+        id: trivy-date
+        shell: bash
+        run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Trivy binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apex-ci/trivy
+          key: ${{ runner.os }}-trivy-bin-${{ env.TRIVY_VERSION }}
+
+      - name: Cache Trivy vulnerability DB
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/trivy
+          key: ${{ runner.os }}-trivy-db-${{ steps.trivy-date.outputs.day }}
+          restore-keys: |
+            ${{ runner.os }}-trivy-db-
 
       - name: Run Trivy filesystem scan (advisory)
         id: trivy
         continue-on-error: true
         shell: bash
-        env:
-          TRIVY_VERSION: "0.77.0"
         run: |
           set -euo pipefail
-          TMP_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TMP_DIR"' EXIT
-          ARCHIVE="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          CHECKSUMS="trivy_${TRIVY_VERSION}_checksums.txt"
-          BASE_URL="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
-          curl -fsSL --retry 3 "${BASE_URL}/${ARCHIVE}" -o "${TMP_DIR}/${ARCHIVE}"
-          curl -fsSL --retry 3 "${BASE_URL}/${CHECKSUMS}" -o "${TMP_DIR}/${CHECKSUMS}"
-          EXPECTED="$(grep -E "[[:space:]]${ARCHIVE}$" "${TMP_DIR}/${CHECKSUMS}" | awk '{print $1}')"
-          if [ -z "$EXPECTED" ]; then
-            echo "ERROR: Checksum entry for ${ARCHIVE} not found."
-            exit 1
+          BIN_DIR="$HOME/.cache/apex-ci/trivy/${TRIVY_VERSION}"
+          TRIVY_BIN="${BIN_DIR}/trivy"
+          mkdir -p "$HOME/.cache/trivy"
+          if [ ! -x "$TRIVY_BIN" ]; then
+            TMP_DIR="$(mktemp -d)"
+            trap 'rm -rf "$TMP_DIR"' EXIT
+            ARCHIVE="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+            CHECKSUMS="trivy_${TRIVY_VERSION}_checksums.txt"
+            BASE_URL="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+            curl -fsSL --retry 3 "${BASE_URL}/${ARCHIVE}" -o "${TMP_DIR}/${ARCHIVE}"
+            curl -fsSL --retry 3 "${BASE_URL}/${CHECKSUMS}" -o "${TMP_DIR}/${CHECKSUMS}"
+            EXPECTED="$(awk -v file="$ARCHIVE" '$2 == file || $2 == "*" file { print $1; exit }' "${TMP_DIR}/${CHECKSUMS}")"
+            if [ -z "$EXPECTED" ]; then
+              echo "ERROR: Checksum entry for ${ARCHIVE} not found."
+              exit 1
+            fi
+            echo "${EXPECTED}  ${TMP_DIR}/${ARCHIVE}" | sha256sum -c -
+            mkdir -p "$BIN_DIR"
+            tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "$TMP_DIR" trivy
+            install -m 0755 "${TMP_DIR}/trivy" "$TRIVY_BIN"
           fi
-          echo "${EXPECTED}  ${TMP_DIR}/${ARCHIVE}" | sha256sum -c -
-          tar -xzf "${TMP_DIR}/${ARCHIVE}" -C "${TMP_DIR}" trivy
-          "${TMP_DIR}/trivy" fs \
+          "$TRIVY_BIN" fs \
+            --cache-dir "$HOME/.cache/trivy" \
             --scanners vuln,misconfig \
             --severity HIGH,CRITICAL \
             --ignore-unfixed \
@@ -236,38 +283,127 @@ jobs:
               (r"\bmockito\b", "mockito"),
           ]
 
+          RELEASE_DEP_CALL_RE = re.compile(
+              r"\b(implementation|api|compileOnly|runtimeOnly|"
+              r"releaseImplementation|releaseApi|releaseCompileOnly|releaseRuntimeOnly)\s*\("
+          )
+
+          def strip_kotlin_comments(src: str) -> str:
+              """Remove // and nested /* */ comments while preserving newlines and string literals."""
+              out = []
+              i = 0
+              n = len(src)
+              block_depth = 0
+              in_line_comment = False
+              in_string = False
+              in_raw_string = False
+              while i < n:
+                  ch = src[i]
+                  nxt = src[i + 1] if i + 1 < n else ""
+                  if in_line_comment:
+                      if ch == "\n":
+                          in_line_comment = False
+                          out.append(ch)
+                      i += 1
+                      continue
+                  if block_depth > 0:
+                      if ch == "/" and nxt == "*":
+                          block_depth += 1
+                          i += 2
+                      elif ch == "*" and nxt == "/":
+                          block_depth -= 1
+                          i += 2
+                      else:
+                          if ch == "\n":
+                              out.append(ch)
+                          i += 1
+                      continue
+                  if in_raw_string:
+                      if src[i : i + 3] == '"""':
+                          out.append('"""')
+                          i += 3
+                          in_raw_string = False
+                      else:
+                          out.append(ch)
+                          i += 1
+                      continue
+                  if in_string:
+                      out.append(ch)
+                      if ch == "\\" and i + 1 < n:
+                          out.append(src[i + 1])
+                          i += 2
+                          continue
+                      if ch == '"':
+                          in_string = False
+                      i += 1
+                      continue
+                  if ch == "/" and nxt == "/":
+                      in_line_comment = True
+                      i += 2
+                      continue
+                  if ch == "/" and nxt == "*":
+                      block_depth = 1
+                      i += 2
+                      continue
+                  if src[i : i + 3] == '"""':
+                      in_raw_string = True
+                      out.append('"""')
+                      i += 3
+                      continue
+                  if ch == '"':
+                      in_string = True
+                      out.append(ch)
+                      i += 1
+                      continue
+                  out.append(ch)
+                  i += 1
+              return "".join(out)
+
+          def iter_release_dep_calls(src: str):
+              """Yield (line_no, config_call_text) across single- and multi-line calls."""
+              cleaned = strip_kotlin_comments(src)
+              n = len(cleaned)
+              for match in RELEASE_DEP_CALL_RE.finditer(cleaned):
+                  start = match.start()
+                  open_paren = match.end() - 1
+                  line_no = cleaned.count("\n", 0, start) + 1
+                  depth = 0
+                  in_str = False
+                  i = open_paren
+                  while i < n:
+                      ch = cleaned[i]
+                      if in_str:
+                          if ch == "\\" and i + 1 < n:
+                              i += 2
+                              continue
+                          if ch == '"':
+                              in_str = False
+                      else:
+                          if ch == '"':
+                              in_str = True
+                          elif ch == "(":
+                              depth += 1
+                          elif ch == ")":
+                              depth -= 1
+                              if depth == 0:
+                                  call_text = " ".join(cleaned[start : i + 1].split())
+                                  yield line_no, call_text
+                                  break
+                      i += 1
+
           findings = []
 
           if not os.path.isfile(gradle_path):
               findings.append(f"Missing `{gradle_path}`")
           else:
               with open(gradle_path, "r", encoding="utf-8") as fh:
-                  lines = fh.readlines()
-              in_block_comment = False
-              for lineno, raw_line in enumerate(lines, start=1):
-                  line = raw_line
-                  if in_block_comment:
-                      end_idx = line.find("*/")
-                      if end_idx == -1:
-                          continue
-                      line = line[end_idx + 2:]
-                      in_block_comment = False
-                  while "/*" in line:
-                      start_idx = line.find("/*")
-                      end_idx = line.find("*/", start_idx + 2)
-                      if end_idx == -1:
-                          line = line[:start_idx]
-                          in_block_comment = True
-                          break
-                      line = line[:start_idx] + line[end_idx + 2:]
-                  line = line.split("//", 1)[0].strip()
-                  if not re.match(r"^(implementation|api|compileOnly|runtimeOnly)\s*\(", line):
-                      continue
-                  lowered = line.lower()
+                  gradle_src = fh.read()
+              for lineno, call_text in iter_release_dep_calls(gradle_src):
+                  lowered = call_text.lower()
                   for pattern, label in forbidden_release_patterns:
                       if re.search(pattern, lowered):
                           findings.append(
-                              f"`{gradle_path}:{lineno}` places debug/test-only artifact `{label}` in a release configuration: `{line}`"
+                              f"`{gradle_path}:{lineno}` places debug/test-only artifact `{label}` in a release configuration: `{call_text}`"
                           )
 
           allowed_permissions = {"android.permission.VIBRATE"}
@@ -300,7 +436,7 @@ jobs:
                       for item in findings:
                           out.write(f"- {item}\n")
                   else:
-                      out.write("- Zero debug/test-only artifacts found in `implementation`/`api`/`compileOnly`/`runtimeOnly`.\n")
+                      out.write("- Zero debug/test-only artifacts found in release dependency configurations.\n")
                       out.write("- `AndroidManifest.xml` has no unexpected permissions or debug/cleartext flags.\n")
                   out.write("\n")
 

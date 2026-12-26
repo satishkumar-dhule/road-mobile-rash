@@ -25,7 +25,7 @@ on:
           - halted
           - inProgress
       version_code_override:
-        description: "Optional versionCode override (informational until app/build.gradle.kts reads -PversionCode)"
+        description: "Optional positive integer versionCode override (passed to Gradle via -PversionCode)"
         type: string
         required: false
         default: ""
@@ -52,6 +52,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - name: Resolve release metadata and secret availability
         id: meta
@@ -85,25 +87,30 @@ jobs:
             RELEASE_STATUS="${INPUT_STATUS:-draft}"
           fi
 
-          GRADLE_VERSION_CODE="$(grep -E '^[[:space:]]*versionCode[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/' || true)"
-          GRADLE_VERSION_NAME="$(grep -E '^[[:space:]]*versionName[[:space:]]*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+          GRADLE_VERSION_CODE="$(grep -E '^[[:space:]]*(val[[:space:]]+defaultVersionCode|versionCode)[[:space:]]*=[[:space:]]*[0-9]+' app/build.gradle.kts | head -n 1 | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/' || true)"
+          GRADLE_VERSION_NAME="$(grep -E '^[[:space:]]*(val[[:space:]]+defaultVersionName|versionName)[[:space:]]*=[[:space:]]*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' || true)"
           GRADLE_VERSION_CODE="${GRADLE_VERSION_CODE:-unknown}"
           GRADLE_VERSION_NAME="${GRADLE_VERSION_NAME:-unknown}"
 
           if [[ "$REF_NAME" == v* ]]; then
             VERSION_NAME="${REF_NAME#v}"
             RELEASE_TAG="$REF_NAME"
+            if [ "$GRADLE_VERSION_NAME" = "unknown" ] || [ "$VERSION_NAME" != "$GRADLE_VERSION_NAME" ]; then
+              echo "::error::Tag versionName (${VERSION_NAME}) does not match app/build.gradle.kts defaultVersionName (${GRADLE_VERSION_NAME}). Update defaultVersionName (and defaultVersionCode) in app/build.gradle.kts before tagging ${REF_NAME}."
+              exit 1
+            fi
           else
             VERSION_NAME="$GRADLE_VERSION_NAME"
             RELEASE_TAG="v${GRADLE_VERSION_NAME}"
           fi
 
-          if [[ "$REF_NAME" == v* ]] && [ "$GRADLE_VERSION_NAME" != "unknown" ] && [ "$VERSION_NAME" != "$GRADLE_VERSION_NAME" ]; then
-            echo "::warning::Tag versionName (${VERSION_NAME}) differs from app/build.gradle.kts versionName (${GRADLE_VERSION_NAME}). Compiled APK/AAB will report ${GRADLE_VERSION_NAME}."
-          fi
-
+          EFFECTIVE_VERSION_CODE="$GRADLE_VERSION_CODE"
           if [ -n "$INPUT_VERSION_CODE_OVERRIDE" ]; then
-            echo "::warning::version_code_override=${INPUT_VERSION_CODE_OVERRIDE} was requested, but app/build.gradle.kts currently hardcodes versionCode = ${GRADLE_VERSION_CODE}. Update app/build.gradle.kts to read -PversionCode for automatic overrides."
+            if [[ ! "$INPUT_VERSION_CODE_OVERRIDE" =~ ^[1-9][0-9]*$ ]]; then
+              echo "::error::Invalid version_code_override='${INPUT_VERSION_CODE_OVERRIDE}': expected a positive integer."
+              exit 1
+            fi
+            EFFECTIVE_VERSION_CODE="$INPUT_VERSION_CODE_OVERRIDE"
           fi
 
           MISSING_SIGNING=()
@@ -136,6 +143,7 @@ jobs:
             echo "version_name=${VERSION_NAME}"
             echo "gradle_version_name=${GRADLE_VERSION_NAME}"
             echo "gradle_version_code=${GRADLE_VERSION_CODE}"
+            echo "effective_version_code=${EFFECTIVE_VERSION_CODE}"
             echo "version_code_override=${INPUT_VERSION_CODE_OVERRIDE}"
             echo "release_tag=${RELEASE_TAG}"
             echo "has_signing=${HAS_SIGNING}"
@@ -150,9 +158,10 @@ jobs:
             echo "| Event | \`${EVENT_NAME}\` |"
             echo "| Ref / Tag | \`${REF_NAME}\` (release tag: \`${RELEASE_TAG}\`) |"
             echo "| Dry Run | \`${IS_DRY_RUN}\` |"
-            echo "| Derived \`versionName\` | \`${VERSION_NAME}\` |"
-            echo "| Gradle \`versionName\` | \`${GRADLE_VERSION_NAME}\` |"
-            echo "| Gradle \`versionCode\` | \`${GRADLE_VERSION_CODE}\` |"
+            echo "| Effective \`versionName\` | \`${VERSION_NAME}\` |"
+            echo "| Gradle default \`versionName\` | \`${GRADLE_VERSION_NAME}\` |"
+            echo "| Effective \`versionCode\` | \`${EFFECTIVE_VERSION_CODE}\` |"
+            echo "| Gradle default \`versionCode\` | \`${GRADLE_VERSION_CODE}\` |"
             echo "| Requested \`version_code_override\` | \`${INPUT_VERSION_CODE_OVERRIDE:-none}\` |"
             echo "| Play Track | \`${PLAY_TRACK}\` |"
             echo "| Play Release Status | \`${RELEASE_STATUS}\` |"
@@ -164,11 +173,11 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -197,6 +206,8 @@ jobs:
         shell: bash
         env:
           HAS_SIGNING: ${{ steps.meta.outputs.has_signing }}
+          EFFECTIVE_VERSION_CODE: ${{ steps.meta.outputs.effective_version_code }}
+          VERSION_NAME: ${{ steps.meta.outputs.version_name }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -209,7 +220,14 @@ jobs:
             unset KEYSTORE_PATH STORE_PASSWORD KEY_ALIAS KEY_PASSWORD || true
             echo "Building unsigned release artifacts (dry-run without signing secrets)..."
           fi
-          ./gradlew bundleRelease assembleRelease --stacktrace
+          GRADLE_ARGS=(bundleRelease assembleRelease --stacktrace --build-cache --parallel)
+          if [ -n "${EFFECTIVE_VERSION_CODE:-}" ] && [ "$EFFECTIVE_VERSION_CODE" != "unknown" ]; then
+            GRADLE_ARGS+=("-PversionCode=${EFFECTIVE_VERSION_CODE}")
+          fi
+          if [ -n "${VERSION_NAME:-}" ] && [ "$VERSION_NAME" != "unknown" ]; then
+            GRADLE_ARGS+=("-PversionName=${VERSION_NAME}")
+          fi
+          ./gradlew "${GRADLE_ARGS[@]}"
 
       - name: Locate release artifacts and generate SHA256SUMS.txt
         id: artifacts
@@ -276,21 +294,32 @@ jobs:
           set -euo pipefail
           TMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TMP_DIR"' EXIT
-          unzip -q "$AAB_PATH" 'base/lib/*' -d "$TMP_DIR" || true
-          mapfile -t SO_FILES < <(find "$TMP_DIR" -type f -name '*.so' | sort)
-          if [ "${#SO_FILES[@]}" -eq 0 ]; then
+          AAB_ENTRIES="$(unzip -Z1 "$AAB_PATH")"
+          HAS_SO=0
+          if printf '%s\n' "$AAB_ENTRIES" | grep -qE '^base/lib/.*\.so$'; then
+            HAS_SO=1
+            unzip -q "$AAB_PATH" 'base/lib/*' -d "$TMP_DIR"
+          fi
+          if [ "$HAS_SO" -eq 0 ]; then
             echo "OK: No native .so libraries found in $AAB_PATH (pure Kotlin/Compose build)."
           else
+            mapfile -t SO_FILES < <(find "$TMP_DIR" -type f -name '*.so' | sort)
             FAILED=0
             for SO in "${SO_FILES[@]}"; do
               echo "Checking $SO"
-              while read -r ALIGN; do
+              mapfile -t ALIGNS < <(readelf -lW "$SO" | awk '/^[[:space:]]*LOAD[[:space:]]/ { print $NF }')
+              if [ "${#ALIGNS[@]}" -eq 0 ]; then
+                echo "::error::Could not parse LOAD segments for $SO"
+                FAILED=1
+                continue
+              fi
+              for ALIGN in "${ALIGNS[@]}"; do
                 ALIGN_DEC=$((ALIGN))
                 if [ "$ALIGN_DEC" -lt 16384 ]; then
                   echo "::error::$SO has LOAD alignment $ALIGN (< 0x4000)"
                   FAILED=1
                 fi
-              done < <(readelf -lW "$SO" | awk '/^[[:space:]]*LOAD[[:space:]]/ { print $NF }')
+              done
             done
             if [ "$FAILED" -ne 0 ]; then
               exit 1
@@ -303,6 +332,7 @@ jobs:
         with:
           name: apex-rash-release-${{ steps.meta.outputs.release_tag }}-${{ steps.meta.outputs.has_signing == 'true' && 'signed' || 'unsigned' }}
           if-no-files-found: error
+          retention-days: 30
           path: |
             ${{ steps.artifacts.outputs.aab_path }}
             ${{ steps.artifacts.outputs.apk_path }}

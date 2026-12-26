@@ -224,6 +224,10 @@ internal class FrostOverlayCache {
     }
 }
 
+private val FROST_CRYSTAL_STROKE = Stroke(width = 1.4f, cap = StrokeCap.Round)
+private val FROST_CRACK_STROKE = Stroke(width = 1.1f, cap = StrokeCap.Round)
+private val FROST_BUBBLE_STROKE = Stroke(width = 0.9f)
+
 internal fun DrawScope.drawFrostedFrame(
     cache: FrostOverlayCache,
     w: Float,
@@ -235,31 +239,34 @@ internal fun DrawScope.drawFrostedFrame(
     if (intensity <= 0.02f) return
     cache.ensureBuilt(w, h)
     val a = intensity.coerceIn(0f, 1f)
+    val bubbleFillCol = tint.copy(alpha = 0.13f * a)
+    val bubbleRimCol = Color.White.copy(alpha = 0.22f * a)
 
     drawPath(
         path = cache.crystalPath,
         color = tint.copy(alpha = 0.26f * a),
-        style = Stroke(width = 1.4f, cap = StrokeCap.Round)
+        style = FROST_CRYSTAL_STROKE
     )
     drawPath(
         path = cache.crackPath,
         color = Color.White.copy(alpha = 0.18f * a),
-        style = Stroke(width = 1.1f, cap = StrokeCap.Round)
+        style = FROST_CRACK_STROKE
     )
     for (i in 0 until 16) {
         val bx = cache.bubbleSeeds[i * 3] * w + sin(timeSec * 0.8f + i) * 5f
         val by = ((cache.bubbleSeeds[i * 3 + 1] * h - timeSec * 14f) % h + h) % h
         val r = cache.bubbleSeeds[i * 3 + 2]
+        val center = Offset(bx, by)
         drawCircle(
-            color = tint.copy(alpha = 0.13f * a),
+            color = bubbleFillCol,
             radius = r,
-            center = Offset(bx, by)
+            center = center
         )
         drawCircle(
-            color = Color.White.copy(alpha = 0.22f * a),
+            color = bubbleRimCol,
             radius = r,
-            center = Offset(bx, by),
-            style = Stroke(width = 0.9f)
+            center = center,
+            style = FROST_BUBBLE_STROKE
         )
     }
 }
