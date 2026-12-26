@@ -63,6 +63,120 @@ internal object MetricDims {
     const val GANTRY_CLEARANCE = 6.8f
 }
 
+private object VehicleDrawCache {
+    val tempPath = Path()
+    val carShadowBrush = Brush.radialGradient(
+        listOf(Color.Black.copy(alpha = 0.78f), Color.Black.copy(alpha = 0.30f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val rivalShadowBrush = Brush.radialGradient(
+        listOf(Color.Black.copy(alpha = 0.64f), Color.Black.copy(alpha = 0.16f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val playerShadowBrush = Brush.radialGradient(
+        listOf(Color.Black, Color.Black.copy(alpha = 0.26f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val nitroGroundBrush = Brush.radialGradient(
+        listOf(Color(0xFF4BE3FF).copy(alpha = 0.42f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val reflFadeBrush = Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.65f to Color(0xFF0E131B).copy(alpha = 0.58f),
+        1f to Color(0xFF0E131B).copy(alpha = 0.92f),
+        startY = 0f,
+        endY = 1f
+    )
+    val reflFadeRivalBrush = Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.7f to Color(0xFF0E131B).copy(alpha = 0.62f),
+        1f to Color(0xFF0E131B).copy(alpha = 0.90f),
+        startY = 0f,
+        endY = 1f
+    )
+    val headlightConeNightBrush = Brush.verticalGradient(
+        listOf(Color(0xFFFFF4C7).copy(alpha = 0.34f), Color.Transparent),
+        startY = 0f,
+        endY = 1f
+    )
+    val headlightConeDayBrush = Brush.verticalGradient(
+        listOf(Color(0xFFFFF4C7).copy(alpha = 0.16f), Color.Transparent),
+        startY = 0f,
+        endY = 1f
+    )
+    val xenonNightBrush = Brush.radialGradient(
+        listOf(Color(0xFFFFFFFF).copy(alpha = 0.92f), Color(0xFFFFE59E).copy(alpha = 0.432f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val xenonDayBrush = Brush.radialGradient(
+        listOf(Color(0xFFFFFFFF).copy(alpha = 0.58f), Color(0xFFFFE59E).copy(alpha = 0.228f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val tailNightBrush = Brush.radialGradient(
+        listOf(Color(0xFFFF4D4D).copy(alpha = 0.612f), Color(0xFFFF1A1A).copy(alpha = 0.18f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val tailDayBrush = Brush.radialGradient(
+        listOf(Color(0xFFFF4D4D).copy(alpha = 0.323f), Color(0xFFFF1A1A).copy(alpha = 0.095f), Color.Transparent),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    val rivalHpCopBrush = Brush.horizontalGradient(listOf(Color(0xFF2B8CFF), Color(0xFF7BE8FF)))
+    val rivalHpRiderBrush = Brush.horizontalGradient(listOf(Color(0xFFE03E2D), Color(0xFFFFA726)))
+    val tireBrush = Brush.horizontalGradient(
+        listOf(Color(0xFF0A0C10), Color(0xFF282F3B), Color(0xFF11141A)),
+        startX = 0f,
+        endX = 1f
+    )
+    val buckleBrush = Brush.linearGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8B97A8)))
+    val leatherBagBrush = Brush.verticalGradient(
+        listOf(Color(0xFF3E312B), Color(0xFF211A16), Color(0xFF0E0B09)),
+        startY = 0f,
+        endY = 1f
+    )
+    val pannierBrush = Brush.verticalGradient(
+        listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF0F172A)),
+        startY = 0f,
+        endY = 1f
+    )
+    val nitroFlameBrush = Brush.verticalGradient(
+        listOf(Color(0xFFEAFBFF), Color(0xFF39D2FF), Color(0x00114DFF))
+    )
+    val hitFlashFilter = ColorFilter.tint(Color.White.copy(alpha = 0.85f), BlendMode.SrcAtop)
+    val nightCarFilter = ColorFilter.tint(Color(0xFFB8C4DC), BlendMode.Modulate)
+
+    private var lastBaseLight: Color = Color.Unspecified
+    private var cachedBaseFilter: ColorFilter = nightCarFilter
+    private var cachedRival1Filter: ColorFilter = nightCarFilter
+    private var cachedRival2Filter: ColorFilter = nightCarFilter
+
+    private fun ensureBaseLight(baseLight: Color) {
+        if (baseLight == lastBaseLight) return
+        lastBaseLight = baseLight
+        cachedBaseFilter = ColorFilter.tint(baseLight, BlendMode.Modulate)
+        cachedRival1Filter = ColorFilter.tint(lerp(baseLight, Color(0xFFD6E4FF), 0.45f), BlendMode.Modulate)
+        cachedRival2Filter = ColorFilter.tint(lerp(baseLight, Color(0xFFFFE0B2), 0.45f), BlendMode.Modulate)
+    }
+
+    fun modulateFilterFor(baseLight: Color): ColorFilter {
+        ensureBaseLight(baseLight)
+        return cachedBaseFilter
+    }
+
+    fun rivalTintFilterFor(baseLight: Color, variant: Int): ColorFilter {
+        ensureBaseLight(baseLight)
+        return if (variant == 1) cachedRival1Filter else cachedRival2Filter
+    }
+}
+
 internal fun DrawScope.drawTrafficCarPro(
     cx: Float,
     by: Float,
@@ -97,36 +211,39 @@ internal fun DrawScope.drawTrafficCarPro(
     if (cw < 4f) return
 
     // Tight, grounded tire-contact ambient occlusion shadow (replaces oversized floating oval)
-    drawOval(
-        brush = Brush.radialGradient(
-            listOf(Color.Black.copy(alpha = 0.78f), Color.Black.copy(alpha = 0.30f), Color.Transparent),
-            center = Offset(cx, by + ch * 0.01f),
-            radius = cw * 0.56f
-        ),
-        topLeft = Offset(cx - cw * 0.54f, by - ch * 0.05f),
-        size = Size(cw * 1.08f, ch * 0.11f)
-    )
+    val shR = (cw * 0.56f).coerceAtLeast(0.5f)
+    withTransform({
+        translate(left = cx, top = by + ch * 0.01f)
+        scale(scaleX = shR, scaleY = shR, pivot = Offset.Zero)
+    }) {
+        drawOval(
+            brush = VehicleDrawCache.carShadowBrush,
+            topLeft = Offset((-cw * 0.54f) / shR, (-ch * 0.06f) / shR),
+            size = Size((cw * 1.08f) / shR, (ch * 0.11f) / shR)
+        )
+    }
 
     // Projected oncoming headlight beams onto asphalt
     if (car.oncoming && ppm > 6f) {
         val beamLen = (7.2f * ppm).coerceAtMost(roadHalfW * 1.05f)
-        val beamAlpha = if (isNight) 0.34f else 0.16f
         val lampY = by - ch * (if (isTruck) 0.22f else 0.36f)
-        val cone = tempPath ?: Path()
-        val beamBrush = Brush.verticalGradient(
-            listOf(Color(0xFFFFF4C7).copy(alpha = beamAlpha), Color.Transparent),
-            startY = lampY,
-            endY = by + beamLen
-        )
-        for (side in -1..1 step 2) {
-            val lx = cx + cw * (side * 0.34f)
-            cone.reset()
-            cone.moveTo(lx - 0.14f * ppm, lampY)
-            cone.lineTo(lx + 0.14f * ppm, lampY)
-            cone.lineTo(lx + 0.85f * ppm, by + beamLen)
-            cone.lineTo(lx - 0.85f * ppm, by + beamLen)
-            cone.close()
-            drawPath(cone, beamBrush)
+        val spanY = (by + beamLen - lampY).coerceAtLeast(1f)
+        val cone = tempPath ?: VehicleDrawCache.tempPath
+        val beamBrush = if (isNight) VehicleDrawCache.headlightConeNightBrush else VehicleDrawCache.headlightConeDayBrush
+        withTransform({
+            translate(left = 0f, top = lampY)
+            scale(scaleX = 1f, scaleY = spanY, pivot = Offset.Zero)
+        }) {
+            for (side in -1..1 step 2) {
+                val lx = cx + cw * (side * 0.34f)
+                cone.reset()
+                cone.moveTo(lx - 0.14f * ppm, 0f)
+                cone.lineTo(lx + 0.14f * ppm, 0f)
+                cone.lineTo(lx + 0.85f * ppm, 1f)
+                cone.lineTo(lx - 0.85f * ppm, 1f)
+                cone.close()
+                drawPath(cone, beamBrush)
+            }
         }
     }
 
@@ -141,14 +258,15 @@ internal fun DrawScope.drawTrafficCarPro(
             ),
             BlendMode.Modulate
         )
-        envTint != null || isNight -> ColorFilter.tint(baseTint, BlendMode.Modulate)
+        envTint != null -> VehicleDrawCache.modulateFilterFor(baseTint)
+        isNight -> VehicleDrawCache.nightCarFilter
         else -> null
     }
     val spriteAlpha = (1f - fogAlpha * 0.68f).coerceIn(0.28f, 1f)
 
     // Inverted alpha-faded planar reflection on wet/icy asphalt (with soft vertical fade eliminating hard bottom edge)
     if (reflectionAlpha > 0.04f && ppm > 4.5f) {
-        val reflH = (ch * 0.42f).coerceAtMost(92f)
+        val reflH = (ch * 0.42f).coerceAtMost(92f).coerceAtLeast(1f)
         val rAlpha = (reflectionAlpha * 0.42f * spriteAlpha).coerceIn(0f, 0.24f)
         withTransform({
             scale(scaleX = 1f, scaleY = -1f, pivot = Offset(cx, by))
@@ -161,17 +279,16 @@ internal fun DrawScope.drawTrafficCarPro(
                 filterQuality = FilterQuality.Low
             )
         }
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.65f to Color(0xFF0E131B).copy(alpha = 0.58f),
-                1f to Color(0xFF0E131B).copy(alpha = 0.92f),
-                startY = by,
-                endY = by + reflH
-            ),
-            topLeft = Offset(cx - cw * 0.52f, by),
-            size = Size(cw * 1.04f, reflH + 1f)
-        )
+        withTransform({
+            translate(left = cx - cw * 0.52f, top = by)
+            scale(scaleX = 1f, scaleY = reflH, pivot = Offset.Zero)
+        }) {
+            drawRect(
+                brush = VehicleDrawCache.reflFadeBrush,
+                topLeft = Offset.Zero,
+                size = Size(cw * 1.04f, 1f + 1f / reflH)
+            )
+        }
     }
 
     // Photorealistic 3D CGI transparent vehicle render
@@ -199,38 +316,33 @@ internal fun DrawScope.drawTrafficCarPro(
     }
 
     // Live glowing LED brake/tail lights OR bright oncoming xenon projector flares
-    val glowAlpha = if (isNight) 0.72f else 0.38f
     if (car.oncoming) {
         val lampY = by - ch * (if (isTruck) 0.24f else 0.38f)
-        val flareR = cw * (if (isNight) 0.28f else 0.20f)
+        val flareR = (cw * (if (isNight) 0.28f else 0.20f)).coerceAtLeast(0.5f)
         val oxMag = cw * 0.34f
+        val flareBrush = if (isNight) VehicleDrawCache.xenonNightBrush else VehicleDrawCache.xenonDayBrush
         for (side in -1..1 step 2) {
             val ox = side * oxMag
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFFFFFFFF).copy(alpha = (glowAlpha + 0.2f).coerceAtMost(0.95f)), Color(0xFFFFE59E).copy(alpha = glowAlpha * 0.6f), Color.Transparent),
-                    center = Offset(cx + ox, lampY),
-                    radius = flareR
-                ),
-                radius = flareR,
-                center = Offset(cx + ox, lampY)
-            )
+            withTransform({
+                translate(left = cx + ox, top = lampY)
+                scale(scaleX = flareR, scaleY = flareR, pivot = Offset.Zero)
+            }) {
+                drawCircle(brush = flareBrush, radius = 1f, center = Offset.Zero)
+            }
         }
     } else if (ppm > 5f) {
         val lampY = by - ch * (if (isTruck) 0.32f else if (car.kind == TrafficKind.PICKUP) 0.49f else 0.53f)
         val lampOx = if (isTruck) cw * 0.30f else cw * 0.34f
-        val bloomR = cw * (if (isNight) 0.20f else 0.13f)
+        val bloomR = (cw * (if (isNight) 0.20f else 0.13f)).coerceAtLeast(0.5f)
+        val tailBrush = if (isNight) VehicleDrawCache.tailNightBrush else VehicleDrawCache.tailDayBrush
         for (side in -1..1 step 2) {
             val ox = side * lampOx
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFFFF4D4D).copy(alpha = glowAlpha * 0.85f), Color(0xFFFF1A1A).copy(alpha = glowAlpha * 0.25f), Color.Transparent),
-                    center = Offset(cx + ox, lampY),
-                    radius = bloomR
-                ),
-                radius = bloomR,
-                center = Offset(cx + ox, lampY)
-            )
+            withTransform({
+                translate(left = cx + ox, top = lampY)
+                scale(scaleX = bloomR, scaleY = bloomR, pivot = Offset.Zero)
+            }) {
+                drawCircle(brush = tailBrush, radius = 1f, center = Offset.Zero)
+            }
         }
     }
 }
@@ -258,22 +370,25 @@ internal fun DrawScope.drawRivalBikePro(
     val spriteAlpha = (1f - fogAlpha * 0.65f).coerceIn(0.30f, 1f)
 
     // Grounded tight tire-contact shadow beneath rival bike
-    drawOval(
-        brush = Brush.radialGradient(
-            listOf(Color.Black.copy(alpha = 0.64f * spriteAlpha), Color.Black.copy(alpha = 0.16f * spriteAlpha), Color.Transparent),
-            center = Offset(cx + 2f * s, by),
-            radius = spriteW * 0.52f
-        ),
-        topLeft = Offset(cx - spriteW * 0.48f, by - 4.5f * s),
-        size = Size(spriteW * 1.0f, 9f * s)
-    )
+    val rShR = (spriteW * 0.52f).coerceAtLeast(0.5f)
+    withTransform({
+        translate(left = cx + 2f * s, top = by)
+        scale(scaleX = rShR, scaleY = rShR, pivot = Offset.Zero)
+    }) {
+        drawOval(
+            brush = VehicleDrawCache.rivalShadowBrush,
+            topLeft = Offset((-spriteW * 0.48f - 2f * s) / rShR, (-4.5f * s) / rShR),
+            size = Size(spriteW / rShR, (9f * s) / rShR),
+            alpha = spriteAlpha
+        )
+    }
 
     if (rival.wrecked && actionSprites != null) {
         val baseLight = envTint ?: Color.White
         val lightFilter = if (rival.hitFlash > 0.25f) {
-            ColorFilter.tint(Color.White.copy(alpha = 0.85f), BlendMode.SrcAtop)
+            VehicleDrawCache.hitFlashFilter
         } else if (envTint != null) {
-            ColorFilter.tint(baseLight, BlendMode.Modulate)
+            VehicleDrawCache.modulateFilterFor(baseLight)
         } else null
         drawRealisticWreckedRival(
             crashBikeSprite = if (rival.isCop) actionSprites.crashCopBike else actionSprites.crashRivalBike,
@@ -313,17 +428,17 @@ internal fun DrawScope.drawRivalBikePro(
     rotate(degrees = deg, pivot = Offset(cx, by - spriteH * 0.16f)) {
         val baseLight = envTint ?: Color.White
         val colorFilter = when {
-            rival.hitFlash > 0.25f -> ColorFilter.tint(Color.White.copy(alpha = 0.85f), BlendMode.SrcAtop)
-            rival.isCop -> if (envTint != null) ColorFilter.tint(baseLight, BlendMode.Modulate) else null
-            rival.id % 4 == 1 -> ColorFilter.tint(lerp(baseLight, Color(0xFFD6E4FF), 0.45f), BlendMode.Modulate)
-            rival.id % 4 == 2 -> ColorFilter.tint(lerp(baseLight, Color(0xFFFFE0B2), 0.45f), BlendMode.Modulate)
-            envTint != null -> ColorFilter.tint(baseLight, BlendMode.Modulate)
+            rival.hitFlash > 0.25f -> VehicleDrawCache.hitFlashFilter
+            rival.isCop -> if (envTint != null) VehicleDrawCache.modulateFilterFor(baseLight) else null
+            rival.id % 4 == 1 -> VehicleDrawCache.rivalTintFilterFor(baseLight, 1)
+            rival.id % 4 == 2 -> VehicleDrawCache.rivalTintFilterFor(baseLight, 2)
+            envTint != null -> VehicleDrawCache.modulateFilterFor(baseLight)
             else -> null
         }
 
         // Inverted planar reflection under rival/cop bikes synced to strike pose
         if (reflectionAlpha > 0.04f && !rival.wrecked && ppm > 4.5f) {
-            val reflH = (spriteH * 0.36f).coerceAtMost(70f)
+            val reflH = (spriteH * 0.36f).coerceAtMost(70f).coerceAtLeast(1f)
             withTransform({
                 scale(scaleX = poseMirrorX, scaleY = -1f, pivot = Offset(cx, by))
             }) {
@@ -335,17 +450,16 @@ internal fun DrawScope.drawRivalBikePro(
                     filterQuality = FilterQuality.Low
                 )
             }
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.7f to Color(0xFF0E131B).copy(alpha = 0.62f),
-                    1f to Color(0xFF0E131B).copy(alpha = 0.90f),
-                    startY = by,
-                    endY = by + reflH
-                ),
-                topLeft = Offset(cx - spriteW * 0.56f, by),
-                size = Size(spriteW * 1.12f, reflH + 1f)
-            )
+            withTransform({
+                translate(left = cx - spriteW * 0.56f, top = by)
+                scale(scaleX = 1f, scaleY = reflH, pivot = Offset.Zero)
+            }) {
+                drawRect(
+                    brush = VehicleDrawCache.reflFadeRivalBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(spriteW * 1.12f, 1f + 1f / reflH)
+                )
+            }
         }
 
         // Motion-echo frame at strike snap peak
@@ -391,16 +505,16 @@ internal fun DrawScope.drawRivalBikePro(
             val bp = 0.72f + abs(sin(timeSec * 5.2f)) * 0.28f
             val crownY = by - spriteH * 1.12f
             drawCircle(Color(0xFFFFC300).copy(alpha = 0.22f * bp), spriteW * 0.56f, Offset(cx, by - spriteH * 0.62f))
-            val crown = Path().apply {
-                moveTo(cx - 10f * s, crownY + 5f * s)
-                lineTo(cx - 12f * s, crownY - 6f * s)
-                lineTo(cx - 4f * s, crownY - 1f * s)
-                lineTo(cx, crownY - 9f * s)
-                lineTo(cx + 4f * s, crownY - 1f * s)
-                lineTo(cx + 12f * s, crownY - 6f * s)
-                lineTo(cx + 10f * s, crownY + 5f * s)
-                close()
-            }
+            val crown = VehicleDrawCache.tempPath
+            crown.reset()
+            crown.moveTo(cx - 10f * s, crownY + 5f * s)
+            crown.lineTo(cx - 12f * s, crownY - 6f * s)
+            crown.lineTo(cx - 4f * s, crownY - 1f * s)
+            crown.lineTo(cx, crownY - 9f * s)
+            crown.lineTo(cx + 4f * s, crownY - 1f * s)
+            crown.lineTo(cx + 12f * s, crownY - 6f * s)
+            crown.lineTo(cx + 10f * s, crownY + 5f * s)
+            crown.close()
             drawPath(crown, Color(0xFFFFD166).copy(alpha = bp))
         }
 
@@ -477,10 +591,7 @@ internal fun DrawScope.drawRivalBikePro(
         val barY = by - spriteH - 12f
         drawRoundRect(Color(0xD80A0D12), Offset(cx - bw * 0.5f, barY), Size(bw, 6.5f), CornerRadius(3f, 3f))
         drawRoundRect(
-            brush = Brush.horizontalGradient(
-                if (rival.isCop) listOf(Color(0xFF2B8CFF), Color(0xFF7BE8FF))
-                else listOf(Color(0xFFE03E2D), Color(0xFFFFA726))
-            ),
+            brush = if (rival.isCop) VehicleDrawCache.rivalHpCopBrush else VehicleDrawCache.rivalHpRiderBrush,
             topLeft = Offset(cx - bw * 0.5f + 1f, barY + 1f),
             size = Size((bw - 2f) * frac, 4.5f),
             cornerRadius = CornerRadius(2f, 2f)
@@ -534,15 +645,22 @@ internal fun DrawScope.drawPlayerBikePro(
     val shadowAlpha = (0.74f - playerY * 0.22f).coerceIn(0.20f, 0.74f)
 
     // Tight grounded contact occlusion shadow directly under the rear tire
-    drawOval(
-        brush = Brush.radialGradient(
-            listOf(Color.Black.copy(alpha = shadowAlpha), Color.Black.copy(alpha = shadowAlpha * 0.26f), Color.Transparent),
-            center = Offset(cx + lean * 6f * s, groundY + 1f * s),
-            radius = spriteW * 0.58f * shadowScale
-        ),
-        topLeft = Offset(cx - spriteW * 0.56f * shadowScale, groundY - 7f * s * shadowScale),
-        size = Size(spriteW * 1.12f * shadowScale, 15f * s * shadowScale)
-    )
+    val pShR = (spriteW * 0.58f * shadowScale).coerceAtLeast(0.5f)
+    val pShCx = cx + lean * 6f * s
+    val pShCy = groundY + 1f * s
+    val pShW = spriteW * 1.12f * shadowScale
+    val pShH = 15f * s * shadowScale
+    withTransform({
+        translate(left = pShCx, top = pShCy)
+        scale(scaleX = pShR, scaleY = pShR, pivot = Offset.Zero)
+    }) {
+        drawOval(
+            brush = VehicleDrawCache.playerShadowBrush,
+            topLeft = Offset((cx - spriteW * 0.56f * shadowScale - pShCx) / pShR, (groundY - 7f * s * shadowScale - pShCy) / pShR),
+            size = Size(pShW / pShR, pShH / pShR),
+            alpha = shadowAlpha
+        )
+    }
 
     // Rear tire slip / drift smoke puffs
     if (playerY <= 0.06f && tireSlip > 0.42f) {
@@ -561,11 +679,19 @@ internal fun DrawScope.drawPlayerBikePro(
 
     val cy = groundY - airLiftPx - (pitch.coerceIn(-1f, 1f) * 4.5f * s)
     if (nitro) {
-        drawOval(
-            brush = Brush.radialGradient(listOf(Color(0xFF4BE3FF).copy(alpha = 0.42f), Color.Transparent)),
-            topLeft = Offset(cx - 56f * s, groundY - 8f * s),
-            size = Size(112f * s, 36f * s)
-        )
+        val nW = 112f * s
+        val nH = 36f * s
+        val nR = (maxOf(nW, nH) * 0.5f).coerceAtLeast(0.5f)
+        withTransform({
+            translate(left = cx, top = groundY - 8f * s + nH * 0.5f)
+            scale(scaleX = nR, scaleY = nR, pivot = Offset.Zero)
+        }) {
+            drawOval(
+                brush = VehicleDrawCache.nitroGroundBrush,
+                topLeft = Offset((-nW * 0.5f) / nR, (-nH * 0.5f) / nR),
+                size = Size(nW / nR, nH / nR)
+            )
+        }
     }
 
     // Subtle aerodynamic slipstream wake ribbons
@@ -606,7 +732,7 @@ internal fun DrawScope.drawPlayerBikePro(
 
     // Grounded inverted planar player bike reflection kept OUTSIDE lean rotate() with smooth asphalt melt fade
     if (reflectionAlpha > 0.04f && playerY <= 0.10f && crashSpin == 0f) {
-        val reflH = (spriteH * 0.36f).coerceAtMost(84f)
+        val reflH = (spriteH * 0.36f).coerceAtMost(84f).coerceAtLeast(1f)
         withTransform({
             scale(scaleX = poseMirrorX, scaleY = -1f, pivot = Offset(cx, groundY))
         }) {
@@ -618,17 +744,16 @@ internal fun DrawScope.drawPlayerBikePro(
                 filterQuality = FilterQuality.Low
             )
         }
-        drawRect(
-            brush = Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.65f to Color(0xFF0E131B).copy(alpha = 0.58f),
-                1f to Color(0xFF0E131B).copy(alpha = 0.90f),
-                startY = groundY,
-                endY = groundY + reflH
-            ),
-            topLeft = Offset(cx - spriteW * 0.58f, groundY),
-            size = Size(spriteW * 1.16f, reflH + 1f)
-        )
+        withTransform({
+            translate(left = cx - spriteW * 0.58f, top = groundY)
+            scale(scaleX = 1f, scaleY = reflH, pivot = Offset.Zero)
+        }) {
+            drawRect(
+                brush = VehicleDrawCache.reflFadeBrush,
+                topLeft = Offset.Zero,
+                size = Size(spriteW * 1.16f, 1f + 1f / reflH)
+            )
+        }
     }
 
     // Authentic 3-phase high-side ejection with RIDERLESS sliding bike & charcoal-suited remount recovery
@@ -664,25 +789,29 @@ internal fun DrawScope.drawPlayerBikePro(
         val paintShade = lerp(bikeColor, Color.Black, 0.48f)
 
         fun drawTreadedWheel(wx: Float, wy: Float, tw: Float, th: Float, knobby: Boolean) {
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    listOf(Color(0xFF0A0C10), Color(0xFF282F3B), Color(0xFF11141A)),
-                    startX = wx,
-                    endX = wx + tw
-                ),
-                topLeft = Offset(wx, wy),
-                size = Size(tw, th),
-                cornerRadius = CornerRadius(tw * 0.28f, tw * 0.28f)
-            )
+            val safeTw = tw.coerceAtLeast(1f)
+            withTransform({
+                translate(left = wx, top = wy)
+                scale(scaleX = safeTw, scaleY = 1f, pivot = Offset.Zero)
+            }) {
+                drawRoundRect(
+                    brush = VehicleDrawCache.tireBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(1f, th),
+                    cornerRadius = CornerRadius(0.28f, tw * 0.28f)
+                )
+            }
             val ribs = if (knobby) 5 else 4
             val stepY = th / (ribs + 1)
+            val ribStroke = (if (knobby) 2.2f else 1.4f) * s
+            val ribDrop = if (knobby) 1.6f * s else 0.8f * s
             for (r in 1..ribs) {
                 val ry = wy + r * stepY
                 drawLine(
                     color = Color(0xFF07080B),
                     start = Offset(wx + tw * 0.15f, ry),
-                    end = Offset(wx + tw * 0.85f, ry + (if (knobby) 1.6f * s else 0.8f * s)),
-                    strokeWidth = (if (knobby) 2.2f else 1.4f) * s,
+                    end = Offset(wx + tw * 0.85f, ry + ribDrop),
+                    strokeWidth = ribStroke,
                     cap = StrokeCap.Round
                 )
             }
@@ -713,9 +842,11 @@ internal fun DrawScope.drawPlayerBikePro(
                 drawTreadedWheel(lx, ty, tireW, tireH, knobby = false)
                 drawTreadedWheel(rx, ty, tireW, tireH, knobby = false)
                 // Sculpted curved wheel arch fenders with specular top crest
-                for (fx in listOf(lx - tireW * 0.08f, rx - tireW * 0.08f)) {
+                val fenderBrush = Brush.verticalGradient(listOf(paintHi, bikeColor, paintShade), ty - 5f * s, ty + tireH * 0.28f)
+                for (idx in 0..1) {
+                    val fx = (if (idx == 0) lx else rx) - tireW * 0.08f
                     drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(paintHi, bikeColor, paintShade), ty - 5f * s, ty + tireH * 0.28f),
+                        brush = fenderBrush,
                         topLeft = Offset(fx, ty - 4f * s),
                         size = Size(tireW * 1.16f, tireH * 0.28f),
                         cornerRadius = CornerRadius(5f * s, 5f * s)
@@ -751,17 +882,23 @@ internal fun DrawScope.drawPlayerBikePro(
             }
             com.satishkumardhule.apexrash.rash.VehicleClass.CRUISER -> {
                 val bagW = spriteW * 0.22f
-                val bagH = spriteH * 0.26f
+                val bagH = (spriteH * 0.26f).coerceAtLeast(1f)
                 val byBag = cy - spriteH * 0.48f
+                val bagCorner = 5.5f * s
                 for (side in -1..1 step 2) {
                     val bx = if (side < 0) cx - spriteW * 0.43f else cx + spriteW * 0.43f - bagW
                     // Contoured leather saddlebag body + flap bevel + metallic chrome buckle clasp
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF3E312B), Color(0xFF211A16), Color(0xFF0E0B09)), byBag, byBag + bagH),
-                        topLeft = Offset(bx, byBag),
-                        size = Size(bagW, bagH),
-                        cornerRadius = CornerRadius(5.5f * s, 5.5f * s)
-                    )
+                    withTransform({
+                        translate(left = bx, top = byBag)
+                        scale(scaleX = 1f, scaleY = bagH, pivot = Offset.Zero)
+                    }) {
+                        drawRoundRect(
+                            brush = VehicleDrawCache.leatherBagBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(bagW, 1f),
+                            cornerRadius = CornerRadius(bagCorner, bagCorner / bagH)
+                        )
+                    }
                     drawRoundRect(
                         color = Color(0xFF5A473E).copy(alpha = 0.55f),
                         topLeft = Offset(bx + 1.5f * s, byBag + 1.5f * s),
@@ -770,7 +907,7 @@ internal fun DrawScope.drawPlayerBikePro(
                         style = Stroke(width = (1.1f * s).coerceAtLeast(0.8f))
                     )
                     drawRoundRect(
-                        brush = Brush.linearGradient(listOf(Color(0xFFF1F5F9), Color(0xFF8B97A8))),
+                        brush = VehicleDrawCache.buckleBrush,
                         topLeft = Offset(bx + bagW * 0.36f, byBag + bagH * 0.36f),
                         size = Size(bagW * 0.28f, bagH * 0.16f),
                         cornerRadius = CornerRadius(1.5f * s, 1.5f * s)
@@ -788,22 +925,30 @@ internal fun DrawScope.drawPlayerBikePro(
             }
             com.satishkumardhule.apexrash.rash.VehicleClass.INTERCEPTOR -> {
                 val py = cy - spriteH * 0.51f
+                val ph = (spriteH * 0.16f).coerceAtLeast(1f)
+                val pCorner = 4f * s
                 // Hard-shell molded pursuit saddle panniers + lightbar housing
                 for (side in -1..1 step 2) {
                     val px = if (side < 0) cx - spriteW * 0.42f else cx + spriteW * 0.20f
                     val pw = spriteW * 0.22f
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF0F172A)), py, py + spriteH * 0.16f),
-                        topLeft = Offset(px, py),
-                        size = Size(pw, spriteH * 0.16f),
-                        cornerRadius = CornerRadius(4f * s, 4f * s)
-                    )
+                    withTransform({
+                        translate(left = px, top = py)
+                        scale(scaleX = 1f, scaleY = ph, pivot = Offset.Zero)
+                    }) {
+                        drawRoundRect(
+                            brush = VehicleDrawCache.pannierBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(pw, 1f),
+                            cornerRadius = CornerRadius(pCorner, pCorner / ph)
+                        )
+                    }
                     drawLine(Color(0xFFE2E8F0).copy(alpha = 0.72f), Offset(px + 2f * s, py + 3f * s), Offset(px + pw - 2f * s, py + 3f * s), (1.3f * s).coerceAtLeast(1f))
                 }
                 val barY = cy - spriteH * 0.55f
                 drawRoundRect(Color(0xFF0D131D), Offset(cx - spriteW * 0.33f, barY - 4f * s), Size(spriteW * 0.66f, 8f * s), CornerRadius(3f * s, 3f * s))
-                val strobeLeft = if (sin(timeSec * 16f) > 0f) Color(0xFFFF2442) else Color(0xFF3B82F6)
-                val strobeRight = if (sin(timeSec * 16f) > 0f) Color(0xFF3B82F6) else Color(0xFFFF2442)
+                val strobeOn = sin(timeSec * 16f) > 0f
+                val strobeLeft = if (strobeOn) Color(0xFFFF2442) else Color(0xFF3B82F6)
+                val strobeRight = if (strobeOn) Color(0xFF3B82F6) else Color(0xFFFF2442)
                 drawCircle(strobeLeft.copy(alpha = 0.62f), 8.5f * s, Offset(cx - spriteW * 0.22f, barY))
                 drawCircle(strobeRight.copy(alpha = 0.62f), 8.5f * s, Offset(cx + spriteW * 0.22f, barY))
                 drawRoundRect(strobeLeft, Offset(cx - spriteW * 0.30f, barY - 2.4f * s), Size(spriteW * 0.24f, 4.8f * s), CornerRadius(2f * s, 2f * s))
@@ -843,8 +988,7 @@ internal fun DrawScope.drawPlayerBikePro(
         // Dual Nitro afterburner cones positioned at the twin titanium exhausts
         if (nitro) {
             val flicker = 0.90f + abs(sin(timeSec * 28f)) * 0.25f
-            val flameBrush = Brush.verticalGradient(listOf(Color(0xFFEAFBFF), Color(0xFF39D2FF), Color(0x00114DFF)))
-            val outerFlame = tempPath ?: Path()
+            val outerFlame = tempPath ?: VehicleDrawCache.tempPath
             for (side in -1..1 step 2) {
                 val ox = side * spriteW * 0.125f
                 val exY = cy - spriteH * 0.50f
@@ -853,14 +997,14 @@ internal fun DrawScope.drawPlayerBikePro(
                 outerFlame.lineTo(cx + ox + 7.5f * s, exY)
                 outerFlame.lineTo(cx + ox, exY + 52f * s * flicker)
                 outerFlame.close()
-                drawPath(outerFlame, flameBrush)
+                drawPath(outerFlame, VehicleDrawCache.nitroFlameBrush)
             }
         }
 
         // Studio 3D CGI transparent bike + rider tinted smoothly into the active track's sunlight & vehicle class livery
         val effectiveTint = envTint ?: bikeColor.copy(alpha = 1f)
         val playerLightFilter = if (vClass == com.satishkumardhule.apexrash.rash.VehicleClass.SPORTBIKE && bikeSpec?.id == 0) {
-            envTint?.let { ColorFilter.tint(it, BlendMode.Modulate) }
+            envTint?.let { VehicleDrawCache.modulateFilterFor(it) }
         } else {
             val mixCol = androidx.compose.ui.graphics.lerp(effectiveTint, bikeColor, 0.22f)
             ColorFilter.tint(mixCol, BlendMode.Modulate)

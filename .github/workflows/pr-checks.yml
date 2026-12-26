@@ -20,13 +20,14 @@ jobs:
   pr-guards:
     name: Title, Secret & Asset Guards
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
 
     steps:
       - name: Checkout repository
         id: checkout
         uses: actions/checkout@v4
         with:
+          # Full history ensures merge-base resolution for `git diff BASE_SHA...HEAD`.
           fetch-depth: 0
 
       - name: Validate conventional PR title

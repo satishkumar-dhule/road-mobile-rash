@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.satishkumardhule.apexrash.rash.RashBiome
@@ -19,6 +20,53 @@ import com.satishkumardhule.apexrash.rash.RashWeather
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+
+private object SceneryDrawCache {
+    val fallbackPath = Path()
+    val lampConeBrush = Brush.verticalGradient(
+        listOf(Color(0x2EFFD87A), Color(0x0AFFD87A), Color.Transparent),
+        startY = 0f,
+        endY = 1f
+    )
+    val gantryPillarLeftBrush = Brush.horizontalGradient(
+        listOf(Color(0xFF14181F), Color(0xFF475263), Color(0xFF1B2029)),
+        startX = 0f,
+        endX = 1f
+    )
+    val gantryPillarRightBrush = Brush.horizontalGradient(
+        listOf(Color(0xFF1B2029), Color(0xFF475263), Color(0xFF14181F)),
+        startX = 0f,
+        endX = 1f
+    )
+    val gantrySignBrush = Brush.verticalGradient(
+        listOf(Color(0xFF1D7A52), Color(0xFF0E442D)),
+        startY = 0f,
+        endY = 1f
+    )
+    val rainCol0 = Color(0xFFCAE9FF).copy(alpha = 0.24f)
+    val rainCol1 = Color(0xFFCAE9FF).copy(alpha = 0.32f)
+    val rainCol2 = Color(0xFFCAE9FF).copy(alpha = 0.40f)
+    val snowCol = Color(0xFFEAF6FF).copy(alpha = 0.55f)
+    val dustCol = Color(0xFFFFCF86).copy(alpha = 0.22f)
+
+    private var lastSunColor: Color = Color.Unspecified
+    private var lastSunAlpha: Float = -1f
+    private var cachedSunRayBrush: Brush? = null
+
+    fun sunRayBrushFor(sunColor: Color, sunAlpha: Float): Brush {
+        val existing = cachedSunRayBrush
+        if (existing != null && sunColor == lastSunColor && sunAlpha == lastSunAlpha) return existing
+        val b = Brush.verticalGradient(
+            listOf(Color.Transparent, sunColor.copy(alpha = sunAlpha)),
+            startY = 0f,
+            endY = 1f
+        )
+        lastSunColor = sunColor
+        lastSunAlpha = sunAlpha
+        cachedSunRayBrush = b
+        return b
+    }
+}
 
 internal fun DrawScope.drawParallaxVista(
     w: Float,
@@ -41,36 +89,41 @@ internal fun DrawScope.drawParallaxVista(
     if (!biome.isNight || biome.weather == RashWeather.RAIN) {
         val sunX = (w * 0.62f + skyOffset * 28f).coerceIn(w * 0.15f, w * 0.85f)
         val sunAlpha = if (biome.isNight) 0.06f else 0.09f
-        val rayBrush = Brush.verticalGradient(
-            listOf(Color.Transparent, biome.sunColor.copy(alpha = sunAlpha)),
-            startY = horizonY - w * 0.55f,
-            endY = horizonY
-        )
-        for (k in 0..4) {
-            val spread = (k - 2) * w * 0.14f
-            tempPath.reset()
-            tempPath.moveTo(sunX - 18f, horizonY)
-            tempPath.lineTo(sunX + 18f, horizonY)
-            tempPath.lineTo(sunX + spread + w * 0.08f, horizonY - w * 0.55f)
-            tempPath.lineTo(sunX + spread - w * 0.08f, horizonY - w * 0.55f)
-            tempPath.close()
-            drawPath(tempPath, rayBrush)
+        val rayBrush = SceneryDrawCache.sunRayBrushFor(biome.sunColor, sunAlpha)
+        val raySpanY = (w * 0.55f).coerceAtLeast(1f)
+        val rayTopY = horizonY - raySpanY
+        withTransform({
+            translate(left = 0f, top = rayTopY)
+            scale(scaleX = 1f, scaleY = raySpanY, pivot = Offset.Zero)
+        }) {
+            for (k in 0..4) {
+                val spread = (k - 2) * w * 0.14f
+                tempPath.reset()
+                tempPath.moveTo(sunX - 18f, 1f)
+                tempPath.lineTo(sunX + 18f, 1f)
+                tempPath.lineTo(sunX + spread + w * 0.08f, 0f)
+                tempPath.lineTo(sunX + spread - w * 0.08f, 0f)
+                tempPath.close()
+                drawPath(tempPath, rayBrush)
+            }
         }
     }
 
     // 2. Far parallax ridge silhouette (0.16x curve scroll)
-    val farShift = ((skyOffset * 38f) - playerX * 12f)
+    val farShift = (skyOffset * 38f) - playerX * 12f
+    val step = w / 8f
+    val farShiftMod = farShift % step
+    val farShiftIdx = (farShift / step).toInt()
     tempPath.reset()
     tempPath.moveTo(-120f, horizonY + 8f)
-    val step = w / 8f
     for (i in -2..11) {
-        val px = i * step + (farShift % step)
-        val idx = ((i - (farShift / step).toInt()) % 12 + 12) % 12
+        val px = i * step + farShiftMod
+        val idx = ((i - farShiftIdx) % 12 + 12) % 12
         val peakH = when {
             isDesert -> w * (0.05f + (if (idx % 3 == 0) 0.075f else 0.025f)) // flat desert mesas
             isSnow -> w * (0.06f + (idx % 4) * 0.042f)                        // soaring alpine peaks
             isUrban -> w * (0.035f + ((idx * 7) % 5) * 0.028f)                // distant city skyline
-            else -> w * (0.04f + abs(sin(idx * 1.1f).toFloat()) * 0.065f)
+            else -> w * (0.04f + abs(sin(idx * 1.1f)) * 0.065f)
         }
         if (isDesert) {
             tempPath.lineTo(px - step * 0.35f, horizonY - peakH)
@@ -91,8 +144,8 @@ internal fun DrawScope.drawParallaxVista(
     if (isSnow) {
         val snowCol = Color(0xFFDCEBF5).copy(alpha = 0.55f)
         for (i in -1..10) {
-            val px = i * step + (farShift % step)
-            val idx = ((i - (farShift / step).toInt()) % 12 + 12) % 12
+            val px = i * step + farShiftMod
+            val idx = ((i - farShiftIdx) % 12 + 12) % 12
             val peakH = w * (0.06f + (idx % 4) * 0.042f)
             if (peakH > w * 0.11f) {
                 tempPath.reset()
@@ -106,13 +159,15 @@ internal fun DrawScope.drawParallaxVista(
     }
 
     // 4. Mid-ground parallax silhouette with glowing skyline windows on urban night tracks!
-    val nearShift = ((skyOffset * 76f) - playerX * 22f)
+    val nearShift = (skyOffset * 76f) - playerX * 22f
     val nearStep = w / 6f
+    val nearShiftMod = nearShift % nearStep
+    val nearShiftIdx = (nearShift / nearStep).toInt()
     tempPath.reset()
     tempPath.moveTo(-140f, horizonY + 12f)
     for (i in -2..9) {
-        val px = i * nearStep + (nearShift % nearStep)
-        val idx = ((i - (nearShift / nearStep).toInt()) % 10 + 10) % 10
+        val px = i * nearStep + nearShiftMod
+        val idx = ((i - nearShiftIdx) % 10 + 10) % 10
         val ridgeH = w * (0.025f + ((idx * 3) % 4) * 0.022f)
         if (isUrban) {
             tempPath.lineTo(px, horizonY - ridgeH)
@@ -126,17 +181,18 @@ internal fun DrawScope.drawParallaxVista(
     tempPath.close()
     drawPath(tempPath, color = biome.mountainNear.copy(alpha = 0.78f))
     if (biome.isNight && isUrban) {
-        val winCol = if (track.accent.red < 0.45f && track.accent.blue > 0.65f) Color(0xFF4BE3FF) else Color(0xFFFFC95C)
+        val winCol = (if (track.accent.red < 0.45f && track.accent.blue > 0.65f) Color(0xFF4BE3FF) else Color(0xFFFFC95C)).copy(alpha = 0.35f)
+        val winSize = Size(4f, 3f)
         for (i in -1..8) {
-            val px = i * nearStep + (nearShift % nearStep)
-            val idx = ((i - (nearShift / nearStep).toInt()) % 10 + 10) % 10
+            val px = i * nearStep + nearShiftMod
+            val idx = ((i - nearShiftIdx) % 10 + 10) % 10
             if (idx % 2 == 0) {
                 val ridgeH = w * (0.025f + ((idx * 3) % 4) * 0.022f)
                 for (wy in 0..2) {
                     drawRect(
-                        winCol.copy(alpha = 0.35f),
+                        winCol,
                         Offset(px + 8f + wy * 10f, horizonY - ridgeH + 6f + wy * 7f),
-                        Size(4f, 3f)
+                        winSize
                     )
                 }
             }
@@ -158,15 +214,23 @@ internal fun DrawScope.drawWeatherParticles(
     when (weather) {
         RashWeather.RAIN -> {
             val count = 42
+            val dx = lean * -10f - 4f
+            val windX = timeSec * (110f - lean * 240f)
+            val fallY = timeSec * (920f * speedFactor)
             for (i in 0 until count) {
                 val seed = i * 73.13f
-                val fx = ((seed * 19.7f + timeSec * (110f - lean * 240f)) % w + w) % w
-                val fy = ((seed * 31.3f + timeSec * (920f * speedFactor)) % h + h) % h
+                val fx = ((seed * 19.7f + windX) % w + w) % w
+                val fy = ((seed * 31.3f + fallY) % h + h) % h
                 val len = 18f + (i % 4) * 8f
+                val col = when (i % 3) {
+                    0 -> SceneryDrawCache.rainCol0
+                    1 -> SceneryDrawCache.rainCol1
+                    else -> SceneryDrawCache.rainCol2
+                }
                 drawLine(
-                    color = Color(0xFFCAE9FF).copy(alpha = 0.24f + (i % 3) * 0.08f),
+                    color = col,
                     start = Offset(fx, fy),
-                    end = Offset(fx + lean * -10f - 4f, fy + len),
+                    end = Offset(fx + dx, fy + len),
                     strokeWidth = 1.6f,
                     cap = StrokeCap.Round
                 )
@@ -174,21 +238,23 @@ internal fun DrawScope.drawWeatherParticles(
         }
         RashWeather.SNOW -> {
             val count = 34
+            val windShift = lean * timeSec * 40f
             for (i in 0 until count) {
                 val seed = i * 51.7f
-                val fx = ((seed * 23.1f + sin(timeSec * 1.4f + i) * 32f - lean * timeSec * 40f) % w + w) % w
+                val fx = ((seed * 23.1f + sin(timeSec * 1.4f + i) * 32f - windShift) % w + w) % w
                 val fy = ((seed * 17.9f + timeSec * (180f + (i % 4) * 38f) * speedFactor) % h + h) % h
                 val r = 2.0f + (i % 3) * 1.4f
-                drawCircle(Color(0xFFEAF6FF).copy(alpha = 0.55f), r, Offset(fx, fy))
+                drawCircle(SceneryDrawCache.snowCol, r, Offset(fx, fy))
             }
         }
         RashWeather.DUST -> {
             val count = 20
+            val bandH = h * 0.48f
             for (i in 0 until count) {
                 val seed = i * 41.3f
                 val fx = ((seed * 27.3f + timeSec * (240f + (i % 3) * 70f)) % w + w) % w
-                val fy = h * 0.42f + (((seed * 13.7f + sin(timeSec + i) * 18f) % (h * 0.48f)) + h * 0.48f) % (h * 0.48f)
-                drawCircle(Color(0xFFFFCF86).copy(alpha = 0.22f), 2.5f + (i % 3) * 2.2f, Offset(fx, fy))
+                val fy = h * 0.42f + (((seed * 13.7f + sin(timeSec + i) * 18f) % bandH) + bandH) % bandH
+                drawCircle(SceneryDrawCache.dustCol, 2.5f + (i % 3) * 2.2f, Offset(fx, fy))
             }
         }
         RashWeather.CLEAR -> Unit
@@ -218,7 +284,7 @@ internal fun DrawScope.drawCornerChevron(
     // Bright reflective yellow chevron arrow pointing INTO the curve (-side)
     val dir = -side.toFloat()
     val midY = by - boardH * 0.5f
-    val arrow = tempPath ?: Path()
+    val arrow = tempPath ?: SceneryDrawCache.fallbackPath
     arrow.reset()
     arrow.moveTo(baseX - dir * boardW * 0.28f, by - boardH * 0.85f)
     arrow.lineTo(baseX + dir * boardW * 0.16f, by - boardH * 0.85f)
@@ -284,7 +350,7 @@ internal fun DrawScope.drawRoadsidePropMetric(
             val lean = side * 1.55f * ppm
             val topX = baseX + lean
             val topY = baseY - trunkH
-            val path = tempPath ?: Path()
+            val path = tempPath ?: SceneryDrawCache.fallbackPath
             // Curved tapered bark trunk (shadow edge + sunlit side)
             val trunkDark = mixFog(if (isNight) Color(0xFF1F1814) else Color(0xFF473120))
             val trunkLit = mixFog(if (isNight) Color(0xFF33261F) else Color(0xFF7D583B))
@@ -302,11 +368,13 @@ internal fun DrawScope.drawRoadsidePropMetric(
             val frondLit = mixFog(if (isNight) Color(0xFF193627) else Color(0xFF387542))
             for (k in 0..8) {
                 val a = k * (2.0 * Math.PI / 9.0) + (segIndex % 3) * 0.25
+                val cosA = cos(a).toFloat()
+                val sinA = sin(a).toFloat()
                 val reach = (3.0f + (k % 2) * 0.7f) * ppm
-                val ex = topX + cos(a).toFloat() * reach
-                val ey = topY + sin(a).toFloat() * (1.25f * ppm) + 1.45f * ppm
-                val ctrlX = topX + cos(a).toFloat() * (reach * 0.52f)
-                val ctrlY = topY - 1.35f * ppm + sin(a).toFloat() * (0.45f * ppm)
+                val ex = topX + cosA * reach
+                val ey = topY + sinA * (1.25f * ppm) + 1.45f * ppm
+                val ctrlX = topX + cosA * (reach * 0.52f)
+                val ctrlY = topY - 1.35f * ppm + sinA * (0.45f * ppm)
                 path.reset()
                 path.moveTo(topX, topY)
                 path.quadraticTo(ctrlX, ctrlY, ex, ey)
@@ -322,7 +390,7 @@ internal fun DrawScope.drawRoadsidePropMetric(
                 Offset(baseX - 0.34f * ppm, baseY - totalH * 0.18f),
                 Size(0.68f * ppm, totalH * 0.18f)
             )
-            val tri = tempPath ?: Path()
+            val tri = tempPath ?: SceneryDrawCache.fallbackPath
             val deepNeedle = mixFog(if (isNight) Color(0xFF0E1D18) else Color(0xFF143124))
             val litNeedle = mixFog(if (isNight) Color(0xFF1A332A) else Color(0xFF28593F))
             val snowRim = mixFog(Color(0xFFD6E8F2))
@@ -379,7 +447,7 @@ internal fun DrawScope.drawRoadsidePropMetric(
         RashPropKind.ROCK -> {
             val rh = MetricDims.ROCK_H * ppm
             val rw = rh * 1.65f
-            val p = tempPath ?: Path()
+            val p = tempPath ?: SceneryDrawCache.fallbackPath
             // Multi-faceted angular boulder silhouette
             p.reset()
             p.moveTo(baseX - rw * 0.52f, baseY)
@@ -401,7 +469,7 @@ internal fun DrawScope.drawRoadsidePropMetric(
         RashPropKind.BUTTE -> {
             val bh = 18.5f * ppm
             val bw = 17.5f * ppm
-            val p = tempPath ?: Path()
+            val p = tempPath ?: SceneryDrawCache.fallbackPath
             p.reset()
             p.moveTo(baseX - bw * 0.58f, baseY)
             p.lineTo(baseX - bw * 0.40f, baseY - bh * 0.68f)
@@ -439,17 +507,20 @@ internal fun DrawScope.drawRoadsidePropMetric(
             drawLine(mixFog(Color(0xFF6B7787)), Offset(baseX, baseY - h), armEnd, strokeWidth = (0.22f * ppm).coerceAtLeast(1f))
             val bulbColor = if (isNight) Color(0xFFFFD87A) else Color(0xFFFFEAB0)
             if (isNight && ppm > 2.0f) {
-                val cone = tempPath ?: Path()
+                val cone = tempPath ?: SceneryDrawCache.fallbackPath
+                val coneH = (baseY - armEnd.y).coerceAtLeast(1f)
                 cone.reset()
-                cone.moveTo(armEnd.x - 0.30f * ppm, armEnd.y)
-                cone.lineTo(armEnd.x + 0.30f * ppm, armEnd.y)
-                cone.lineTo(armEnd.x + 3.4f * ppm, baseY)
-                cone.lineTo(armEnd.x - 3.4f * ppm, baseY)
+                cone.moveTo(armEnd.x - 0.30f * ppm, 0f)
+                cone.lineTo(armEnd.x + 0.30f * ppm, 0f)
+                cone.lineTo(armEnd.x + 3.4f * ppm, 1f)
+                cone.lineTo(armEnd.x - 3.4f * ppm, 1f)
                 cone.close()
-                drawPath(
-                    cone,
-                    Brush.verticalGradient(listOf(Color(0x2EFFD87A), Color(0x0AFFD87A), Color.Transparent), armEnd.y, baseY)
-                )
+                withTransform({
+                    translate(left = 0f, top = armEnd.y)
+                    scale(scaleX = 1f, scaleY = coneH, pivot = Offset.Zero)
+                }) {
+                    drawPath(cone, SceneryDrawCache.lampConeBrush)
+                }
             }
             val glowBase = (if (isNight) 0.26f else 0.11f) * (1f - fog * 0.65f)
             drawCircle(bulbColor.copy(alpha = glowBase * 0.42f), 2.4f * ppm, armEnd)
@@ -496,21 +567,30 @@ internal fun DrawScope.drawRoadsidePropMetric(
                 Size(sw, sh)
             )
             // Tiered seating rows with subtle spectator color dots
+            val rowCol = mixFog(Color(0xFF475366))
+            val rowStroke = (0.26f * ppmBase).coerceAtLeast(1f)
             for (r in 0..3) {
                 val ry = baseY - sh * (0.20f + r * 0.19f)
-                drawLine(mixFog(Color(0xFF475366)), Offset(baseX - sw * 0.46f, ry), Offset(baseX + sw * 0.46f, ry), (0.26f * ppmBase).coerceAtLeast(1f))
+                drawLine(rowCol, Offset(baseX - sw * 0.46f, ry), Offset(baseX + sw * 0.46f, ry), rowStroke)
             }
             // Angled steel canopy roof + truss support struts
             val roofCol = mixFog(Color(0xFFDCE4EF))
             drawRect(mixFog(Color(0xFF11151C)), Offset(baseX - sw * 0.56f, baseY - sh * 1.15f), Size(sw * 1.12f, sh * 0.24f))
             drawRect(roofCol, Offset(baseX - sw * 0.56f, baseY - sh * 1.18f), Size(sw * 1.12f, sh * 0.10f))
             val trussStroke = (0.14f * ppmBase).coerceAtLeast(1f)
-            drawLine(mixFog(Color(0xFF5D6A7D)), Offset(baseX - sw * 0.44f, baseY - sh * 0.92f), Offset(baseX - sw * 0.36f, baseY - sh), trussStroke)
-            drawLine(mixFog(Color(0xFF5D6A7D)), Offset(baseX + sw * 0.44f, baseY - sh * 0.92f), Offset(baseX + sw * 0.36f, baseY - sh), trussStroke)
+            val trussCol = mixFog(Color(0xFF5D6A7D))
+            drawLine(trussCol, Offset(baseX - sw * 0.44f, baseY - sh * 0.92f), Offset(baseX - sw * 0.36f, baseY - sh), trussStroke)
+            drawLine(trussCol, Offset(baseX + sw * 0.44f, baseY - sh * 0.92f), Offset(baseX + sw * 0.36f, baseY - sh), trussStroke)
             // Floodlight towers
-            for (lx in listOf(-sw * 0.40f, sw * 0.40f)) {
-                drawCircle(Color(0xFFFFF4C7).copy(alpha = 0.38f * (1f - fog * 0.6f)), (1.10f * ppmBase).coerceAtLeast(2.2f), Offset(baseX + lx, baseY - sh * 1.26f))
-                drawCircle(Color(0xFFFFF4C7).copy(alpha = 1f - fog * 0.6f), (0.45f * ppmBase).coerceAtLeast(1.5f), Offset(baseX + lx, baseY - sh * 1.26f))
+            val floodGlowCol = Color(0xFFFFF4C7).copy(alpha = 0.38f * (1f - fog * 0.6f))
+            val floodCoreCol = Color(0xFFFFF4C7).copy(alpha = 1f - fog * 0.6f)
+            val floodGlowR = (1.10f * ppmBase).coerceAtLeast(2.2f)
+            val floodCoreR = (0.45f * ppmBase).coerceAtLeast(1.5f)
+            for (fs in -1..1 step 2) {
+                val lx = fs * sw * 0.40f
+                val center = Offset(baseX + lx, baseY - sh * 1.26f)
+                drawCircle(floodGlowCol, floodGlowR, center)
+                drawCircle(floodCoreCol, floodCoreR, center)
             }
         }
         RashPropKind.TUNNEL_ARCH -> {
@@ -538,17 +618,23 @@ internal fun DrawScope.drawRoadsidePropMetric(
             val spanW = rightX - leftX - 0.8f * ppmBase
             val segs = 12
             val segW = spanW / segs
+            val warnAmber = mixFog(Color(0xFFFFC107))
+            val warnDark = mixFog(Color(0xFF15161A))
             for (s in 0 until segs) {
                 drawRect(
-                    mixFog(if (s % 2 == 0) Color(0xFFFFC107) else Color(0xFF15161A)),
+                    if (s % 2 == 0) warnAmber else warnDark,
                     Offset(leftX + 0.4f * ppmBase + s * segW, baseY - portalH * 0.94f),
                     Size(segW + 0.5f, 0.38f * ppmBase)
                 )
             }
             // Twin recessed sodium vapor tunnel lamps
-            for (lx in listOf(-3.5f, 3.5f)) {
-                drawRect(mixFog(Color(0xFF121418)), Offset(roadCenterX + lx * ppmBase - 0.85f * ppmBase, baseY - portalH * 0.88f), Size(1.7f * ppmBase, 0.45f * ppmBase))
-                drawCircle(Color(0xFFFFB74D).copy(alpha = 0.78f * (1f - fog * 0.5f)), (0.62f * ppmBase).coerceAtLeast(1.8f), Offset(roadCenterX + lx * ppmBase, baseY - portalH * 0.82f))
+            val lampBoxCol = mixFog(Color(0xFF121418))
+            val lampGlowCol = Color(0xFFFFB74D).copy(alpha = 0.78f * (1f - fog * 0.5f))
+            val lampR = (0.62f * ppmBase).coerceAtLeast(1.8f)
+            for (ls in -1..1 step 2) {
+                val lx = ls * 3.5f
+                drawRect(lampBoxCol, Offset(roadCenterX + lx * ppmBase - 0.85f * ppmBase, baseY - portalH * 0.88f), Size(1.7f * ppmBase, 0.45f * ppmBase))
+                drawCircle(lampGlowCol, lampR, Offset(roadCenterX + lx * ppmBase, baseY - portalH * 0.82f))
             }
         }
         RashPropKind.BRIDGE_TOWER -> {
@@ -562,8 +648,9 @@ internal fun DrawScope.drawRoadsidePropMetric(
             // Pylons with 3D directional shading + concrete pier caissons
             drawRect(Brush.horizontalGradient(listOf(steelDark, steelHi, steelCol), leftX - pylonW * 0.5f, leftX + pylonW * 0.5f), Offset(leftX - pylonW * 0.5f, baseY - towerH), Size(pylonW, towerH))
             drawRect(Brush.horizontalGradient(listOf(steelCol, steelHi, steelDark), rightX - pylonW * 0.5f, rightX + pylonW * 0.5f), Offset(rightX - pylonW * 0.5f, baseY - towerH), Size(pylonW, towerH))
-            drawRect(mixFog(Color(0xFF474E59)), Offset(leftX - pylonW * 0.85f, baseY - 2.2f * ppmBase), Size(pylonW * 1.7f, 2.2f * ppmBase))
-            drawRect(mixFog(Color(0xFF474E59)), Offset(rightX - pylonW * 0.85f, baseY - 2.2f * ppmBase), Size(pylonW * 1.7f, 2.2f * ppmBase))
+            val pierCol = mixFog(Color(0xFF474E59))
+            drawRect(pierCol, Offset(leftX - pylonW * 0.85f, baseY - 2.2f * ppmBase), Size(pylonW * 1.7f, 2.2f * ppmBase))
+            drawRect(pierCol, Offset(rightX - pylonW * 0.85f, baseY - 2.2f * ppmBase), Size(pylonW * 1.7f, 2.2f * ppmBase))
             // Upper & lower crossbeams + diagonal steel X-bracing
             drawRect(steelCol, Offset(leftX, baseY - towerH * 0.92f), Size(rightX - leftX, 0.95f * ppmBase))
             drawRect(steelCol, Offset(leftX, baseY - towerH * 0.58f), Size(rightX - leftX, 0.85f * ppmBase))
@@ -571,8 +658,10 @@ internal fun DrawScope.drawRoadsidePropMetric(
             drawLine(steelDark, Offset(leftX + pylonW * 0.3f, baseY - towerH * 0.88f), Offset(rightX - pylonW * 0.3f, baseY - towerH * 0.58f), braceStroke)
             drawLine(steelCol, Offset(rightX - pylonW * 0.3f, baseY - towerH * 0.88f), Offset(leftX + pylonW * 0.3f, baseY - towerH * 0.58f), braceStroke)
             // Aviation warning strobe housings on pylon peaks
-            drawCircle(Color(0xFFFF2442).copy(alpha = 0.60f * (1f - fog * 0.5f)), (0.90f * ppmBase).coerceAtLeast(1.5f), Offset(leftX, baseY - towerH))
-            drawCircle(Color(0xFFFF2442).copy(alpha = 0.60f * (1f - fog * 0.5f)), (0.90f * ppmBase).coerceAtLeast(1.5f), Offset(rightX, baseY - towerH))
+            val avCol = Color(0xFFFF2442).copy(alpha = 0.60f * (1f - fog * 0.5f))
+            val avR = (0.90f * ppmBase).coerceAtLeast(1.5f)
+            drawCircle(avCol, avR, Offset(leftX, baseY - towerH))
+            drawCircle(avCol, avR, Offset(rightX, baseY - towerH))
             val cableStroke = (0.16f * ppmBase).coerceAtLeast(1f)
             val cableCol = mixFog(Color(0xFFCBD5E1)).copy(alpha = 0.72f * (1f - fog * 0.5f))
             drawLine(cableCol, Offset(leftX, baseY - towerH * 0.92f), Offset(leftX - 10f * ppmBase, baseY - 0.8f * ppmBase), cableStroke)
@@ -596,14 +685,25 @@ internal fun DrawScope.drawHighwayGantryMetric(
     val rightX = roadCenterX + 9.2f * ppm
     val beamBottomY = screenY - MetricDims.GANTRY_CLEARANCE * ppm
     val beamH = 1.65f * ppm
-    val pillarW = 0.68f * ppm
+    val pillarW = (0.68f * ppm).coerceAtLeast(1f)
+    val pillarH = screenY - beamBottomY
 
     // Cast road shadow beneath gantry overhead span
     drawRect(Color(0x38000000), Offset(leftX, screenY - 0.25f * ppm), Size(rightX - leftX, 0.52f * ppm))
 
     // Shaded steel stanchions with safety-yellow concrete base collars
-    drawRect(Brush.horizontalGradient(listOf(Color(0xFF14181F), Color(0xFF475263), Color(0xFF1B2029)), leftX, leftX + pillarW), Offset(leftX, beamBottomY), Size(pillarW, screenY - beamBottomY))
-    drawRect(Brush.horizontalGradient(listOf(Color(0xFF1B2029), Color(0xFF475263), Color(0xFF14181F)), rightX - pillarW, rightX), Offset(rightX - pillarW, beamBottomY), Size(pillarW, screenY - beamBottomY))
+    withTransform({
+        translate(left = leftX, top = beamBottomY)
+        scale(scaleX = pillarW, scaleY = 1f, pivot = Offset.Zero)
+    }) {
+        drawRect(SceneryDrawCache.gantryPillarLeftBrush, Offset.Zero, Size(1f, pillarH))
+    }
+    withTransform({
+        translate(left = rightX - pillarW, top = beamBottomY)
+        scale(scaleX = pillarW, scaleY = 1f, pivot = Offset.Zero)
+    }) {
+        drawRect(SceneryDrawCache.gantryPillarRightBrush, Offset.Zero, Size(1f, pillarH))
+    }
     drawRect(Color(0xFFE0A81B), Offset(leftX - 0.14f * ppm, screenY - 1.1f * ppm), Size(pillarW + 0.28f * ppm, 1.1f * ppm))
     drawRect(Color(0xFFE0A81B), Offset(rightX - pillarW - 0.14f * ppm, screenY - 1.1f * ppm), Size(pillarW + 0.28f * ppm, 1.1f * ppm))
 
@@ -634,20 +734,26 @@ internal fun DrawScope.drawHighwayGantryMetric(
     } else {
         val midX = (leftX + rightX) * 0.5f
         val panelW = 5.6f * ppm
-        val panelH = beamH * 0.64f
+        val panelH = (beamH * 0.64f).coerceAtLeast(1f)
         val panelY = beamBottomY - beamH * 0.66f
+        val cornerR = 0.16f * ppm
         // Beveled reflective highway sign panel with silver border & lane arrows
-        drawRoundRect(
-            Brush.verticalGradient(listOf(Color(0xFF1D7A52), Color(0xFF0E442D)), panelY, panelY + panelH),
-            Offset(midX - panelW * 0.5f, panelY),
-            Size(panelW, panelH),
-            CornerRadius(0.16f * ppm, 0.16f * ppm)
-        )
+        withTransform({
+            translate(left = midX - panelW * 0.5f, top = panelY)
+            scale(scaleX = 1f, scaleY = panelH, pivot = Offset.Zero)
+        }) {
+            drawRoundRect(
+                SceneryDrawCache.gantrySignBrush,
+                Offset.Zero,
+                Size(panelW, 1f),
+                CornerRadius(cornerR, cornerR / panelH)
+            )
+        }
         drawRoundRect(
             Color(0xFFDDE5EE),
             Offset(midX - panelW * 0.5f, panelY),
             Size(panelW, panelH),
-            CornerRadius(0.16f * ppm, 0.16f * ppm),
+            CornerRadius(cornerR, cornerR),
             style = Stroke(width = (0.08f * ppm).coerceAtLeast(1f))
         )
         drawRect(Color.White.copy(alpha = 0.88f), Offset(midX - panelW * 0.34f, panelY + panelH * 0.30f), Size(panelW * 0.68f, panelH * 0.18f))

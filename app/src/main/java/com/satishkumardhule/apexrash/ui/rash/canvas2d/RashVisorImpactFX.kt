@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -22,6 +23,16 @@ internal class VisorCrackCache {
     val zone1 = Path() // Primary upper-left spiderweb fracture
     val zone2 = Path() // Secondary right-edge impact fracture
     val zone3 = Path() // Severe lower-left web shards
+    private var lastGlintWidth = -1f
+    private var cachedGlintStroke = Stroke(width = 1.2f, cap = StrokeCap.Round)
+
+    fun glintStrokeFor(width: Float): Stroke {
+        if (width != lastGlintWidth) {
+            lastGlintWidth = width
+            cachedGlintStroke = Stroke(width = width, cap = StrokeCap.Round)
+        }
+        return cachedGlintStroke
+    }
 
     fun ensureBuilt(w: Float, h: Float) {
         if (lastW == w && lastH == h) return
@@ -73,6 +84,39 @@ internal class VisorCrackCache {
 
 internal object RashVisorImpactFX {
 
+    private val DARK_CRACK_STROKE = Stroke(width = 2.6f, cap = StrokeCap.Round)
+    private val SLOWMO_VIGNETTE_BRUSH = Brush.radialGradient(
+        0.35f to Color.Transparent,
+        1.0f to Color(0xFF04070D),
+        center = Offset.Zero,
+        radius = 1f
+    )
+    private val CHROMA_LEFT_BRUSH = Brush.horizontalGradient(
+        0f to Color(0xFFFF2442),
+        1f to Color.Transparent,
+        startX = 0f,
+        endX = 1f
+    )
+    private val CHROMA_RIGHT_BRUSH = Brush.horizontalGradient(
+        0f to Color.Transparent,
+        1f to Color(0xFF39E6FF),
+        startX = 0f,
+        endX = 1f
+    )
+    private val CHOPPER_BEAM_BRUSH = Brush.verticalGradient(
+        0f to Color(0x36DCEFFF),
+        0.65f to Color(0x22EAF6FF),
+        1f to Color.Transparent,
+        startY = 0f,
+        endY = 1f
+    )
+    private val CHOPPER_SPOT_BRUSH = Brush.radialGradient(
+        0f to Color(0x32FFFFFF),
+        1f to Color.Transparent,
+        center = Offset.Zero,
+        radius = 1f
+    )
+
     /**
      * Progressive shattered helmet-visor cracks triggered by crashes & low bike integrity.
      * Drawn as two passes (dark glass refraction bevel + crisp bright specular highlight).
@@ -89,24 +133,23 @@ internal object RashVisorImpactFX {
         val a = (severity * 0.76f).coerceIn(0f, 0.80f)
         val glowBoost = (1f + impactFlash * 0.6f).coerceAtMost(1.45f)
 
-        val darkStroke = Stroke(width = 2.6f, cap = StrokeCap.Round)
-        val glintStroke = Stroke(width = (1.2f * glowBoost).coerceAtMost(2.0f), cap = StrokeCap.Round)
+        val glintStroke = cache.glintStrokeFor((1.2f * glowBoost).coerceAtMost(2.0f))
 
         // Zone 1 appears on first fall / moderate damage
-        drawPath(cache.zone1, Color(0xFF0A0D12).copy(alpha = 0.36f * a), style = darkStroke)
+        drawPath(cache.zone1, Color(0xFF0A0D12).copy(alpha = 0.36f * a), style = DARK_CRACK_STROKE)
         drawPath(cache.zone1, Color(0xFFEAF7FF).copy(alpha = 0.62f * a), style = glintStroke)
 
         // Zone 2 fractures appear on heavy fall or <65% integrity
         if (severity > 0.36f) {
             val a2 = ((severity - 0.36f) / 0.34f).coerceIn(0f, 1f)
-            drawPath(cache.zone2, Color(0xFF0A0D12).copy(alpha = 0.38f * a2), style = darkStroke)
+            drawPath(cache.zone2, Color(0xFF0A0D12).copy(alpha = 0.38f * a2), style = DARK_CRACK_STROKE)
             drawPath(cache.zone2, Color(0xFFEAF7FF).copy(alpha = 0.65f * a2), style = glintStroke)
         }
 
         // Zone 3 critical shatter fractures on severe crashes / <35% integrity
         if (severity > 0.68f) {
             val a3 = ((severity - 0.68f) / 0.32f).coerceIn(0f, 1f)
-            drawPath(cache.zone3, Color(0xFF0A0D12).copy(alpha = 0.40f * a3), style = darkStroke)
+            drawPath(cache.zone3, Color(0xFF0A0D12).copy(alpha = 0.40f * a3), style = DARK_CRACK_STROKE)
             drawPath(cache.zone3, Color(0xFFFFD8D0).copy(alpha = 0.65f * a3), style = glintStroke)
         }
     }
@@ -130,18 +173,24 @@ internal object RashVisorImpactFX {
             size = Size(w, h)
         )
         // Subtle radial tunnel focus spotlight
-        drawRect(
-            brush = Brush.radialGradient(
-                0.35f to Color.Transparent,
-                1.0f to Color(0xFF04070D).copy(alpha = 0.42f * intensity),
-                center = Offset(w * 0.5f, h * 0.52f),
-                radius = maxOf(w, h) * 0.68f
-            ),
-            size = Size(w, h)
-        )
+        val vigR = (maxOf(w, h) * 0.68f).coerceAtLeast(1f)
+        val vigCx = w * 0.5f
+        val vigCy = h * 0.52f
+        withTransform({
+            translate(left = vigCx, top = vigCy)
+            scale(scaleX = vigR, scaleY = vigR, pivot = Offset.Zero)
+        }) {
+            drawRect(
+                brush = SLOWMO_VIGNETTE_BRUSH,
+                topLeft = Offset(-vigCx / vigR, -vigCy / vigR),
+                size = Size(w / vigR, h / vigR),
+                alpha = (0.42f * intensity).coerceIn(0f, 1f)
+            )
+        }
         // Smooth top/bottom action-cinema letterbox bars
-        drawRect(color = Color(0xFF04060A).copy(alpha = 0.88f * intensity), topLeft = Offset.Zero, size = Size(w, barH))
-        drawRect(color = Color(0xFF04060A).copy(alpha = 0.88f * intensity), topLeft = Offset(0f, h - barH), size = Size(w, barH))
+        val barCol = Color(0xFF04060A).copy(alpha = 0.88f * intensity)
+        drawRect(color = barCol, topLeft = Offset.Zero, size = Size(w, barH))
+        drawRect(color = barCol, topLeft = Offset(0f, h - barH), size = Size(w, barH))
     }
 
     /**
@@ -155,15 +204,28 @@ internal object RashVisorImpactFX {
         if (intensity <= 0.04f) return
         val a = (intensity * 0.24f).coerceIn(0f, 0.26f)
         val band = w * 0.075f * intensity.coerceIn(0.3f, 1.0f)
-        drawRect(
-            brush = Brush.horizontalGradient(listOf(Color(0xFFFF2442).copy(alpha = a), Color.Transparent), startX = 0f, endX = band),
-            size = Size(band, h)
-        )
-        drawRect(
-            brush = Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF39E6FF).copy(alpha = a)), startX = w - band, endX = w),
-            topLeft = Offset(w - band, 0f),
-            size = Size(band, h)
-        )
+        if (band <= 0.5f) return
+        withTransform({
+            scale(scaleX = band, scaleY = 1f, pivot = Offset.Zero)
+        }) {
+            drawRect(
+                brush = CHROMA_LEFT_BRUSH,
+                topLeft = Offset.Zero,
+                size = Size(1f, h),
+                alpha = a
+            )
+        }
+        withTransform({
+            translate(left = w - band, top = 0f)
+            scale(scaleX = band, scaleY = 1f, pivot = Offset.Zero)
+        }) {
+            drawRect(
+                brush = CHROMA_RIGHT_BRUSH,
+                topLeft = Offset.Zero,
+                size = Size(1f, h),
+                alpha = a
+            )
+        }
     }
 
     /**
@@ -254,31 +316,30 @@ internal object RashVisorImpactFX {
         val targetX = (w * (0.5f + chopperSearchX * 0.36f)).coerceIn(w * 0.08f, w * 0.92f)
         val targetY = horizonBaseY + h * 0.26f
         val beamHalfW = w * (0.11f + (if (heatStars >= 4) 0.04f else 0f))
+        val beamSpanY = (targetY - sourceY).coerceAtLeast(1f)
 
         tempPath.reset()
-        tempPath.moveTo(sourceX - 10f, sourceY)
-        tempPath.lineTo(sourceX + 10f, sourceY)
-        tempPath.lineTo(targetX + beamHalfW, targetY)
-        tempPath.lineTo(targetX - beamHalfW, targetY)
+        tempPath.moveTo(sourceX - 10f, 0f)
+        tempPath.lineTo(sourceX + 10f, 0f)
+        tempPath.lineTo(targetX + beamHalfW, 1f)
+        tempPath.lineTo(targetX - beamHalfW, 1f)
         tempPath.close()
-        drawPath(
-            tempPath,
-            Brush.verticalGradient(
-                0f to Color(0x36DCEFFF),
-                0.65f to Color(0x22EAF6FF),
-                1f to Color.Transparent,
-                startY = sourceY,
-                endY = targetY
+        withTransform({
+            translate(left = 0f, top = sourceY)
+            scale(scaleX = 1f, scaleY = beamSpanY, pivot = Offset.Zero)
+        }) {
+            drawPath(tempPath, CHOPPER_BEAM_BRUSH)
+        }
+        val spotR = (beamHalfW * 1.15f).coerceAtLeast(1f)
+        withTransform({
+            translate(left = targetX, top = targetY - 12f)
+            scale(scaleX = spotR, scaleY = spotR, pivot = Offset.Zero)
+        }) {
+            drawOval(
+                brush = CHOPPER_SPOT_BRUSH,
+                topLeft = Offset(-beamHalfW / spotR, -26f / spotR),
+                size = Size((beamHalfW * 2f) / spotR, 52f / spotR)
             )
-        )
-        drawOval(
-            brush = Brush.radialGradient(
-                listOf(Color(0x32FFFFFF), Color.Transparent),
-                center = Offset(targetX, targetY - 12f),
-                radius = beamHalfW * 1.15f
-            ),
-            topLeft = Offset(targetX - beamHalfW, targetY - 38f),
-            size = Size(beamHalfW * 2f, 52f)
-        )
+        }
     }
 }

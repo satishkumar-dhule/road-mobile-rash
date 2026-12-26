@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -26,11 +27,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -125,9 +126,19 @@ internal fun RashWorldMapPanel(
     val mapPaths = remember { WorldMapPaths() }
     val arcPath = remember { Path() }
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(9f, 8f), 0f) }
+    val landStrokeStyle = remember { Stroke(width = 1.5f) }
+    val arcStrokeStyle = remember(dashEffect) { Stroke(width = 1.6f, cap = StrokeCap.Round, pathEffect = dashEffect) }
+    val pulseStrokeStyle = remember { Stroke(width = 2.4f) }
+    val mapBgBrush = remember {
+        Brush.verticalGradient(
+            0f to Color(0xFF0A1424),
+            0.5f to Color(0xFF0D1B2E),
+            1f to Color(0xFF070E1A)
+        )
+    }
 
     val pulseTransition = rememberInfiniteTransition(label = "pinPulse")
-    val pulse by pulseTransition.animateFloat(
+    val pulseState = pulseTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -146,106 +157,119 @@ internal fun RashWorldMapPanel(
             if (sel != null && base.none { it.index == sel.index }) base + sel else base
         }
     }
+    val selTrack = remember(allTracks, selectedTrackIndex) {
+        allTracks.firstOrNull { it.index == selectedTrackIndex }
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(
-                Brush.verticalGradient(
-                    0f to Color(0xFF0A1424),
-                    0.5f to Color(0xFF0D1B2E),
-                    1f to Color(0xFF070E1A)
-                )
-            )
+            .background(mapBgBrush)
             .testTag("world_map_panel")
     ) {
         val wPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val hPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val halfTouchPx = (24.dp.value * (wPx / maxWidth.value.coerceAtLeast(1f))).roundToInt()
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            mapPaths.ensureBuilt(w, h)
+        // Cached static map layer: continents, graticule, 56 circuit dots, route arcs & leader lines
+        // Never reads pulseState, so only the animated ring Canvas redraws each frame.
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    mapPaths.ensureBuilt(w, h)
+                    val gridCol = Color(0x165CC8FF)
+                    val landFill = Color(0xFF1A2D45)
+                    val landStroke = Color(0xFF355C85)
+                    val arcList = if (activeRegion == "ALL") interactivePins else visibleTracks
+                    onDrawBehind {
+                        // Lat/lon cartography graticule lines
+                        for (gx in 1..5) {
+                            val x = w * (gx / 6f)
+                            drawLine(gridCol, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                        }
+                        for (gy in 1..3) {
+                            val y = h * (gy / 4f)
+                            drawLine(gridCol, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                        }
 
-            // Lat/lon cartography graticule lines
-            val gridCol = Color(0x165CC8FF)
-            for (gx in 1..5) {
-                val x = w * (gx / 6f)
-                drawLine(gridCol, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
-            }
-            for (gy in 1..3) {
-                val y = h * (gy / 4f)
-                drawLine(gridCol, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-            }
+                        // Vector continents with subtle lit coastline border
+                        for (idx in 0 until mapPaths.landPaths.size) {
+                            val p = mapPaths.landPaths[idx]
+                            drawPath(p, color = landFill)
+                            drawPath(p, color = landStroke, style = landStrokeStyle)
+                        }
 
-            // Vector continents with subtle lit coastline border
-            val landFill = Color(0xFF1A2D45)
-            val landStroke = Color(0xFF355C85)
-            val landStrokeStyle = Stroke(width = 1.5f)
-            for (p in mapPaths.landPaths) {
-                drawPath(p, color = landFill)
-                drawPath(p, color = landStroke, style = landStrokeStyle)
-            }
+                        // Global faint dots showing ALL 56 world circuits!
+                        for (idx in 0 until allTracks.size) {
+                            val t = allTracks[idx]
+                            val tx = t.mapX * w
+                            val ty = t.mapY * h
+                            val inRegion = activeRegion == "ALL" || t.worldRegion == activeRegion
+                            val unlocked = trackRecords[t.index]?.unlocked == true
+                            val dotCol = if (inRegion) t.accent else Color(0xFF6B85A1)
+                            drawCircle(
+                                color = dotCol.copy(alpha = if (inRegion) (if (unlocked) 0.78f else 0.38f) else 0.18f),
+                                radius = if (inRegion) 3.8f else 2.4f,
+                                center = Offset(tx, ty)
+                            )
+                        }
 
-            // Global faint dots showing ALL 56 world circuits!
-            for (t in allTracks) {
-                val tx = t.mapX * w
-                val ty = t.mapY * h
-                val inRegion = activeRegion == "ALL" || t.worldRegion == activeRegion
-                val unlocked = trackRecords[t.index]?.unlocked == true
-                val dotCol = if (inRegion) t.accent else Color(0xFF6B85A1)
+                        // Circuit route arcs linking visible tracks sequentially
+                        for (i in 0 until arcList.lastIndex) {
+                            val a = arcList[i]
+                            val b = arcList[i + 1]
+                            val ax = a.mapX * w
+                            val ay = a.mapY * h
+                            val bx = b.mapX * w
+                            val by = b.mapY * h
+                            val cx = (ax + bx) * 0.5f
+                            val cy = minOf(ay, by) - h * 0.08f
+                            arcPath.reset()
+                            arcPath.moveTo(ax, ay)
+                            arcPath.quadraticTo(cx, cy, bx, by)
+                            drawPath(
+                                arcPath,
+                                color = b.accent.copy(alpha = 0.36f),
+                                style = arcStrokeStyle
+                            )
+                        }
+
+                        // Static leader lines from dot coordinates to offset pins
+                        for (idx in 0 until interactivePins.size) {
+                            val t = interactivePins[idx]
+                            if (t.pinOffsetX != 0f || t.pinOffsetY != 0f) {
+                                val tx = t.mapX * w
+                                val ty = t.mapY * h
+                                val px = (t.mapX + t.pinOffsetX).coerceIn(0.06f, 0.94f) * w
+                                val py = (t.mapY + t.pinOffsetY).coerceIn(0.10f, 0.90f) * h
+                                val isSel = t.index == selectedTrackIndex
+                                drawLine(
+                                    color = t.accent.copy(alpha = if (isSel) 0.9f else 0.40f),
+                                    start = Offset(tx, ty),
+                                    end = Offset(px, py),
+                                    strokeWidth = if (isSel) 2.2f else 1.2f
+                                )
+                            }
+                        }
+                    }
+                }
+        )
+
+        // Lightweight animated overlay redrawing only the selected pin's pulsing ring halo
+        if (selTrack != null && interactivePins.any { it.index == selTrack.index }) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val p = pulseState.value
+                val px = (selTrack.mapX + selTrack.pinOffsetX).coerceIn(0.06f, 0.94f) * size.width
+                val py = (selTrack.mapY + selTrack.pinOffsetY).coerceIn(0.10f, 0.90f) * size.height
                 drawCircle(
-                    color = dotCol.copy(alpha = if (inRegion) (if (unlocked) 0.78f else 0.38f) else 0.18f),
-                    radius = if (inRegion) 3.8f else 2.4f,
-                    center = Offset(tx, ty)
+                    color = selTrack.accent.copy(alpha = (1f - p) * 0.72f),
+                    radius = 14f + p * 28f,
+                    center = Offset(px, py),
+                    style = pulseStrokeStyle
                 )
-            }
-
-            // Circuit route arcs linking visible tracks sequentially
-            val arcList = if (activeRegion == "ALL") interactivePins else visibleTracks
-            for (i in 0 until arcList.lastIndex) {
-                val a = arcList[i]
-                val b = arcList[i + 1]
-                val ax = a.mapX * w
-                val ay = a.mapY * h
-                val bx = b.mapX * w
-                val by = b.mapY * h
-                val cx = (ax + bx) * 0.5f
-                val cy = minOf(ay, by) - h * 0.08f
-                arcPath.reset()
-                arcPath.moveTo(ax, ay)
-                arcPath.quadraticTo(cx, cy, bx, by)
-                drawPath(
-                    arcPath,
-                    color = b.accent.copy(alpha = 0.36f),
-                    style = Stroke(width = 1.6f, cap = StrokeCap.Round, pathEffect = dashEffect)
-                )
-            }
-
-            // Leader lines + pulsing ring halo for selected pin
-            for (t in interactivePins) {
-                val tx = t.mapX * w
-                val ty = t.mapY * h
-                val px = (t.mapX + t.pinOffsetX).coerceIn(0.06f, 0.94f) * w
-                val py = (t.mapY + t.pinOffsetY).coerceIn(0.10f, 0.90f) * h
-                val isSel = t.index == selectedTrackIndex
-                if (t.pinOffsetX != 0f || t.pinOffsetY != 0f) {
-                    drawLine(
-                        color = t.accent.copy(alpha = if (isSel) 0.9f else 0.40f),
-                        start = Offset(tx, ty),
-                        end = Offset(px, py),
-                        strokeWidth = if (isSel) 2.2f else 1.2f
-                    )
-                }
-                if (isSel) {
-                    val ringR = 14f + pulse * 28f
-                    drawCircle(
-                        color = t.accent.copy(alpha = (1f - pulse) * 0.72f),
-                        radius = ringR,
-                        center = Offset(px, py),
-                        style = Stroke(width = 2.4f)
-                    )
-                }
             }
         }
 
@@ -300,7 +324,6 @@ internal fun RashWorldMapPanel(
         }
 
         // Subtle floating callout near bottom-center showing currently previewed pin's city/country
-        val selTrack = allTracks.firstOrNull { it.index == selectedTrackIndex }
         if (selTrack != null) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
@@ -329,7 +352,6 @@ internal fun RashWorldMapPanel(
             val isSelected = track.index == selectedTrackIndex
             val cx = ((track.mapX + track.pinOffsetX).coerceIn(0.06f, 0.94f) * wPx).roundToInt()
             val cy = ((track.mapY + track.pinOffsetY).coerceIn(0.10f, 0.90f) * hPx).roundToInt()
-            val halfTouchPx = (24.dp.value * (wPx / maxWidth.value.coerceAtLeast(1f))).roundToInt()
 
             Box(
                 modifier = Modifier

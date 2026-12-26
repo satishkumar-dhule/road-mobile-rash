@@ -73,8 +73,18 @@ internal class RashTrailBuffer(private val capacity: Int = 64) {
         sampleRoad: (Float, FloatArray) -> Boolean
     ) {
         if (!sampleRoad(0.05f, nearOut)) return
-        val nearX = nearOut[0]
-        val nearY = nearOut[1]
+        drawProjectedAt(scope, nearOut[0], nearOut[1], playerZ, playerX, focalPx, camZ)
+    }
+
+    fun drawProjectedAt(
+        scope: DrawScope,
+        nearX: Float,
+        nearY: Float,
+        playerZ: Float,
+        playerX: Float,
+        focalPx: Float,
+        camZ: Float
+    ) {
         val nearPpm = focalPx / camZ
         var prevX = 0f
         var prevY = 0f

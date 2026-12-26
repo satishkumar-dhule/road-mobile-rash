@@ -41,6 +41,7 @@ class RashMusicEngine(context: Context) {
             field = value
             if (value && !paused) {
                 requestFocus()
+                ensureWorkerStarted()
             } else if (!value) {
                 abandonFocus()
             }
@@ -65,6 +66,7 @@ class RashMusicEngine(context: Context) {
         private set
 
     @Volatile private var pendingProfile: TrackMusicProfile? = null
+    @Volatile private var started = false
 
     private var workerThread: Thread? = null
     @Volatile private var focusRequest: AudioFocusRequest? = null
@@ -77,6 +79,7 @@ class RashMusicEngine(context: Context) {
                 duckFactor = 1.0f
                 hasAudioFocus = true
                 onAudioFocusStateChanged?.invoke(false, 1.0f)
+                ensureWorkerStarted()
                 wakeEngine()
             }
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -107,11 +110,18 @@ class RashMusicEngine(context: Context) {
 
     fun start() {
         if (released) return
+        started = true
         if (musicEnabled && !paused) {
             requestFocus()
         }
+        ensureWorkerStarted()
+    }
+
+    private fun ensureWorkerStarted() {
+        if (!started || released || !musicEnabled || paused || !hasAudioFocus) return
         synchronized(lock) {
-            if (released || workerThread != null) {
+            if (!started || released || !musicEnabled || paused || !hasAudioFocus) return
+            if (workerThread != null) {
                 lock.notifyAll()
                 return
             }
@@ -153,6 +163,7 @@ class RashMusicEngine(context: Context) {
             abandonFocus()
         } else if (musicEnabled) {
             requestFocus()
+            ensureWorkerStarted()
         }
         wakeEngine()
     }
@@ -164,18 +175,16 @@ class RashMusicEngine(context: Context) {
     fun release() {
         if (released) return
         released = true
+        started = false
+        pendingProfile = null
         abandonFocus()
-        val threadToJoin: Thread?
+        val threadToStop: Thread?
         synchronized(lock) {
-            threadToJoin = workerThread
+            threadToStop = workerThread
             workerThread = null
             lock.notifyAll()
         }
-        try {
-            threadToJoin?.join(400)
-        } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
-        }
+        threadToStop?.interrupt()
     }
 
     private fun wakeEngine() {
@@ -428,29 +437,26 @@ class RashMusicEngine(context: Context) {
         // Bass synth
         private var bassPhase = 0.0
         private var bassSubPhase = 0.0
-        private var bassFreq = 82.41f
         private var bassEnv = 0.0f
         private var bassLp = 0.0f
 
         // Lead synth
         private var leadPhase = 0.0
         private var leadPhaseDetune = 0.0
-        private var leadFreq = 329.63f
         private var leadEnv = 0.0f
         private var leadLp = 0.0f
 
         // Pursuit arp layer
         private var arpPhase = 0.0
-        private var arpFreq = 440.0f
         private var arpEnv = 0.0f
 
         // Warm triad pad bed
         private var padP1 = 0.0
         private var padP2 = 0.0
         private var padP3 = 0.0
-        private var padF1 = 164.8f
-        private var padF2 = 196.0f
-        private var padF3 = 246.9f
+        private var padInc1 = 164.8 / sr.toDouble()
+        private var padInc2 = 196.0 / sr.toDouble()
+        private var padInc3 = 246.9 / sr.toDouble()
 
         // Zero-alloc circular reverb/slap delay buffer (~135ms at 24 kHz)
         private val delaySize = 3240
@@ -459,6 +465,42 @@ class RashMusicEngine(context: Context) {
         private var delayLp = 0.0f
 
         private val invSr = 1.0 / sr.toDouble()
+        private val twoPiOverSr = twoPi * invSr
+        private val invIntMax = 1.0f / Int.MAX_VALUE.toFloat()
+
+        // Cached per-track / per-genre constants (updated in load())
+        private var sr15OverBpm = (sr * 15.0) / 120.0
+        private var evenSwing = 1.0
+        private var oddSwing = 1.0
+        private var reverbMixScaled = 0.0f
+        private var bassCutBase = 0.08f
+        private var leadCutBase = 0.09f
+        private var kickEndFreq = 46.0f
+        private var kickDecay = 0.9981f
+        private var snarePhaseInc = twoPiOverSr * 192.0
+        private var snareNoiseMix = 0.72f
+        private var snareBodyMix = 0.42f
+        private var snareDecay = 0.9970f
+        private var bassDecay = 0.9990f
+        private var leadDecay = 0.9991f
+
+        // Cached per-step phase increments (updated in triggerStep())
+        private var bassInc = 82.41 * invSr
+        private var bassSubInc = 41.205 * invSr
+        private var leadInc = 329.63 * invSr
+        private var leadDetuneInc = 329.63 * 1.006 * invSr
+        private var arpInc = 440.0 * invSr
+
+        // Cached per-intensity parameters (updated only when intensity changes or track loads)
+        private var cachedIntensity: MusicIntensity? = null
+        private var cachedBaseStepSamples = 3000.0
+        private var cachedPadLevel = 0.13f
+        private var cachedKickGain = 0.24f
+        private var cachedSnareGain = 0.12f
+        private var cachedHatGain = 0.09f
+        private var cachedBassGain = 0.34f
+        private var cachedLeadGain = 0.16f
+        private var cachedArpGain = 0.0f
 
         fun load(p: TrackMusicProfile) {
             profile = p
@@ -474,33 +516,109 @@ class RashMusicEngine(context: Context) {
             stepSamples = 0.0
             barCounter = 0
 
-            // Precompute warm triad chord frequencies one octave above bass root
+            sr15OverBpm = (sr * 15.0) / p.bpm
+            evenSwing = 1.0 + p.swing
+            oddSwing = 1.0 - p.swing
+            reverbMixScaled = p.reverbMix * 0.55f
+            bassCutBase = 0.08f + p.brightness * 0.16f
+            leadCutBase = 0.09f + p.brightness * 0.25f
+
+            kickEndFreq = when (genre) {
+                MusicGenre.INDUSTRIAL_FINALS -> 54.0f
+                MusicGenre.MONSOON_PERCUSSION -> 50.0f
+                else -> 46.0f
+            }
+            val isMonsoon = genre == MusicGenre.MONSOON_PERCUSSION
+            kickDecay = if (isMonsoon) 0.9985f else 0.9981f
+            snarePhaseInc = twoPiOverSr * (if (isMonsoon) 245.0 else 192.0)
+            snareNoiseMix = if (isMonsoon) 0.42f else 0.72f
+            snareBodyMix = if (isMonsoon) 0.85f else 0.42f
+            snareDecay = if (isMonsoon) 0.9978f else 0.9970f
+            bassDecay = when (genre) {
+                MusicGenre.ALPINE_TRANCE -> 0.9988f
+                MusicGenre.GARAGE_GROOVE -> 0.9993f
+                else -> 0.9990f
+            }
+            leadDecay = if (genre == MusicGenre.GARAGE_GROOVE) 0.9994f else 0.9991f
+
+            // Precompute warm triad chord phase increments one octave above bass root
             val thirdOffset = if (scale.size > 2) scale[2] else 3
             val fifthOffset = if (scale.size > 4) scale[4] else 7
-            padF1 = TrackMusicProfiles.midiToHz(rootMidi + 12).toFloat()
-            padF2 = TrackMusicProfiles.midiToHz(rootMidi + 12 + thirdOffset).toFloat()
-            padF3 = TrackMusicProfiles.midiToHz(rootMidi + 12 + fifthOffset).toFloat()
+            padInc1 = TrackMusicProfiles.midiToHz(rootMidi + 12) * invSr
+            padInc2 = TrackMusicProfiles.midiToHz(rootMidi + 12 + thirdOffset) * invSr
+            padInc3 = TrackMusicProfiles.midiToHz(rootMidi + 12 + fifthOffset) * invSr
 
+            cachedIntensity = null
             loaded = true
             triggerStep(0, MusicIntensity.MENU)
         }
 
+        private fun updateIntensityCache(intensity: MusicIntensity) {
+            cachedIntensity = intensity
+            val tempoMult = when (intensity) {
+                MusicIntensity.MENU -> 0.96
+                MusicIntensity.RACE -> 1.0
+                MusicIntensity.PURSUIT -> 1.03
+                MusicIntensity.FINAL_STRETCH -> if (profile.hasBossEdge) 1.08 else 1.06
+            }
+            cachedBaseStepSamples = sr15OverBpm / tempoMult
+            cachedPadLevel = when (intensity) {
+                MusicIntensity.MENU -> if (genre == MusicGenre.GARAGE_GROOVE) 0.16f else 0.13f
+                MusicIntensity.RACE -> when (genre) {
+                    MusicGenre.ALPINE_TRANCE, MusicGenre.OUTRUN_COAST -> 0.11f
+                    MusicGenre.SYNTHWAVE_NIGHT -> 0.09f
+                    else -> 0.055f
+                }
+                MusicIntensity.PURSUIT -> 0.05f
+                MusicIntensity.FINAL_STRETCH -> 0.07f
+            }
+            cachedKickGain = when (intensity) {
+                MusicIntensity.MENU -> 0.24f
+                MusicIntensity.RACE -> 0.56f
+                MusicIntensity.PURSUIT -> 0.62f
+                MusicIntensity.FINAL_STRETCH -> 0.68f
+            }
+            cachedSnareGain = when (intensity) {
+                MusicIntensity.MENU -> 0.12f
+                MusicIntensity.RACE -> 0.34f
+                MusicIntensity.PURSUIT -> 0.40f
+                MusicIntensity.FINAL_STRETCH -> 0.46f
+            }
+            cachedHatGain = when (intensity) {
+                MusicIntensity.MENU -> 0.09f
+                MusicIntensity.RACE -> 0.16f
+                MusicIntensity.PURSUIT -> 0.20f
+                MusicIntensity.FINAL_STRETCH -> 0.23f
+            }
+            cachedBassGain = when (intensity) {
+                MusicIntensity.MENU -> 0.34f
+                MusicIntensity.RACE -> 0.40f
+                MusicIntensity.PURSUIT -> 0.44f
+                MusicIntensity.FINAL_STRETCH -> 0.46f
+            }
+            cachedLeadGain = when (intensity) {
+                MusicIntensity.MENU -> 0.16f
+                MusicIntensity.RACE -> 0.25f
+                MusicIntensity.PURSUIT -> 0.30f
+                MusicIntensity.FINAL_STRETCH -> 0.34f
+            }
+            cachedArpGain = when (intensity) {
+                MusicIntensity.PURSUIT -> 0.14f
+                MusicIntensity.FINAL_STRETCH -> 0.19f
+                else -> 0.0f
+            }
+        }
+
         fun nextSample(intensity: MusicIntensity): Float {
             if (!loaded) return 0.0f
-
-            // Dynamic tempo lift on pursuit / final stretch
-            val tempoMult = when (intensity) {
-                MusicIntensity.MENU -> 0.96f
-                MusicIntensity.RACE -> 1.0f
-                MusicIntensity.PURSUIT -> 1.03f
-                MusicIntensity.FINAL_STRETCH -> if (profile.hasBossEdge) 1.08f else 1.06f
+            if (intensity != cachedIntensity) {
+                updateIntensityCache(intensity)
             }
-            val baseStepSamples = (sr * 60.0) / (profile.bpm * tempoMult * 4.0)
-            // Subtle swing pushes odd 16th steps slightly later
-            val swingFactor = if ((stepIndex and 1) == 0) (1.0 + profile.swing) else (1.0 - profile.swing)
-            stepLength = (baseStepSamples * swingFactor).coerceAtLeast(1000.0)
 
             if (stepSamples <= 0.0) {
+                // Subtle swing pushes odd 16th steps slightly later
+                val swingFactor = if ((stepIndex and 1) == 0) evenSwing else oddSwing
+                stepLength = (cachedBaseStepSamples * swingFactor).coerceAtLeast(1000.0)
                 triggerStep(stepIndex, intensity)
                 stepIndex = (stepIndex + 1) and 15
                 if (stepIndex == 0) barCounter++
@@ -512,17 +630,12 @@ class RashMusicEngine(context: Context) {
             // --- 1. Kick ---
             var kick = 0.0f
             if (kickEnv > 0.0005f) {
-                kickPhase += twoPi * kickFreq * invSr
+                kickPhase += kickFreq * twoPiOverSr
                 if (kickPhase > twoPi) kickPhase -= twoPi
                 val body = sin(kickPhase).toFloat()
                 kick = body * kickEnv
-                val endFreq = when (genre) {
-                    MusicGenre.INDUSTRIAL_FINALS -> 54.0f
-                    MusicGenre.MONSOON_PERCUSSION -> 50.0f
-                    else -> 46.0f
-                }
-                kickFreq += (endFreq - kickFreq) * 0.011f
-                kickEnv *= if (genre == MusicGenre.MONSOON_PERCUSSION) 0.9985f else 0.9981f
+                kickFreq += (kickEndFreq - kickFreq) * 0.011f
+                kickEnv *= kickDecay
             }
 
             // --- 2. Snare / Tabla Accent ---
@@ -531,15 +644,11 @@ class RashMusicEngine(context: Context) {
                 val n = nextNoise()
                 snareHpState += (n - snareHpState) * 0.35f
                 val hpNoise = n - snareHpState
-                snarePhase += twoPi * (if (genre == MusicGenre.MONSOON_PERCUSSION) 245.0 else 192.0) * invSr
+                snarePhase += snarePhaseInc
                 if (snarePhase > twoPi) snarePhase -= twoPi
                 val body = sin(snarePhase).toFloat() * snareToneEnv
-                snare = if (genre == MusicGenre.MONSOON_PERCUSSION) {
-                    hpNoise * snareEnv * 0.42f + body * 0.85f
-                } else {
-                    hpNoise * snareEnv * 0.72f + body * 0.42f
-                }
-                snareEnv *= if (genre == MusicGenre.MONSOON_PERCUSSION) 0.9978f else 0.9970f
+                snare = hpNoise * snareEnv * snareNoiseMix + body * snareBodyMix
+                snareEnv *= snareDecay
                 snareToneEnv *= 0.9984f
             }
 
@@ -555,9 +664,9 @@ class RashMusicEngine(context: Context) {
             // --- 4. Bass Synth (genre-aware timbre + 1-pole LP filter) ---
             var bass = 0.0f
             if (bassEnv > 0.001f) {
-                bassPhase += bassFreq * invSr
+                bassPhase += bassInc
                 if (bassPhase >= 1.0) bassPhase -= 1.0
-                bassSubPhase += (bassFreq * 0.5) * invSr
+                bassSubPhase += bassSubInc
                 if (bassSubPhase >= 1.0) bassSubPhase -= 1.0
 
                 val saw = (bassPhase * 2.0 - 1.0).toFloat()
@@ -569,22 +678,18 @@ class RashMusicEngine(context: Context) {
                     MusicGenre.MONSOON_PERCUSSION -> sub * 0.68f + saw * 0.36f
                     else -> saw * 0.66f + sub * 0.42f
                 }
-                val cutoff = (0.08f + profile.brightness * 0.16f + bassEnv * 0.24f).coerceIn(0.05f, 0.72f)
+                val cutoff = (bassCutBase + bassEnv * 0.24f).coerceIn(0.05f, 0.72f)
                 bassLp += (rawBass - bassLp) * cutoff
                 bass = bassLp * bassEnv
-                bassEnv *= when (genre) {
-                    MusicGenre.ALPINE_TRANCE -> 0.9988f
-                    MusicGenre.GARAGE_GROOVE -> 0.9993f
-                    else -> 0.9990f
-                }
+                bassEnv *= bassDecay
             }
 
             // --- 5. Lead / Riff Synth ---
             var lead = 0.0f
             if (leadEnv > 0.0008f) {
-                leadPhase += leadFreq * invSr
+                leadPhase += leadInc
                 if (leadPhase >= 1.0) leadPhase -= 1.0
-                leadPhaseDetune += (leadFreq * 1.006) * invSr
+                leadPhaseDetune += leadDetuneInc
                 if (leadPhaseDetune >= 1.0) leadPhaseDetune -= 1.0
 
                 val saw1 = (leadPhase * 2.0 - 1.0).toFloat()
@@ -601,16 +706,16 @@ class RashMusicEngine(context: Context) {
                     MusicGenre.INDUSTRIAL_FINALS -> tanh(((saw1 + saw2 + sq * 0.6f) * 1.6f).toDouble()).toFloat() * 0.62f
                     MusicGenre.GARAGE_GROOVE -> tri * 0.70f
                 }
-                val lpCut = (0.09f + profile.brightness * 0.25f + leadEnv * 0.28f).coerceIn(0.06f, 0.78f)
+                val lpCut = (leadCutBase + leadEnv * 0.28f).coerceIn(0.06f, 0.78f)
                 leadLp += (rawLead - leadLp) * lpCut
                 lead = leadLp * leadEnv
-                leadEnv *= if (genre == MusicGenre.GARAGE_GROOVE) 0.9994f else 0.9991f
+                leadEnv *= leadDecay
             }
 
             // --- 6. Pursuit / Final Stretch Arpeggio Layer ---
             var arp = 0.0f
             if (arpEnv > 0.0008f) {
-                arpPhase += arpFreq * invSr
+                arpPhase += arpInc
                 if (arpPhase >= 1.0) arpPhase -= 1.0
                 val rawArp = (arpPhase * 2.0 - 1.0).toFloat() * 0.5f
                 arp = rawArp * arpEnv
@@ -618,67 +723,20 @@ class RashMusicEngine(context: Context) {
             }
 
             // --- 7. Warm Pad / Chord Bed ---
-            val padLevel = when (intensity) {
-                MusicIntensity.MENU -> if (genre == MusicGenre.GARAGE_GROOVE) 0.16f else 0.13f
-                MusicIntensity.RACE -> when (genre) {
-                    MusicGenre.ALPINE_TRANCE, MusicGenre.OUTRUN_COAST -> 0.11f
-                    MusicGenre.SYNTHWAVE_NIGHT -> 0.09f
-                    else -> 0.055f
-                }
-                MusicIntensity.PURSUIT -> 0.05f
-                MusicIntensity.FINAL_STRETCH -> 0.07f
-            }
             val lfo = (0.82f + 0.18f * sin(beatPhase * 0.75).toFloat())
-            padP1 += padF1 * invSr
+            padP1 += padInc1
             if (padP1 >= 1.0) padP1 -= 1.0
-            padP2 += padF2 * invSr
+            padP2 += padInc2
             if (padP2 >= 1.0) padP2 -= 1.0
-            padP3 += padF3 * invSr
+            padP3 += padInc3
             if (padP3 >= 1.0) padP3 -= 1.0
             val pad = (
                 sin(padP1 * twoPi).toFloat() +
                     sin(padP2 * twoPi).toFloat() * 0.75f +
                     sin(padP3 * twoPi).toFloat() * 0.75f
-                ) * 0.35f * padLevel * lfo
+                ) * 0.35f * cachedPadLevel * lfo
 
-            // Dynamic stem gains by intensity
-            val kickGain = when (intensity) {
-                MusicIntensity.MENU -> 0.24f
-                MusicIntensity.RACE -> 0.56f
-                MusicIntensity.PURSUIT -> 0.62f
-                MusicIntensity.FINAL_STRETCH -> 0.68f
-            }
-            val snareGain = when (intensity) {
-                MusicIntensity.MENU -> 0.12f
-                MusicIntensity.RACE -> 0.34f
-                MusicIntensity.PURSUIT -> 0.40f
-                MusicIntensity.FINAL_STRETCH -> 0.46f
-            }
-            val hatGain = when (intensity) {
-                MusicIntensity.MENU -> 0.09f
-                MusicIntensity.RACE -> 0.16f
-                MusicIntensity.PURSUIT -> 0.20f
-                MusicIntensity.FINAL_STRETCH -> 0.23f
-            }
-            val bassGain = when (intensity) {
-                MusicIntensity.MENU -> 0.34f
-                MusicIntensity.RACE -> 0.40f
-                MusicIntensity.PURSUIT -> 0.44f
-                MusicIntensity.FINAL_STRETCH -> 0.46f
-            }
-            val leadGain = when (intensity) {
-                MusicIntensity.MENU -> 0.16f
-                MusicIntensity.RACE -> 0.25f
-                MusicIntensity.PURSUIT -> 0.30f
-                MusicIntensity.FINAL_STRETCH -> 0.34f
-            }
-            val arpGain = when (intensity) {
-                MusicIntensity.PURSUIT -> 0.14f
-                MusicIntensity.FINAL_STRETCH -> 0.19f
-                else -> 0.0f
-            }
-
-            val dryLead = lead * leadGain + arp * arpGain + pad
+            val dryLead = lead * cachedLeadGain + arp * cachedArpGain + pad
             // Gentle feedback slap reverb on melodic stems only (keeps kick/bass tight!)
             val delayed = delayBuf[delayIdx]
             delayLp += (delayed - delayLp) * 0.42f
@@ -686,11 +744,11 @@ class RashMusicEngine(context: Context) {
             delayIdx++
             if (delayIdx >= delaySize) delayIdx = 0
 
-            val wet = delayLp * profile.reverbMix * 0.55f
-            return kick * kickGain +
-                snare * snareGain +
-                hat * hatGain +
-                bass * bassGain +
+            val wet = delayLp * reverbMixScaled
+            return kick * cachedKickGain +
+                snare * cachedSnareGain +
+                hat * cachedHatGain +
+                bass * cachedBassGain +
                 dryLead +
                 wet
         }
@@ -734,7 +792,8 @@ class RashMusicEngine(context: Context) {
             val bDeg = bassPat[step]
             if (bDeg >= 0) {
                 val midi = degreeToMidi(bDeg + chordShift, octaveOffset = 0)
-                bassFreq = TrackMusicProfiles.midiToHz(midi).toFloat()
+                bassInc = TrackMusicProfiles.midiToHz(midi) * invSr
+                bassSubInc = bassInc * 0.5
                 bassEnv = if (isDownbeat) 0.95f else 0.78f
             }
 
@@ -743,7 +802,8 @@ class RashMusicEngine(context: Context) {
             if (lDeg >= 0) {
                 val oct = if (rootMidi <= 41) 2 else 1
                 val midi = degreeToMidi(lDeg + chordShift, octaveOffset = oct)
-                leadFreq = TrackMusicProfiles.midiToHz(midi).toFloat()
+                leadInc = TrackMusicProfiles.midiToHz(midi) * invSr
+                leadDetuneInc = leadInc * 1.006
                 leadEnv = if (isDownbeat) 0.90f else 0.74f
             }
 
@@ -756,7 +816,7 @@ class RashMusicEngine(context: Context) {
                     else -> if (profile.hasBossEdge) 7 else 6
                 }
                 val midi = degreeToMidi(arpDeg + chordShift, octaveOffset = 2)
-                arpFreq = TrackMusicProfiles.midiToHz(midi).toFloat()
+                arpInc = TrackMusicProfiles.midiToHz(midi) * invSr
                 arpEnv = 0.72f
             }
         }
@@ -775,7 +835,7 @@ class RashMusicEngine(context: Context) {
             x = x xor (x ushr 17)
             x = x xor (x shl 5)
             rng = x
-            return (x.toFloat() / Int.MAX_VALUE.toFloat()).coerceIn(-1.0f, 1.0f)
+            return (x.toFloat() * invIntMax).coerceIn(-1.0f, 1.0f)
         }
     }
 }
