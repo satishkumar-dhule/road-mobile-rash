@@ -121,7 +121,19 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             Color(0xFF2F855A)
         )
         private val GEAR_TOP_FRAC = floatArrayOf(0.24f, 0.40f, 0.56f, 0.72f, 0.86f, 1.04f)
-        private val DOG_PACK_COUNTRIES = setOf("VIETNAM", "THAILAND", "INDONESIA")
+        // Countries/regions where free-roaming livestock on roads is realistic
+        private val CATTLE_REGIONS = setOf("INDIA", "AFRICA")
+        private val CATTLE_COUNTRIES = setOf(
+            "INDIA", "TANZANIA", "KENYA", "S. AFRICA", "NAMIBIA", "ETHIOPIA", "NIGERIA",
+            "MOROCCO", "EGYPT", "JORDAN", "BOLIVIA", "PERU", "COLOMBIA"
+        )
+        // Street dog packs: South/SE Asia, parts of Africa, Eastern Europe
+        private val DOG_PACK_COUNTRIES = setOf(
+            "VIETNAM", "THAILAND", "INDONESIA", "INDIA", "ROMANIA", "TURKEY",
+            "NIGERIA", "EGYPT", "MOROCCO", "TANZANIA"
+        )
+        // Saguaro cacti only in Sonoran Desert (US Southwest + Mexico)
+        private val AMERICAS_REGIONS = setOf("USA", "S.AMER")
     }
 
     init {
@@ -2389,6 +2401,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val hasSpeedTrap = curTrack.traits.any {
                 it.label.contains("SPEED TRAP", true) || it.label.contains("NO LIMIT", true) || it.label.contains("SIGNALS", true)
             }
+            // Cattle/livestock: only on India, Africa rural, and S.Amer Andean/Highland tracks
+            val canHaveCattle = curTrack.worldRegion in CATTLE_REGIONS ||
+                curTrack.country in CATTLE_COUNTRIES
+            // Dog packs: India, SE Asia (Vietnam/Thailand/Indonesia), and select African countries
+            val canHaveDogPack = curTrack.country in DOG_PACK_COUNTRIES ||
+                curTrack.worldRegion == "INDIA"
             val kind = when {
                 curTrack.worldRegion == "INDIA" -> when {
                     (hzId % 7 == 0) -> RoadHazardKind.SPEED_BREAKER
@@ -2402,15 +2420,22 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     else -> RoadHazardKind.BARRICADE
                 }
                 hasSpeedTrap && hzId % 5 == 0 -> RoadHazardKind.TRAFFIC_SIGNAL
-                hasWildlife && roll < 0.34f -> if (Random.nextBoolean()) RoadHazardKind.CATTLE else RoadHazardKind.DOG_PACK
+                // Wildlife tag: cattle only where realistic, else stunt ramp/landslide
+                hasWildlife && roll < 0.34f -> when {
+                    canHaveCattle && roll < 0.22f -> RoadHazardKind.CATTLE
+                    canHaveDogPack && roll < 0.28f -> RoadHazardKind.DOG_PACK
+                    else -> if (roll < 0.30f) RoadHazardKind.LANDSLIDE else RoadHazardKind.STUNT_RAMP
+                }
                 curTrack.worldRegion == "AFRICA" -> when {
                     curTrack.isUrban && roll < 0.30f -> RoadHazardKind.TRAFFIC_SIGNAL
                     curTrack.isUrban && roll < 0.56f -> RoadHazardKind.BARRICADE
                     curTrack.isDesert && roll < 0.34f -> RoadHazardKind.LANDSLIDE
                     roll < 0.30f -> RoadHazardKind.POTHOLE
-                    roll < 0.56f -> RoadHazardKind.CATTLE
-                    roll < 0.74f -> RoadHazardKind.DOG_PACK
-                    roll < 0.88f -> RoadHazardKind.BARRICADE
+                    // Cattle only on non-desert, non-urban African tracks (savanna, rural)
+                    !curTrack.isUrban && !curTrack.isDesert && roll < 0.56f -> RoadHazardKind.CATTLE
+                    // Dog packs in select African countries
+                    canHaveDogPack && roll < 0.68f -> RoadHazardKind.DOG_PACK
+                    roll < 0.82f -> RoadHazardKind.BARRICADE
                     else -> RoadHazardKind.STUNT_RAMP
                 }
                 curTrack.worldRegion == "S.AMER" -> when {
@@ -2418,9 +2443,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     curTrack.biome.weather == RashWeather.SNOW && roll < 0.38f -> RoadHazardKind.LANDSLIDE
                     curTrack.biome.wetAsphalt && roll < 0.32f -> RoadHazardKind.WATER_PUDDLE
                     roll < 0.32f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.58f -> RoadHazardKind.POTHOLE
-                    roll < 0.76f -> RoadHazardKind.CATTLE
-                    roll < 0.90f -> RoadHazardKind.SPEED_BREAKER
+                    roll < 0.52f -> RoadHazardKind.POTHOLE
+                    // Cattle on Andean/highland S.Amer tracks (Bolivia, Peru, Colombia, Argentina)
+                    canHaveCattle && !curTrack.isUrban && roll < 0.70f -> RoadHazardKind.CATTLE
+                    roll < 0.84f -> RoadHazardKind.SPEED_BREAKER
                     else -> RoadHazardKind.ROADWORK_ZONE
                 }
                 curTrack.worldRegion == "OCEANIA" -> when {
@@ -2434,12 +2460,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     else -> RoadHazardKind.BARRICADE
                 }
                 curTrack.biome.weather == RashWeather.SNOW -> when {
+                    // No cattle on snow/blizzard tracks anywhere — replaced with landslide/ice hazards
                     (hzId % 8 == 0) -> RoadHazardKind.STUNT_RAMP
                     roll < 0.32f -> RoadHazardKind.LANDSLIDE
                     roll < 0.56f -> RoadHazardKind.POTHOLE
                     roll < 0.74f -> RoadHazardKind.OIL_SLICK
                     roll < 0.88f -> RoadHazardKind.BARRICADE
-                    else -> RoadHazardKind.CATTLE
+                    else -> RoadHazardKind.WATER_PUDDLE
                 }
                 curTrack.biome.isNight -> when {
                     (hzId % 5 == 0) -> RoadHazardKind.TRAFFIC_SIGNAL
@@ -2453,8 +2480,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     (hzId % 7 == 0) -> RoadHazardKind.STUNT_RAMP
                     roll < 0.32f -> RoadHazardKind.POTHOLE
                     roll < 0.56f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.74f -> RoadHazardKind.CATTLE
-                    roll < 0.88f -> RoadHazardKind.BARRICADE
+                    // Cattle on dirt tracks only where regionally appropriate
+                    canHaveCattle && roll < 0.72f -> RoadHazardKind.CATTLE
+                    roll < 0.86f -> RoadHazardKind.BARRICADE
                     else -> RoadHazardKind.SPEED_BREAKER
                 }
                 curTrack.biome.wetAsphalt -> when {
@@ -2513,7 +2541,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 BranchArchetype.DIRT_SHORTCUT -> when (hzId % 4) {
                     0 -> RoadHazardKind.STUNT_RAMP
                     1 -> RoadHazardKind.POTHOLE
-                    2 -> RoadHazardKind.CATTLE
+                    // Cattle on dirt shortcuts only where livestock on roads is realistic
+                    2 -> if (canHaveCattle) RoadHazardKind.CATTLE else RoadHazardKind.LANDSLIDE
                     else -> RoadHazardKind.LANDSLIDE
                 }
                 BranchArchetype.EXPRESS_TUNNEL -> when (hzId % 3) {
