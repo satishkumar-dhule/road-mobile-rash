@@ -261,7 +261,7 @@ object RashCatalog {
                 roadB = Color(0xFF15181E),
                 rumbleA = Color(0xFF8C929C),
                 rumbleB = Color(0xFFCBD0D8),
-                stripeColor = Color(0xFFFFFFFF),
+                stripeColor = Color(0xFFFFD166),
                 fogTint = Color(0xFF5D6A80),
                 hasOceanLeft = false,
                 wetAsphalt = false
@@ -346,7 +346,7 @@ object RashCatalog {
                 roadB = Color(0xFF1F242B),
                 rumbleA = Color(0xFF3DA5D9),
                 rumbleB = Color(0xFFECF3F8),
-                stripeColor = Color(0xFFF5F7FA),
+                stripeColor = Color(0xFFFFD166),
                 fogTint = Color(0xFF4F6B85),
                 weather = RashWeather.SNOW
             )

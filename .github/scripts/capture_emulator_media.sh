@@ -249,11 +249,13 @@ main() {
   if [ -n "$home_garage_xy" ]; then
     read -r gx gy <<< "$home_garage_xy"
     log "Opening Garage via UI dump at (${gx}, ${gy})"
+    sleep 2
     adb shell input tap "$gx" "$gy"
   else
     gx="$(px_x 0.50)"
     gy="$(px_y 0.84)"
     log "Opening Garage via fallback at (${gx}, ${gy})"
+    sleep 2
     adb shell input tap "$gx" "$gy"
   fi
   sleep 1.8
@@ -265,11 +267,13 @@ main() {
   if [ -n "$home_tracks_xy" ]; then
     read -r tx ty <<< "$home_tracks_xy"
     log "Opening Tracks via UI dump at (${tx}, ${ty})"
+    sleep 2
     adb shell input tap "$tx" "$ty"
   else
     tx="$(px_x 0.20)"
     ty="$(px_y 0.84)"
     log "Opening Tracks via fallback at (${tx}, ${ty})"
+    sleep 2
     adb shell input tap "$tx" "$ty"
   fi
   sleep 1.8
@@ -281,11 +285,13 @@ main() {
   if [ -n "$home_settings_xy" ]; then
     read -r sx sy <<< "$home_settings_xy"
     log "Opening Settings via UI dump at (${sx}, ${sy})"
+    sleep 2
     adb shell input tap "$sx" "$sy"
   else
     sx="$(px_x 0.90)"
     sy="$(px_y 0.085)"
     log "Opening Settings via fallback at (${sx}, ${sy})"
+    sleep 2
     adb shell input tap "$sx" "$sy"
   fi
   sleep 1.2
@@ -308,11 +314,13 @@ main() {
   if [ -n "$home_race_xy" ]; then
     read -r rx ry <<< "$home_race_xy"
     log "Launching Race via UI dump at (${rx}, ${ry})"
+    sleep 2
     adb shell input tap "$rx" "$ry"
   else
     rx="$(px_x 0.50)"
     ry="$(px_y 0.905)"
     log "Launching Race via fallback at (${rx}, ${ry})"
+    sleep 2
     adb shell input tap "$rx" "$ry"
   fi
 
