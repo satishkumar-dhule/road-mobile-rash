@@ -273,6 +273,7 @@ fun RashHomeScreen(
                             bike = bike,
                             operatorAccent = operator.accentColor,
                             isCompact = isShort,
+                            winStreak = state.winStreak,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("home_3d_stage")
@@ -597,6 +598,7 @@ private fun HomeBikeStudioStage(
     bike: RashBikeSpec,
     operatorAccent: Color,
     isCompact: Boolean,
+    winStreak: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "home_bike_idle")
@@ -682,6 +684,7 @@ private fun HomeBikeStudioStage(
                     )
 
                     onDrawBehind {
+                        drawHome3DPodium(bike.accentColor, operatorAccent, winStreak, 0f)
                         for (i in 0 until 5) {
                             val yOff = h * (0.14f + i * 0.12f)
                             drawLine(
