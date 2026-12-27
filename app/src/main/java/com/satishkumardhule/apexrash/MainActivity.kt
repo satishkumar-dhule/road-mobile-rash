@@ -19,7 +19,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -42,7 +45,9 @@ import com.satishkumardhule.apexrash.ui.theme.RashVoid
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
+        var bootReady by mutableStateOf(false)
+        splash.setKeepOnScreenCondition { !bootReady }
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
@@ -51,6 +56,7 @@ class MainActivity : ComponentActivity() {
                 val vm: RashViewModel = viewModel()
                 val state by vm.state.collectAsStateWithLifecycle()
                 val lifecycleOwner = LocalLifecycleOwner.current
+                LaunchedEffect(Unit) { bootReady = true }
                 DisposableEffect(lifecycleOwner, vm) {
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {

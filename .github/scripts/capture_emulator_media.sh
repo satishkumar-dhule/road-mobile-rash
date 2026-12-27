@@ -17,6 +17,7 @@ BOOT_TIMEOUT_SEC="${BOOT_TIMEOUT_SEC:-120}"
 DEVICE_VIDEO="/sdcard/apex_rash_gameplay.mp4"
 DEVICE_UI_DUMP="/sdcard/apex_rash_ui.xml"
 UI_DUMP_LOCAL=""
+PNG_CHECKER_FILE=""
 
 SCREEN_W=1080
 SCREEN_H=2400
@@ -69,6 +70,9 @@ cleanup() {
   fi
   if [ -n "$UI_DUMP_LOCAL" ] && [ -f "$UI_DUMP_LOCAL" ]; then
     rm -f "$UI_DUMP_LOCAL"
+  fi
+  if [ -n "$PNG_CHECKER_FILE" ] && [ -f "$PNG_CHECKER_FILE" ]; then
+    rm -f "$PNG_CHECKER_FILE"
   fi
   adb shell rm -f "$DEVICE_UI_DUMP" >/dev/null 2>&1 || true
 }
@@ -137,8 +141,49 @@ install_apk() {
     echo "::error::APK not found at $APK_PATH" >&2
     return 1
   fi
-  log "Installing APK: $APK_PATH"
-  adb install -r -g "$APK_PATH"
+
+  # A cached AVD snapshot can contain an APK signed by a different debug key.
+  # Remove an existing install before replacing it, regardless of cold/warm boot.
+  local installed_packages=""
+  installed_packages="$(adb shell pm path "$PKG" 2>/dev/null | tr -d '\r' || true)"
+  if printf '%s\n' "$installed_packages" | grep -q '^package:'; then
+    log "Removing existing $PKG install before installing the current debug APK..."
+    if ! adb uninstall "$PKG"; then
+      echo "::error::Could not uninstall existing $PKG from the emulator." >&2
+      return 1
+    fi
+  else
+    log "No existing $PKG install found."
+  fi
+
+  # A single retry is enough to recover if the package reappears between the
+  # preflight uninstall and install; never loop indefinitely on install errors.
+  local attempt=1
+  local max_attempts=2
+  local install_output=""
+  while [ "$attempt" -le "$max_attempts" ]; do
+    log "Installing APK (attempt ${attempt}/${max_attempts}): $APK_PATH"
+    if install_output="$(adb install -r -g "$APK_PATH" 2>&1)"; then
+      printf '%s\n' "$install_output"
+      return 0
+    else
+      local install_status=$?
+      printf '%s\n' "$install_output" >&2
+      if [[ "$install_output" == *"INSTALL_FAILED_UPDATE_INCOMPATIBLE"* ]] && [ "$attempt" -lt "$max_attempts" ]; then
+        warn "Detected a package signature conflict; uninstalling $PKG and retrying once."
+        if ! adb uninstall "$PKG"; then
+          echo "::error::Could not remove conflicting $PKG install; refusing another install attempt." >&2
+          return 1
+        fi
+        attempt=$((attempt + 1))
+        continue
+      fi
+      return "$install_status"
+    fi
+  done
+
+  echo "::error::APK installation exhausted its bounded retry limit." >&2
+  return 1
 }
 
 take_screenshot() {
@@ -154,7 +199,29 @@ take_screenshot() {
   fi
 }
 
+capture_home_screenshot() {
+  local attempt=1
+  local max_attempts=3
+  local dest="${OUT_DIR}/01_home.png"
+  while [ "$attempt" -le "$max_attempts" ]; do
+    take_screenshot "01_home.png"
+    if [ -s "$dest" ] && python3 "$PNG_CHECKER_FILE" --single "$dest"; then
+      log "Home screenshot passed visual-content check (attempt ${attempt}/${max_attempts})."
+      return 0
+    fi
+    if [ "$attempt" -lt "$max_attempts" ]; then
+      warn "Home screenshot is missing or too uniform; waiting for the home UI and rescreening (${attempt}/${max_attempts})."
+      wait_for_ui '^(RACE|ILLEGAL (RACE|SCRAP))' 16 >/dev/null || true
+      sleep 1
+    fi
+    attempt=$((attempt + 1))
+  done
+  echo "::error::Home screenshot remained missing or visually uniform after ${max_attempts} bounded captures." >&2
+  return 1
+}
+
 dump_ui_hierarchy() {
+  [ -n "$UI_DUMP_LOCAL" ] || return 1
   rm -f "$UI_DUMP_LOCAL"
   if adb shell uiautomator dump "$DEVICE_UI_DUMP" >/dev/null 2>&1; then
     adb shell cat "$DEVICE_UI_DUMP" > "$UI_DUMP_LOCAL" 2>/dev/null || true
@@ -198,6 +265,23 @@ for node in root.iter("node"):
 PY
 }
 
+# Retry hierarchy dumps briefly after navigation; return the matching node center if exposed.
+wait_for_ui() {
+  local pattern="$1"
+  local attempts="${2:-6}"
+  local attempt center
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    dump_ui_hierarchy || true
+    center="$(find_ui_center "$pattern")"
+    if [ -n "$center" ]; then
+      printf '%s\n' "$center"
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
 parse_launch_metrics() {
   local out="$1"
   local state total wait_t
@@ -210,6 +294,190 @@ parse_launch_metrics() {
 main() {
   mkdir -p "$OUT_DIR"
   UI_DUMP_LOCAL="$(mktemp /tmp/apex_rash_ui.XXXXXX.xml)"
+  PNG_CHECKER_FILE="$(mktemp /tmp/apex_rash_png_checker.XXXXXX.py)"
+  cat > "$PNG_CHECKER_FILE" <<'PYPNG'
+import os
+import struct
+import sys
+import zlib
+
+
+def paeth(left, above, upper_left):
+    estimate = left + above - upper_left
+    distances = (abs(estimate - left), abs(estimate - above), abs(estimate - upper_left))
+    return (left, above, upper_left)[distances.index(min(distances))]
+
+
+def inspect_png(path):
+    data = open(path, "rb").read()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("bad PNG signature")
+
+    offset = 8
+    width = height = color_type = None
+    idat_parts = []
+    seen_iend = False
+    seen_idat = False
+    while offset + 12 <= len(data):
+        size = struct.unpack_from(">I", data, offset)[0]
+        kind = data[offset + 4:offset + 8]
+        end = offset + 12 + size
+        if end > len(data):
+            raise ValueError("truncated PNG chunk")
+        chunk = data[offset + 8:offset + 8 + size]
+        expected_crc = struct.unpack_from(">I", data, offset + 8 + size)[0]
+        if zlib.crc32(kind + chunk) & 0xffffffff != expected_crc:
+            raise ValueError(f"{kind.decode('ascii', 'replace')} CRC mismatch")
+        if offset == 8 and (kind != b"IHDR" or size != 13):
+            raise ValueError("IHDR missing or malformed")
+        if kind == b"IHDR":
+            if width is not None:
+                raise ValueError("duplicate IHDR")
+            width, height, depth, color_type, compression, filtering, interlace = struct.unpack(">IIBBBBB", chunk)
+            if width == 0 or height == 0 or width * height > 100_000_000:
+                raise ValueError("invalid PNG dimensions")
+            if depth != 8 or color_type not in (2, 6):
+                raise ValueError(f"unsupported PNG format (depth={depth}, color_type={color_type})")
+            if compression != 0 or filtering != 0 or interlace != 0:
+                raise ValueError("unsupported PNG compression/filter/interlace mode")
+        elif kind == b"IDAT":
+            if width is None:
+                raise ValueError("IDAT precedes IHDR")
+            seen_idat = True
+            idat_parts.append(chunk)
+        elif kind == b"IEND":
+            if size != 0 or not seen_idat:
+                raise ValueError("malformed or premature IEND")
+            seen_iend = True
+            offset = end
+            break
+        offset = end
+    if not seen_iend or offset != len(data):
+        raise ValueError("missing IEND or trailing data")
+
+    bpp = 4 if color_type == 6 else 3
+    stride = width * bpp
+    raw = zlib.decompress(b"".join(idat_parts))
+    if len(raw) != height * (stride + 1):
+        raise ValueError("decoded pixel data has the wrong length")
+
+    # Sample densely enough to catch thin text and UI accents, while excluding
+    # Android status/navigation bars so their icons cannot validate a blank app.
+    step_x = max(1, width // 120)
+    step_y = max(1, height // 120)
+    first_y = int(height * 0.03)
+    last_y = max(first_y + 1, int(height * 0.96))
+    samples = bright = total = total_sq = 0
+    min_luma = 255
+    max_luma = 0
+    previous = bytearray(stride)
+    cursor = 0
+    for y in range(height):
+        filter_type = raw[cursor]
+        cursor += 1
+        if filter_type > 4:
+            raise ValueError(f"invalid PNG row filter {filter_type}")
+        row = bytearray(raw[cursor:cursor + stride])
+        cursor += stride
+        for i in range(stride):
+            left = row[i - bpp] if i >= bpp else 0
+            above = previous[i]
+            upper_left = previous[i - bpp] if i >= bpp else 0
+            if filter_type == 1:
+                row[i] = (row[i] + left) & 255
+            elif filter_type == 2:
+                row[i] = (row[i] + above) & 255
+            elif filter_type == 3:
+                row[i] = (row[i] + ((left + above) // 2)) & 255
+            elif filter_type == 4:
+                row[i] = (row[i] + paeth(left, above, upper_left)) & 255
+
+        if first_y <= y < last_y and y % step_y == 0:
+            for x in range(0, width, step_x):
+                pixel = x * bpp
+                red, green, blue = row[pixel], row[pixel + 1], row[pixel + 2]
+                if bpp == 4:
+                    alpha = row[pixel + 3]
+                    red = red * alpha // 255
+                    green = green * alpha // 255
+                    blue = blue * alpha // 255
+                luma = (red * 30 + green * 59 + blue * 11) // 100
+                samples += 1
+                total += luma
+                total_sq += luma * luma
+                min_luma = min(min_luma, luma)
+                max_luma = max(max_luma, luma)
+                if luma >= 48:
+                    bright += 1
+        previous = row
+
+    if samples == 0:
+        raise ValueError("no pixels sampled")
+    mean = total / samples
+    variance = max(0.0, total_sq / samples - mean * mean)
+    bright_threshold = max(4, samples // 10_000)
+    has_bright_ui = bright >= bright_threshold
+    has_frame_variance = variance >= 25 and (max_luma - min_luma) >= 32
+    meaningful = has_bright_ui or has_frame_variance
+    return meaningful, mean, variance, bright, samples
+
+
+def check(path):
+    meaningful, mean, variance, bright, samples = inspect_png(path)
+    print(
+        f"PNG_CONTENT={os.path.basename(path)} meaningful={str(meaningful).lower()} "
+        f"mean_luma={mean:.1f} variance={variance:.1f} bright_ui_samples={bright}/{samples}"
+    )
+    return meaningful
+
+
+mode, target = sys.argv[1:3]
+if mode == "--single":
+    try:
+        sys.exit(0 if check(target) else 1)
+    except (OSError, ValueError, struct.error, zlib.error) as exc:
+        print(f"INVALID_PNG_SCREENSHOTS={os.path.basename(target)}({exc})")
+        sys.exit(1)
+
+if mode != "--all":
+    print("usage: png_checker.py --single FILE | --all DIRECTORY", file=sys.stderr)
+    sys.exit(2)
+
+required = [
+    "01_home.png", "02_garage.png", "03_tracks.png", "04_race_countdown.png",
+    "05_race_active.png", "06_race_action.png", "07_settings_or_pause.png",
+    "08_gameplay_frame.png",
+]
+missing = []
+tiny = []
+invalid = []
+uniform = []
+for name in required:
+    path = os.path.join(target, name)
+    if not os.path.isfile(path):
+        missing.append(name)
+        continue
+    if os.path.getsize(path) < 8 * 1024:
+        tiny.append(f"{name}({os.path.getsize(path)}B)")
+        continue
+    try:
+        if not check(path):
+            uniform.append(name)
+    except (OSError, ValueError, struct.error, zlib.error) as exc:
+        invalid.append(f"{name}({exc})")
+
+if missing:
+    print("MISSING_REQUIRED_SCREENSHOTS=" + ",".join(missing))
+if tiny:
+    print("TINY_SCREENSHOTS=" + ",".join(tiny))
+if invalid:
+    print("INVALID_PNG_SCREENSHOTS=" + ";".join(invalid))
+if uniform:
+    print("BLACKISH_SCREENSHOTS=" + ",".join(uniform))
+if missing or tiny or invalid or uniform:
+    sys.exit(1)
+print("SCREENSHOT_VALIDATION=ok (RGB/RGBA, PNG filters 0-4, visual-content threshold)")
+PYPNG
 
   wait_for_boot
   prepare_device
@@ -234,11 +502,19 @@ main() {
   IFS='|' read -r launch_state total_time_ms wait_time_ms <<< "$launch_metrics"
   log "LaunchState=${launch_state} TotalTime=${total_time_ms}ms WaitTime=${wait_time_ms}ms"
 
+  # Wait for the first real Home composition before saving the required screenshot.
+  # Cold starts can leave a black surface for several seconds after am start returns.
   sleep 3
-  take_screenshot "01_home.png"
+  if wait_for_ui '^(RACE|ILLEGAL (RACE|SCRAP))' 24 >/dev/null; then
+    log "Home UI sentinel is visible; allowing one frame to settle before capture."
+    sleep 1
+  else
+    warn "Home UI sentinel unavailable after the bounded wait; using fallback navigation coordinates and visual screenshot retries."
+  fi
+  capture_home_screenshot
 
-  # Dump Home UI hierarchy once for accurate navigation taps.
-  dump_ui_hierarchy
+  # Keep the latest hierarchy for stable, current tap targets.
+  wait_for_ui '^(RACE|ILLEGAL (RACE|SCRAP))' 6 >/dev/null || warn "Home UI sentinel unavailable for navigation; using fallback coordinates."
   local home_race_xy home_garage_xy home_tracks_xy home_settings_xy
   home_race_xy="$(find_ui_center '^(RACE|ILLEGAL (RACE|SCRAP))')"
   home_garage_xy="$(find_ui_center '^GARAGE$')"
@@ -249,49 +525,67 @@ main() {
   if [ -n "$home_garage_xy" ]; then
     read -r gx gy <<< "$home_garage_xy"
     log "Opening Garage via UI dump at (${gx}, ${gy})"
+    sleep 2
     adb shell input tap "$gx" "$gy"
   else
     gx="$(px_x 0.50)"
     gy="$(px_y 0.84)"
     log "Opening Garage via fallback at (${gx}, ${gy})"
+    sleep 2
     adb shell input tap "$gx" "$gy"
   fi
-  sleep 1.8
+  sleep 1.0
+  if ! wait_for_ui '^(GARAGE|BIKES|VX-600 STREET)$' >/dev/null; then
+    warn "Garage UI sentinel not found after navigation; capturing current screen for diagnostics."
+  fi
   take_screenshot "02_garage.png"
   adb shell input keyevent KEYCODE_BACK
-  sleep 1.2
+  sleep 0.6
+  wait_for_ui '^(RACE|ILLEGAL (RACE|SCRAP))' >/dev/null || warn "Home UI sentinel not restored after Garage."
 
   # 03: Tracks
   if [ -n "$home_tracks_xy" ]; then
     read -r tx ty <<< "$home_tracks_xy"
     log "Opening Tracks via UI dump at (${tx}, ${ty})"
+    sleep 2
     adb shell input tap "$tx" "$ty"
   else
     tx="$(px_x 0.20)"
     ty="$(px_y 0.84)"
     log "Opening Tracks via fallback at (${tx}, ${ty})"
+    sleep 2
     adb shell input tap "$tx" "$ty"
   fi
-  sleep 1.8
+  sleep 1.0
+  if ! wait_for_ui '^(ALL|USA|INDIA|EUROPE|ASIA|S\.AMER|AFRICA|OCEANIA)$' >/dev/null; then
+    warn "Tracks UI sentinel not found after navigation; capturing current screen for diagnostics."
+  fi
   take_screenshot "03_tracks.png"
   adb shell input keyevent KEYCODE_BACK
-  sleep 1.2
+  sleep 0.6
+  wait_for_ui '^(RACE|ILLEGAL (RACE|SCRAP))' >/dev/null || warn "Home UI sentinel not restored after Tracks."
 
   # 07 (captured cleanly before race video): Home Settings overlay (also fallback check with pause later).
   if [ -n "$home_settings_xy" ]; then
     read -r sx sy <<< "$home_settings_xy"
     log "Opening Settings via UI dump at (${sx}, ${sy})"
+    sleep 2
     adb shell input tap "$sx" "$sy"
   else
     sx="$(px_x 0.90)"
     sy="$(px_y 0.085)"
     log "Opening Settings via fallback at (${sx}, ${sy})"
+    sleep 2
     adb shell input tap "$sx" "$sy"
   fi
-  sleep 1.2
+  sleep 0.6
+  if ! wait_for_ui '^(Settings|MUSIC|SOUND|CONTROLS)$' >/dev/null; then
+    warn "Settings UI sentinel not found after navigation; capturing current screen for diagnostics."
+  fi
   take_screenshot "07_settings_or_pause.png"
   adb shell input keyevent KEYCODE_BACK
-  sleep 1.0
+  sleep 0.6
+  wait_for_ui '^(RACE|ILLEGAL (RACE|SCRAP))' >/dev/null || warn "Home UI sentinel not restored after Settings."
 
   # Reset gfxinfo frame stats right before starting recorded gameplay.
   adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
@@ -308,11 +602,13 @@ main() {
   if [ -n "$home_race_xy" ]; then
     read -r rx ry <<< "$home_race_xy"
     log "Launching Race via UI dump at (${rx}, ${ry})"
+    sleep 2
     adb shell input tap "$rx" "$ry"
   else
     rx="$(px_x 0.50)"
     ry="$(px_y 0.905)"
     log "Launching Race via fallback at (${rx}, ${ry})"
+    sleep 2
     adb shell input tap "$rx" "$ry"
   fi
 
@@ -359,6 +655,8 @@ main() {
   adb shell input swipe "$joy_x" "$joy_y" "$joy_left_x" "$joy_y" 1200 >/dev/null 2>&1 || true
   adb shell input tap "$kick_x" "$kick_y" >/dev/null 2>&1 || true
   sleep 1.0
+  # Capture a later required gameplay frame before stopping the live recording.
+  take_screenshot "08_gameplay_frame.png"
 
   # Stop recording cleanly so MP4 moov atom is finalized.
   stop_screenrecord
@@ -549,6 +847,7 @@ shots = [
     "05_race_active.png",
     "06_race_action.png",
     "07_settings_or_pause.png",
+    "08_gameplay_frame.png",
 ]
 
 lines = [
@@ -597,6 +896,13 @@ with open(summary_file, "w", encoding="utf-8") as fh:
     fh.write(content)
 print(content)
 PY
+
+  # Validate every required screenshot with the same RGB/RGBA-aware visual checker
+  # used for the bounded home-screen rescreens above.
+  if ! python3 "$PNG_CHECKER_FILE" --all "$OUT_DIR"; then
+    echo "::error::Emulator screenshot validation failed; see validation details above." >&2
+    return 1
+  fi
 
   if [ "$crash_found" -eq 1 ]; then
     echo "::error::Fatal crash or ANR detected for ${PKG}; see ${OUT_DIR}/crash_errors.txt" >&2

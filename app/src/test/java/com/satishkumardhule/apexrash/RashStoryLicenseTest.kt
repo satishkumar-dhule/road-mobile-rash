@@ -29,9 +29,7 @@ class RashStoryLicenseTest {
     @Test
     fun bustedIllustrationExistsAndConfiscatesLicenseToUnlockIllegalCashRaces() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val bustedResId = app.resources.getIdentifier("img_busted_scene", "drawable", app.packageName)
-        assertTrue("Missing img_busted_scene drawable", bustedResId != 0)
-
+        // The busted scene is now rendered procedurally by RashScene3DView, not a legacy drawable.
         val vm = RashViewModel(app)
         vm.pauseLoopForTest()
         vm.setCashForTest(500)

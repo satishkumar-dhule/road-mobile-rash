@@ -122,7 +122,10 @@ internal fun DrawScope.drawRoadHazardMetric(
     landslideSprite: ImageBitmap,
     tempPath: Path? = null,
     envTint: Color? = null,
-    fogAlpha: Float = 0f
+    fogAlpha: Float = 0f,
+    allowCattle: Boolean = true,
+    allowDog: Boolean = true,
+    barrierStyle: com.satishkumardhule.apexrash.rash.BarrierStyle = com.satishkumardhule.apexrash.rash.BarrierStyle.JERSEY
 ) {
     if (ppm < 1.0f) return
     val cx = roadCenterX + (hazard.x * MetricDims.ROAD_HALF_W) * ppm
@@ -158,6 +161,25 @@ internal fun DrawScope.drawRoadHazardMetric(
         }
 
         RoadHazardKind.CATTLE -> {
+            if (!allowCattle) {
+                // Regional fallback: render pedestrian-style marker instead of India-only cattle asset.
+                val ph = 1.72f * ppm
+                val aspect = pedestrianSprite.width.toFloat() / pedestrianSprite.height.coerceAtLeast(1).toFloat()
+                val pw = ph * aspect
+                val bob = sin(timeSec * 6.0f + hazard.id) * 0.03f * ppm
+                val shW = pw * 0.96f
+                val shH = 0.18f * ppm
+                drawRadialOval(HazardDrawCache.shadowBrush, cx, screenY, shW, shH, maxOf(shW, shH) * 0.5f, 0.52f * spriteAlpha)
+                drawImage(
+                    image = pedestrianSprite,
+                    dstOffset = IntOffset((cx - pw * 0.5f).roundToInt(), (screenY - ph + bob).roundToInt()),
+                    dstSize = IntSize(pw.roundToInt().coerceAtLeast(1), ph.roundToInt().coerceAtLeast(1)),
+                    alpha = spriteAlpha,
+                    colorFilter = lightFilter,
+                    filterQuality = FilterQuality.High
+                )
+                return
+            }
             val bh = 1.44f * ppm
             val aspect = cattleSprite.width.toFloat() / cattleSprite.height.coerceAtLeast(1).toFloat()
             val bw = bh * aspect
@@ -257,51 +279,87 @@ internal fun DrawScope.drawRoadHazardMetric(
         }
 
         RoadHazardKind.BARRICADE -> {
-            // Grounded reflective red/white police checkpoint barrier with gusset legs & beacon housings
+            // Region-aware barrier/checkpoint (style from RashRegionPacks).
             val bw = 3.4f * ppm
             val bh = 1.18f * ppm
             val stroke = (0.14f * ppm).coerceAtLeast(1.4f)
-            // Contact drop shadow
             drawOval(Color(0x66000000), Offset(cx - bw * 0.52f, screenY - 0.10f * ppm), Size(bw * 1.04f, 0.22f * ppm))
-            // A-frame gusseted legs + cross strut
-            drawLine(Color(0xFF47515E), Offset(cx - bw * 0.42f, screenY), Offset(cx - bw * 0.36f, screenY - bh), stroke)
-            drawLine(Color(0xFF282F38), Offset(cx - bw * 0.30f, screenY), Offset(cx - bw * 0.36f, screenY - bh), stroke * 0.8f)
-            drawLine(Color(0xFF47515E), Offset(cx + bw * 0.42f, screenY), Offset(cx + bw * 0.36f, screenY - bh), stroke)
-            drawLine(Color(0xFF282F38), Offset(cx + bw * 0.30f, screenY), Offset(cx + bw * 0.36f, screenY - bh), stroke * 0.8f)
-            // Beveled striped barricade board with true 45-deg chevron slashes
-            val boardX = cx - bw * 0.48f
-            val boardY = screenY - bh * 0.92f
-            val boardW = bw * 0.96f
-            val boardH = (bh * 0.44f).coerceAtLeast(1f)
-            val cornerR = 0.08f * ppm
-            withTransform({
-                translate(left = boardX, top = boardY)
-                scale(scaleX = 1f, scaleY = boardH, pivot = Offset.Zero)
-            }) {
-                drawRoundRect(
-                    HazardDrawCache.barricadeBoardBrush,
-                    Offset.Zero,
-                    Size(boardW, 1f),
-                    CornerRadius(cornerR, cornerR / boardH)
-                )
+            when (barrierStyle) {
+                com.satishkumardhule.apexrash.rash.BarrierStyle.JERSEY,
+                com.satishkumardhule.apexrash.rash.BarrierStyle.DESERT_BERM,
+                com.satishkumardhule.apexrash.rash.BarrierStyle.STONE_WALL -> {
+                    val bodyCol = when (barrierStyle) {
+                        com.satishkumardhule.apexrash.rash.BarrierStyle.DESERT_BERM -> Color(0xFFB89A72)
+                        com.satishkumardhule.apexrash.rash.BarrierStyle.STONE_WALL -> Color(0xFF8B8F96)
+                        else -> Color(0xFFD7DCE2)
+                    }
+                    val stripeCol = when (barrierStyle) {
+                        com.satishkumardhule.apexrash.rash.BarrierStyle.DESERT_BERM -> Color(0xFFE07A3F)
+                        com.satishkumardhule.apexrash.rash.BarrierStyle.STONE_WALL -> Color(0xFFF2C14E)
+                        else -> Color(0xFFE63946)
+                    }
+                    val baseW = bw * 0.96f
+                    val baseH = bh * 0.72f
+                    val topW = bw * 0.62f
+                    val baseX = cx - baseW * 0.5f
+                    val baseY = screenY - baseH
+                    val p = tempPath ?: HazardDrawCache.fallbackPath
+                    p.reset()
+                    p.moveTo(baseX, screenY)
+                    p.lineTo(baseX + baseW, screenY)
+                    p.lineTo(cx + topW * 0.5f, baseY)
+                    p.lineTo(cx - topW * 0.5f, baseY)
+                    p.close()
+                    drawPath(p, bodyCol)
+                    drawLine(stripeCol, Offset(cx - topW * 0.28f, baseY + baseH * 0.28f), Offset(cx + topW * 0.28f, baseY + baseH * 0.28f), (0.10f * ppm).coerceAtLeast(1.2f))
+                    drawLine(stripeCol, Offset(cx - topW * 0.20f, baseY + baseH * 0.52f), Offset(cx + topW * 0.20f, baseY + baseH * 0.52f), (0.10f * ppm).coerceAtLeast(1.2f))
+                }
+                else -> {
+                    // A-frame/rail style barrier
+                    drawLine(Color(0xFF47515E), Offset(cx - bw * 0.42f, screenY), Offset(cx - bw * 0.36f, screenY - bh), stroke)
+                    drawLine(Color(0xFF282F38), Offset(cx - bw * 0.30f, screenY), Offset(cx - bw * 0.36f, screenY - bh), stroke * 0.8f)
+                    drawLine(Color(0xFF47515E), Offset(cx + bw * 0.42f, screenY), Offset(cx + bw * 0.36f, screenY - bh), stroke)
+                    drawLine(Color(0xFF282F38), Offset(cx + bw * 0.30f, screenY), Offset(cx + bw * 0.36f, screenY - bh), stroke * 0.8f)
+                    val boardX = cx - bw * 0.48f
+                    val boardY = screenY - bh * 0.92f
+                    val boardW = bw * 0.96f
+                    val boardH = (bh * 0.44f).coerceAtLeast(1f)
+                    val cornerR = 0.08f * ppm
+                    withTransform({
+                        translate(left = boardX, top = boardY)
+                        scale(scaleX = 1f, scaleY = boardH, pivot = Offset.Zero)
+                    }) {
+                        drawRoundRect(
+                            HazardDrawCache.barricadeBoardBrush,
+                            Offset.Zero,
+                            Size(boardW, 1f),
+                            CornerRadius(cornerR, cornerR / boardH)
+                        )
+                    }
+                    val stripes = 5
+                    val sw = boardW / stripes
+                    val p = tempPath ?: HazardDrawCache.fallbackPath
+                    val stripeCol = when (barrierStyle) {
+                        com.satishkumardhule.apexrash.rash.BarrierStyle.TROPICAL_RAIL -> Color(0xFF2FA4A9)
+                        com.satishkumardhule.apexrash.rash.BarrierStyle.SNOW_POLE -> Color(0xFF4FC3F7)
+                        else -> Color(0xFFE63946)
+                    }
+                    for (i in 0 until stripes step 2) {
+                        val sx0 = boardX + i * sw
+                        p.reset()
+                        p.moveTo(sx0 + sw * 0.22f, boardY)
+                        p.lineTo((sx0 + sw * 0.88f).coerceAtMost(boardX + boardW), boardY)
+                        p.lineTo((sx0 + sw * 0.66f).coerceAtMost(boardX + boardW), boardY + boardH)
+                        p.lineTo(sx0, boardY + boardH)
+                        p.close()
+                        drawPath(p, stripeCol)
+                    }
+                    drawRoundRect(
+                        Color(0xFF1F242D), Offset(boardX, boardY), Size(boardW, boardH),
+                        CornerRadius(cornerR, cornerR), style = Stroke(width = (0.06f * ppm).coerceAtLeast(1f))
+                    )
+                }
             }
-            val stripes = 5
-            val sw = boardW / stripes
-            val p = tempPath ?: HazardDrawCache.fallbackPath
-            for (i in 0 until stripes step 2) {
-                val sx0 = boardX + i * sw
-                p.reset()
-                p.moveTo(sx0 + sw * 0.22f, boardY)
-                p.lineTo((sx0 + sw * 0.88f).coerceAtMost(boardX + boardW), boardY)
-                p.lineTo((sx0 + sw * 0.66f).coerceAtMost(boardX + boardW), boardY + boardH)
-                p.lineTo(sx0, boardY + boardH)
-                p.close()
-                drawPath(p, Color(0xFFE63946))
-            }
-            drawRoundRect(
-                Color(0xFF1F242D), Offset(boardX, boardY), Size(boardW, boardH),
-                CornerRadius(cornerR, cornerR), style = Stroke(width = (0.06f * ppm).coerceAtLeast(1f))
-            )
             // Alternating red/blue police beacon domes + dark base cups
             val redOn = sin(timeSec * 14f + hazard.id) > 0f
             val lCol = if (redOn) Color(0xFFFF2442) else Color(0xFF2B8CFF)
@@ -309,9 +367,9 @@ internal fun DrawScope.drawRoadHazardMetric(
             for (side in -1..1 step 2) {
                 val bx = side * bw * 0.36f
                 val bCol = if (side < 0) lCol else rCol
-                drawRect(Color(0xFF181C24), Offset(cx + bx - 0.18f * ppm, boardY - 0.09f * ppm), Size(0.36f * ppm, 0.10f * ppm))
-                drawCircle(bCol.copy(alpha = 0.55f), (0.65f * ppm).coerceAtLeast(3f), Offset(cx + bx, boardY - 0.16f * ppm))
-                drawCircle(bCol, (0.20f * ppm).coerceAtLeast(1.6f), Offset(cx + bx, boardY - 0.16f * ppm))
+                drawRect(Color(0xFF181C24), Offset(cx + bx - 0.18f * ppm, screenY - bh * 0.92f - 0.09f * ppm), Size(0.36f * ppm, 0.10f * ppm))
+                drawCircle(bCol.copy(alpha = 0.55f), (0.65f * ppm).coerceAtLeast(3f), Offset(cx + bx, screenY - bh * 0.92f - 0.16f * ppm))
+                drawCircle(bCol, (0.20f * ppm).coerceAtLeast(1.6f), Offset(cx + bx, screenY - bh * 0.92f - 0.16f * ppm))
             }
         }
 
@@ -498,6 +556,24 @@ internal fun DrawScope.drawRoadHazardMetric(
         }
 
         RoadHazardKind.DOG_PACK -> {
+            if (!allowDog) {
+                val ph = 1.72f * ppm
+                val aspect = pedestrianSprite.width.toFloat() / pedestrianSprite.height.coerceAtLeast(1).toFloat()
+                val pw = ph * aspect
+                val bob = sin(timeSec * 6.2f + hazard.id) * 0.03f * ppm
+                val shW = pw * 0.96f
+                val shH = 0.18f * ppm
+                drawRadialOval(HazardDrawCache.shadowBrush, cx, screenY, shW, shH, maxOf(shW, shH) * 0.5f, 0.52f * spriteAlpha)
+                drawImage(
+                    image = pedestrianSprite,
+                    dstOffset = IntOffset((cx - pw * 0.5f).roundToInt(), (screenY - ph + bob).roundToInt()),
+                    dstSize = IntSize(pw.roundToInt().coerceAtLeast(1), ph.roundToInt().coerceAtLeast(1)),
+                    alpha = spriteAlpha,
+                    colorFilter = lightFilter,
+                    filterQuality = FilterQuality.High
+                )
+                return
+            }
             // Pair of hyperrealistic tawny street dogs dashing fast across highway lanes
             val dh = 0.78f * ppm
             val aspect = dogSprite.width.toFloat() / dogSprite.height.coerceAtLeast(1).toFloat()

@@ -261,7 +261,7 @@ object RashCatalog {
                 roadB = Color(0xFF15181E),
                 rumbleA = Color(0xFF8C929C),
                 rumbleB = Color(0xFFCBD0D8),
-                stripeColor = Color(0xFFFFFFFF),
+                stripeColor = Color(0xFFFFD166),
                 fogTint = Color(0xFF5D6A80),
                 hasOceanLeft = false,
                 wetAsphalt = false
@@ -346,7 +346,7 @@ object RashCatalog {
                 roadB = Color(0xFF1F242B),
                 rumbleA = Color(0xFF3DA5D9),
                 rumbleB = Color(0xFFECF3F8),
-                stripeColor = Color(0xFFF5F7FA),
+                stripeColor = Color(0xFFFFD166),
                 fogTint = Color(0xFF4F6B85),
                 weather = RashWeather.SNOW
             )
@@ -518,6 +518,18 @@ object RashCatalog {
     fun buildSegments(track: RashTrack): List<TrackSegment> {
         val count = (track.lengthMeters / segmentLengthMeters).toInt() + 180
         val out = ArrayList<TrackSegment>(count)
+        val pack = RashRegionPacks.forTrack(track)
+        fun sanitizeProp(prop: RashPropKind, side: Int): RashPropKind {
+            val flora = if (side < 0) pack.floraLeft else pack.floraRight
+            return when (prop) {
+                RashPropKind.CACTUS, RashPropKind.PALM, RashPropKind.PINE -> flora.toPropKind()
+                RashPropKind.ROCK -> when (flora) {
+                    FloraStyle.KARST, FloraStyle.BASALT, FloraStyle.SALTBUSH -> flora.toPropKind()
+                    else -> prop
+                }
+                else -> prop
+            }
+        }
 
         for (i in 0 until count) {
             val f = i.toFloat()
@@ -542,43 +554,34 @@ object RashCatalog {
                 ) * (if (isMountainPass) 1.35f else 1.0f)
 
             val trackLenSegs = (track.lengthMeters / segmentLengthMeters).toInt()
-            val hasTunnels = isMountainPass || track.isDesert || track.name.contains("TUNNEL", ignoreCase = true) ||
-                track.name.contains("SEOUL", ignoreCase = true) || track.index == 5 ||
-                track.traits.any { it.label.contains("TUNNEL", ignoreCase = true) }
-            val hasBridges = track.isUrban || track.biome.hasOceanLeft ||
+            val monsoonInfrastructure = pack.id == RegionPackId.INDIA && track.biome.weather == RashWeather.RAIN
+            val hasTunnels = isMountainPass || track.isDesert || monsoonInfrastructure ||
+                track.name.contains("TUNNEL", ignoreCase = true) ||
+                track.traits.any { it.label.contains("TUNNEL", ignoreCase = true) || it.label.contains("BORE", ignoreCase = true) }
+            val hasBridges = track.isUrban || track.biome.hasOceanLeft || monsoonInfrastructure ||
                 track.name.contains("BRIDGE", ignoreCase = true) ||
                 track.name.contains("SEA LINK", ignoreCase = true) ||
                 track.name.contains("CAUSEWAY", ignoreCase = true) ||
-                track.name.contains("RIVER", ignoreCase = true) ||
-                track.name.contains("GOLDEN GATE", ignoreCase = true) ||
-                track.index == 5
+                track.name.contains("RIVER", ignoreCase = true)
 
-            val tunAStart = ((trackLenSegs * 0.28f).toInt() + (track.index % 5) * 3).coerceIn(80, trackLenSegs - 120)
+            // Place structures at biome-stable course fractions, independent of catalog ordering.
+            val tunAStart = (trackLenSegs * 0.28f).toInt().coerceIn(80, trackLenSegs - 120)
             val tunAEnd = tunAStart + 22
-            val tunBStart = ((trackLenSegs * 0.66f).toInt() + (track.index % 4) * 4).coerceIn(tunAEnd + 40, trackLenSegs - 80)
+            val tunBStart = (trackLenSegs * 0.66f).toInt().coerceIn(tunAEnd + 40, trackLenSegs - 80)
             val tunBEnd = tunBStart + 22
-            val inTunnel = when (track.index) {
-                1, 4 -> (i in 125..148) || (i in 295..318)
-                2 -> (i in 105..130) || (i in 260..286)
-                5 -> (i in 170..192)
-                else -> hasTunnels && ((i in tunAStart..tunAEnd) || (track.difficultyTier >= 4 && i in tunBStart..tunBEnd))
-            }
-            val brAStart = ((trackLenSegs * 0.34f).toInt() + (track.index % 3) * 5).coerceIn(90, trackLenSegs - 120)
+            val inTunnel = hasTunnels && (
+                i in tunAStart..tunAEnd ||
+                    (track.difficultyTier >= 4 && i in tunBStart..tunBEnd)
+                )
+            val brAStart = (trackLenSegs * 0.34f).toInt().coerceIn(90, trackLenSegs - 120)
             val brAEnd = brAStart + 38
-            val brBStart = ((trackLenSegs * 0.72f).toInt()).coerceIn(brAEnd + 40, trackLenSegs - 70)
+            val brBStart = (trackLenSegs * 0.72f).toInt().coerceIn(brAEnd + 40, trackLenSegs - 70)
             val brBEnd = brBStart + 36
-            val onBridge = !inTunnel && when (track.index) {
-                0 -> (i in 140..176)
-                3 -> (i in 110..150) || (i in 280..318)
-                5 -> (i in 250..294)
-                else -> hasBridges && ((i in brAStart..brAEnd) || (track.isUrban && i in brBStart..brBEnd))
-            }
-            val isTunnelPortal = inTunnel && when (track.index) {
-                1, 4 -> i == 125 || i == 148 || i == 295 || i == 318
-                2 -> i == 105 || i == 130 || i == 260 || i == 286
-                5 -> i == 170 || i == 192
-                else -> i == tunAStart || i == tunAEnd || i == tunBStart || i == tunBEnd
-            }
+            val onBridge = !inTunnel && hasBridges && (
+                i in brAStart..brAEnd ||
+                    ((track.biome.hasOceanLeft || track.isUrban) && i in brBStart..brBEnd)
+                )
+            val isTunnelPortal = inTunnel && (i == tunAStart || i == tunAEnd || i == tunBStart || i == tunBEnd)
             val isBridgeTower = onBridge && (i % 18 == 0)
             val isGrandstand = (i == 8 || i == 16 || i == trackLenSegs - 6)
             val isNeonUrban = track.isUrban && track.biome.isNight
@@ -611,10 +614,21 @@ object RashCatalog {
                         else -> if (i % 18 == 5) RashPropKind.BILLBOARD else RashPropKind.SKYSCRAPER_TOWER
                     }
                 }
-                track.isDesert -> if (i % 19 == 3) RashPropKind.BUTTE else if (i % 6 == 0) RashPropKind.CACTUS else if (i % 13 == 4) RashPropKind.ROCK else if (i % 29 == 9) RashPropKind.BILLBOARD else RashPropKind.NONE
+                track.isDesert -> {
+                    // Saguaro cacti are Americas-only; all other desert regions use their pack flora.
+                    val isAmericasDesert = track.worldRegion == "USA" || track.worldRegion == "S.AMER"
+                    if (i % 19 == 3) RashPropKind.BUTTE
+                    else if (i % 6 == 0 && isAmericasDesert) RashPropKind.CACTUS
+                    else if (i % 6 == 0) pack.floraRight.toPropKind()
+                    else if (i % 13 == 4) RashPropKind.ROCK
+                    else if (i % 29 == 9) RashPropKind.BILLBOARD
+                    else RashPropKind.NONE
+                }
                 track.isTropical -> if (i % 4 == 0) RashPropKind.PALM else if (i % 18 == 5) RashPropKind.ROCK else if (i % 27 == 9) RashPropKind.BILLBOARD else RashPropKind.NONE
-                track.biome.isNight -> if (i % 6 == 0) RashPropKind.LAMP else if (i % 23 == 5) RashPropKind.BILLBOARD else RashPropKind.NONE
-                else -> if (i % 5 == 0) RashPropKind.PINE else if (i % 24 == 6) RashPropKind.BILLBOARD else RashPropKind.NONE
+                track.biome.isNight -> if (i % 6 == 0) RashPropKind.LAMP else if (i % 23 == 5) RashPropKind.BILLBOARD else pack.floraRight.toPropKind()
+                // India tracks: dense urban mix (billboards, lamps, plus commercial buildings handled via urban path)
+                track.worldRegion == "INDIA" -> if (i % 7 == 0) RashPropKind.LAMP else if (i % 20 == 5) RashPropKind.BILLBOARD else if (i % 10 == 3) RashPropKind.ROCK else if (i % 9 == 4) pack.floraRight.toPropKind() else if (i % 13 == 7) pack.floraRight.toPropKind() else RashPropKind.NONE
+                else -> if (i % 5 == 0) pack.floraRight.toPropKind() else if (i % 24 == 6) RashPropKind.BILLBOARD else if (i % 11 == 4 && pack.floraRight != FloraStyle.NONE) pack.floraRight.toPropKind() else RashPropKind.NONE
             }
 
             val leftProp = when {
@@ -644,10 +658,18 @@ object RashCatalog {
                     }
                 }
                 track.biome.hasOceanLeft -> if (i % 11 == 2) RashPropKind.LAMP else RashPropKind.NONE
-                track.isDesert -> if (i % 23 == 8) RashPropKind.BUTTE else if (i % 7 == 1) RashPropKind.ROCK else if (i % 15 == 6) RashPropKind.CACTUS else RashPropKind.NONE
+                track.isDesert -> {
+                    val isAmericasDesert = track.worldRegion == "USA" || track.worldRegion == "S.AMER"
+                    if (i % 23 == 8) RashPropKind.BUTTE
+                    else if (i % 7 == 1 && isAmericasDesert) RashPropKind.CACTUS
+                    else if (i % 7 == 1) pack.floraLeft.toPropKind()
+                    else if (i % 15 == 6) RashPropKind.ROCK
+                    else RashPropKind.NONE
+                }
                 track.isTropical -> if (i % 5 == 2) RashPropKind.PALM else if (i % 19 == 7) RashPropKind.ROCK else RashPropKind.NONE
-                track.biome.isNight -> if (i % 6 == 0) RashPropKind.LAMP else if (i % 27 == 11) RashPropKind.BILLBOARD else RashPropKind.NONE
-                else -> if (i % 5 == 2) RashPropKind.PINE else if (i % 28 == 12) RashPropKind.BILLBOARD else RashPropKind.NONE
+                track.biome.isNight -> if (i % 6 == 0) RashPropKind.LAMP else if (i % 27 == 11) RashPropKind.BILLBOARD else pack.floraLeft.toPropKind()
+                track.worldRegion == "INDIA" -> if (i % 7 == 1) RashPropKind.LAMP else if (i % 22 == 11) RashPropKind.BILLBOARD else if (i % 5 == 2) pack.floraLeft.toPropKind() else pack.floraLeft.toPropKind()
+                else -> if (i % 5 == 2) pack.floraLeft.toPropKind() else if (i % 28 == 12) RashPropKind.BILLBOARD else if (i % 11 == 3 && pack.floraLeft != FloraStyle.NONE) pack.floraLeft.toPropKind() else RashPropKind.NONE
             }
 
             val chevronSide = if (!inTunnel && !onBridge && i > 26 && kotlin.math.abs(curve) > 2.4f && i % 3 == 0) {
@@ -656,7 +678,19 @@ object RashCatalog {
 
             val scale = 0.88f + ((i * 37) % 10) * 0.032f
             val bbColor = billboardPalette[(i / 7 + track.index) % billboardPalette.size]
-            out.add(TrackSegment(curve, elev, leftProp, rightProp, scale, bbColor, inTunnel, onBridge, chevronSide))
+            out.add(
+                TrackSegment(
+                    curve = curve,
+                    elevation = elev,
+                    leftProp = sanitizeProp(leftProp, -1),
+                    rightProp = sanitizeProp(rightProp, 1),
+                    propScale = scale,
+                    billboardColor = bbColor,
+                    inTunnel = inTunnel,
+                    onBridge = onBridge,
+                    chevronSide = chevronSide
+                )
+            )
         }
         return out
     }
@@ -672,9 +706,8 @@ object RashCatalog {
         else -> 0
     }
 
-    /** Rebalanced economy payout so progression spans multiple races before unlocking top bikes. */
-    fun effectivePrize(track: RashTrack): Int =
-        (((track.rewardFirst * 0.52f).toInt() / 50) * 50).coerceAtLeast(400)
+    /** Track payout base (kept direct; balancing is handled by race economy formulas). */
+    fun effectivePrize(track: RashTrack): Int = track.rewardFirst.coerceAtLeast(400)
 
     private val bikesById: Map<Int, RashBikeSpec> by lazy { bikes.associateBy { it.id } }
     private val operatorsById: Map<Int, RashOperatorSpec> by lazy { operators.associateBy { it.id } }

@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.R
+import com.satishkumardhule.apexrash.rash.RashBikeSpec
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashDifficulty
 import com.satishkumardhule.apexrash.rash.RashLicenseStatus
@@ -94,7 +96,6 @@ import com.satishkumardhule.apexrash.ui.theme.TextMuted
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.sin
 
 /**
  * Full-bleed live animated Dusk Highway Title Screen.
@@ -407,58 +408,17 @@ fun RashHomeScreen(
             )
         }
 
-        // 2. HERO SUPERBIKE WITH WET-ASPHALT REFLECTION & SUBTLE RIM LIGHT
-        val sway = (idleSway * 0.5f + 0.5f) - 0.5f
-        Box(
+        // 2. HERO SUPERBIKE STUDIO PODIUM
+        HomeBikeStudioStage(
+            bike = bike,
+            operatorAccent = operator.accentColor,
+            isCompact = false,
+            winStreak = state.winStreak,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 64.dp, bottom = 190.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            // Subtle warm/cool garage rim backlight separating bike silhouette from night sky
-            Box(
-                modifier = Modifier
-                    .size(260.dp)
-                    .graphicsLayer { alpha = 0.30f + pulse * 0.14f }
-                    .background(
-                        Brush.radialGradient(
-                            0f to Color(0xFFFFD8A6).copy(alpha = 0.28f),
-                            0.48f to bike.accentColor.copy(alpha = 0.12f),
-                            1f to Color.Transparent
-                        )
-                    )
-            )
-            // Soft wet asphalt reflection
-            Image(
-                painter = painterResource(id = R.drawable.img_char_player_bike),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .height(175.dp)
-                    .graphicsLayer {
-                        translationX = sway * 8f
-                        translationY = 124f
-                        scaleY = -0.38f
-                        alpha = 0.18f + pulse * 0.06f
-                    }
-            )
-            Image(
-                painter = painterResource(id = R.drawable.img_char_player_bike),
-                contentDescription = "${bike.name} showcase",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .height(215.dp)
-                    .graphicsLayer {
-                        translationX = sway * 8f
-                        translationY = -6f + pulse * -5f
-                        rotationZ = sway * 1.4f
-                        scaleX = 1.03f + pulse * 0.02f
-                        scaleY = 1.03f + pulse * 0.02f
-                    }
-            )
-        }
+                .padding(top = 64.dp, bottom = 190.dp)
+                .testTag("home_3d_podium")
+        )
 
         // 3. FLOATING MOTORSPORT HUD CHROME (ZERO CARDS, ZERO SCROLL)
         BoxWithConstraints(
@@ -486,13 +446,19 @@ fun RashHomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val licAccent = profile.licenseStatus.accent
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(min = 48.dp)
+                            .testTag("home_operator_badge")
+                    ) {
                     Surface(
                         onClick = onOpenProfile,
                         shape = CutCornerShape(topStart = 9.dp, bottomEnd = 9.dp, topEnd = 2.dp, bottomStart = 2.dp),
                         color = if (isConfiscated) RashDangerSurface.copy(alpha = 0.90f) else RashSurfaceGlass,
                         border = BorderStroke(1.dp, licAccent.copy(alpha = 0.78f)),
                         modifier = Modifier
-                            .weight(1f, fill = false)
+                            .fillMaxWidth()
                             .heightIn(min = 48.dp)
                             .testTag("rash_profile_button")
                     ) {
@@ -520,6 +486,7 @@ fun RashHomeScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
                     }
 
                     Row(
@@ -599,6 +566,27 @@ fun RashHomeScreen(
                         MicroHudBadge(Icons.Rounded.Whatshot, "${state.totalTakedowns} KO", RashMagenta)
                         MicroHudBadge(Icons.Rounded.Speed, "${track.displaySpeed(state.topSpeedEver.toFloat())} ${track.speedUnitLabel}", RashCyan)
                         MicroHudBadge(Icons.Rounded.EmojiEvents, "×${state.winStreak}", RashGold)
+                        Surface(
+                            onClick = onOpenTracks,
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                            color = RashSurfaceElevated.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, track.accent.copy(alpha = 0.65f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.Flag, contentDescription = null, tint = track.accent, modifier = Modifier.size(13.dp))
+                                Text(
+                                    text = "T${track.difficultyTier} ${if (track.isLeftHandTraffic) "←L" else "R→"}",
+                                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(letterSpacing = 0.4.sp),
+                                    color = track.accent,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -772,5 +760,169 @@ private fun MicroHudBadge(
             color = accent,
             maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun HomeBikeStudioStage(
+    bike: RashBikeSpec,
+    operatorAccent: Color,
+    isCompact: Boolean,
+    winStreak: Int = 0,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "home_bike_idle")
+    val sway by transition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bike_sway"
+    )
+    val glowPulse by transition.animateFloat(
+        initialValue = 0.68f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glow_pulse"
+    )
+
+    val stageBgBrush = remember {
+        Brush.verticalGradient(
+            0f to Color(0xFF0A101B),
+            0.55f to Color(0xFF131D2E),
+            1f to Color(0xFF070A10)
+        )
+    }
+    val ambientGlowBrush = remember(bike.id, operatorAccent) {
+        Brush.radialGradient(
+            0f to bike.accentColor.copy(alpha = 0.34f),
+            0.48f to operatorAccent.copy(alpha = 0.16f),
+            1f to Color.Transparent
+        )
+    }
+    val bikeRimBrush = remember(bike.id) {
+        Brush.radialGradient(
+            0f to bike.primaryColor.copy(alpha = 0.34f),
+            0.55f to bike.accentColor.copy(alpha = 0.14f),
+            1f to Color.Transparent
+        )
+    }
+    val innerStroke = remember { Stroke(width = 2.2f) }
+    val outerStroke = remember { Stroke(width = 1.2f) }
+
+    Box(
+        modifier = modifier.background(stageBgBrush),
+        contentAlignment = Alignment.Center
+    ) {
+        // Cached ambient radial halo shifted smoothly on the render thread
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = sway * 12f
+                    alpha = glowPulse
+                }
+                .background(ambientGlowBrush)
+        )
+
+        // Cached static studio perspective lines, turntable rings & contact shadow
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val cx = w * 0.5f
+                    val floorY = h * 0.72f
+                    val lineColor = bike.accentColor.copy(alpha = 0.08f)
+                    val gridColor = Color(0x229FB0C4)
+                    val ringW = w * 0.66f
+                    val ringH = h * 0.14f
+                    val shW = w * 0.38f
+                    val shH = h * 0.06f
+                    val shadowBrush = Brush.radialGradient(
+                        0f to Color(0xCC000000),
+                        0.7f to Color(0x55000000),
+                        1f to Color.Transparent,
+                        center = Offset(cx, floorY),
+                        radius = shW * 0.56f
+                    )
+
+                    onDrawBehind {
+                        drawHome3DPodium(bike.accentColor, operatorAccent, winStreak, 0f)
+                        for (i in 0 until 5) {
+                            val yOff = h * (0.14f + i * 0.12f)
+                            drawLine(
+                                color = lineColor,
+                                start = Offset(0f, yOff + 24f),
+                                end = Offset(w, yOff - 24f),
+                                strokeWidth = 1.4f
+                            )
+                        }
+                        for (step in -3..3) {
+                            drawLine(
+                                color = gridColor,
+                                start = Offset(cx + step * w * 0.06f, h * 0.52f),
+                                end = Offset(cx + step * w * 0.25f, h),
+                                strokeWidth = 1.2f
+                            )
+                        }
+                        drawOval(
+                            color = bike.accentColor.copy(alpha = 0.34f),
+                            topLeft = Offset(cx - ringW * 0.5f, floorY - ringH * 0.5f),
+                            size = Size(ringW, ringH),
+                            style = innerStroke
+                        )
+                        drawOval(
+                            color = operatorAccent.copy(alpha = 0.22f),
+                            topLeft = Offset(cx - ringW * 0.64f, floorY - ringH * 0.66f),
+                            size = Size(ringW * 1.28f, ringH * 1.32f),
+                            style = outerStroke
+                        )
+                        drawOval(
+                            brush = shadowBrush,
+                            topLeft = Offset(cx - shW * 0.5f, floorY - shH * 0.5f),
+                            size = Size(shW, shH)
+                        )
+                    }
+                }
+        )
+
+        // Hero bike silhouette with subtle hover breathing & rim aura
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = if (isCompact) 38.dp else 44.dp,
+                    bottom = if (isCompact) 78.dp else 94.dp
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (isCompact) 160.dp else 210.dp)
+                    .graphicsLayer { alpha = glowPulse }
+                    .background(bikeRimBrush)
+            )
+            Image(
+                painter = painterResource(id = R.drawable.img_char_player_bike),
+                contentDescription = "${bike.name} ${bike.vehicleClass.shortLabel} showcase",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize(0.90f)
+                    .graphicsLayer {
+                        translationX = sway * 7f
+                        translationY = sway * sway * -4f
+                        rotationZ = sway * 1.6f
+                        scaleX = 1f + 0.015f * glowPulse
+                        scaleY = 1f + 0.015f * glowPulse
+                    }
+            )
+        }
     }
 }

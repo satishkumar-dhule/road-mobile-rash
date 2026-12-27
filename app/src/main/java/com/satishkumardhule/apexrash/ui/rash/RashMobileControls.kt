@@ -460,14 +460,15 @@ fun RashSteerPad(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     onPress()
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val ch = ev.changes.firstOrNull { it.id == down.id }
-                        if (ch == null || !ch.pressed) {
-                            onRelease()
-                            break
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id }
+                            if (ch == null || !ch.pressed) break
+                            ch.consume()
                         }
-                        ch.consume()
+                    } finally {
+                        onRelease()
                     }
                 }
             }
@@ -525,14 +526,15 @@ fun RashBrakeButton(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     onSetBrake(true)
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val ch = ev.changes.firstOrNull { it.id == down.id }
-                        if (ch == null || !ch.pressed) {
-                            onSetBrake(false)
-                            break
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id }
+                            if (ch == null || !ch.pressed) break
+                            ch.consume()
                         }
-                        ch.consume()
+                    } finally {
+                        onSetBrake(false)
                     }
                 }
             }
@@ -782,14 +784,15 @@ fun RashNitroBoostButton(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     onSetNitro(true)
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val ch = ev.changes.firstOrNull { it.id == down.id }
-                        if (ch == null || !ch.pressed) {
-                            onSetNitro(false)
-                            break
+                    try {
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val ch = ev.changes.firstOrNull { it.id == down.id }
+                            if (ch == null || !ch.pressed) break
+                            ch.consume()
                         }
-                        ch.consume()
+                    } finally {
+                        onSetNitro(false)
                     }
                 }
             }

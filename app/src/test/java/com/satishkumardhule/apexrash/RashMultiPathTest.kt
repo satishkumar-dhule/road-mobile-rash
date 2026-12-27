@@ -65,6 +65,8 @@ class RashMultiPathTest {
             vm.pauseLoopForTest()
             vm.equipForTest(bikeId = 8, weapon = RashWeapon.PIPE, armorLvl = 5, nitroLvl = 5)
             vm.startRace(0)
+            // Isolate lane steering/branch commitment from randomized traffic and hazards.
+            vm.disableRaceActorsForTest()
 
             val fork0 = vm.state.value.forks.first()
             var lockedBranch = RouteBranch.MAIN
