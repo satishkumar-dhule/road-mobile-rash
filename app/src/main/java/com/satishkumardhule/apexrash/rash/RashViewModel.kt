@@ -3061,6 +3061,22 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openStudio3D() {
+        sfx.playDetentTick()
+        music.setTrack(garageProfile)
+        music.intensity = MusicIntensity.MENU
+        music.slowMo = false
+        _state.update {
+            it.copy(
+                screen = RashScreen.STUDIO_3D,
+                overlay = RashOverlay.None,
+                entryErrorMessage = null,
+                nowPlayingTrack = garageProfile.title,
+                nowPlayingGenre = garageProfile.genre.name.replace('_', ' ')
+            )
+        }
+    }
+
     fun clearEntryError() {
         _state.update { it.copy(entryErrorMessage = null) }
     }

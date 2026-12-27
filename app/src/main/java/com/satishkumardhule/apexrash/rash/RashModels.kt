@@ -8,7 +8,8 @@ enum class RashScreen {
     TRACKS,
     GARAGE,
     PROFILE,
-    RACE
+    RACE,
+    STUDIO_3D
 }
 
 enum class RashWeapon(

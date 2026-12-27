@@ -36,6 +36,7 @@ import com.satishkumardhule.apexrash.ui.rash.RashOverlayHost
 import com.satishkumardhule.apexrash.ui.rash.RashProfileScreen
 import com.satishkumardhule.apexrash.ui.rash.RashRaceScreen
 import com.satishkumardhule.apexrash.ui.rash.RashTracksScreen
+import com.satishkumardhule.apexrash.ui.rash.scene3d.RashStudio3DScreen
 import com.satishkumardhule.apexrash.ui.theme.ApexRashTheme
 import com.satishkumardhule.apexrash.ui.theme.RashVoid
 
@@ -97,7 +98,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = vm::openSettings,
                                 onOpenControls = vm::openControls,
                                 onToggleMusic = vm::toggleMusic,
-                                onSelectDifficulty = vm::setDifficulty
+                                onSelectDifficulty = vm::setDifficulty,
+                                onOpenStudio3D = vm::openStudio3D
                             )
 
                             RashScreen.TRACKS -> RashTracksScreen(
@@ -114,7 +116,13 @@ class MainActivity : ComponentActivity() {
                                 onSelectOrBuyBike = vm::selectOrBuyBike,
                                 onSelectOrBuyWeapon = vm::selectOrBuyWeapon,
                                 onUpgrade = vm::upgradeStat,
-                                onRace = { vm.startRace(state.selectedTrackIndex) }
+                                onRace = { vm.startRace(state.selectedTrackIndex) },
+                                onOpenStudio3D = vm::openStudio3D
+                            )
+
+                            RashScreen.STUDIO_3D -> RashStudio3DScreen(
+                                state = state,
+                                onBack = vm::goHome
                             )
 
                             RashScreen.PROFILE -> RashProfileScreen(

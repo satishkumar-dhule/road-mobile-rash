@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TwoWheeler
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -151,7 +152,8 @@ fun RashGarageScreen(
     onSelectOrBuyBike: (Int) -> Unit,
     onSelectOrBuyWeapon: (RashWeapon) -> Unit,
     onUpgrade: (String) -> Unit,
-    onRace: (() -> Unit)? = null
+    onRace: (() -> Unit)? = null,
+    onOpenStudio3D: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
@@ -449,6 +451,32 @@ fun RashGarageScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
+                            if (onOpenStudio3D != null) {
+                                Surface(
+                                    onClick = onOpenStudio3D,
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = Color(0xFF1E102E),
+                                    border = BorderStroke(1.dp, Color(0xFFFF2A85).copy(alpha = 0.78f)),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("garage_studio_3d_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.ViewInAr, contentDescription = "Open 3D Arena", tint = Color(0xFFFF2A85), modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = "3D",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
+                                            color = Color(0xFFFF2A85),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
                             val topMph = showcaseBike.baseTopSpeed + state.engineLevel * 8.5f + showcaseOp.speedBonusMph
                             Surface(
                                 shape = RoundedCornerShape(9.dp),

@@ -1,9 +1,9 @@
 # Apex Rash — Current Product & Technical Specification
 
-> **Status:** Active Prototype / Pre-Release (`compileDebugKotlin` passing)  
+> **Status:** Active Prototype / Pre-Release (`compile_applet` passing)  
 > **Package / Namespace:** `com.satishkumardhule.apexrash`  
 > **Platform:** Android (`minSdk 24`, `targetSdk 36`, `compileSdk 37`)  
-> **Stack:** Kotlin, Jetpack Compose (Material Design 3), AGSL Runtime Shaders (API 33+), Coroutines & `StateFlow`, SharedPreferences, Procedural Audio Engine  
+> **Stack:** Kotlin, Jetpack Compose (Material Design 3), AGSL Runtime Shaders (API 33+), OpenGL ES 2.0 + Pure-Kotlin glTF 2.0 (`.glb`) Loader, Coroutines & `StateFlow`, SharedPreferences, Procedural Audio Engine  
 > **Architecture:** Single-activity MVVM (`MainActivity` → `RashViewModel` → Immutable `RashUiState`)
 
 ---
@@ -36,7 +36,8 @@ Navigation is managed via `RashScreen` enum state in `RashViewModel` (with `Back
 | `TRACKS` | Interactive global world map & circuit selector across 56 circuits in 7 regions (`USA`, `INDIA`, `EUROPE`, `ASIA`, `S.AMER`, `AFRICA`, `OCEANIA`), showing difficulty badge (`tracks_difficulty_badge`), LHT/RHT driving side, speed unit (`MPH` / `KM/H`), surface/weather traits, boss indicators, and illegal-race entry fees when license is confiscated. |
 | `GARAGE` | Zero-scroll loadout showroom for **10 vehicles**, **5 operators**, **3 melee weapons**, and **3 upgrade tracks** (`Engine`, `Armor`, `Nitro`, levels `0..5`). Uses `SHOWROOM_STAGE_AGSL` on API 33+. |
 | `PROFILE` | Career dossier, editable rider name, story chapter progression (Acts I–V), license status (`ACTIVE` / `PROBATION` / `CONFISCATED`), penalty points, license reinstatement, win streak, daily bounty, and recent race log. |
-| `RACE` | Live perspective highway renderer (`ApexRashCanvas`) with cyber-visor HUD, viewport corner L-brackets, priority event pill strip, live `DRIFT`/`BURST!` charge bar, customizable mobile controls, optional minimap, and overlays (`Paused`, `Settings`, `Controls`, `RaceFinish`, `RaceFail`). |
+| `RACE` | Live perspective highway renderer (`ApexRashCanvas`) with cyber-visor HUD, viewport corner L-brackets, priority event pill strip, live `DRIFT`/`BURST!` charge bar, customizable mobile controls, optional minimap, and overlays (`Paused`, `Settings`, `Controls`, plus interactive spherical-orbit 3D end-race showcases on `RaceFinish` (`victory_3d_scene`) and `RaceFail` (`busted_illustration` / `wrecked_3d_scene`)). |
+| `STUDIO_3D` | Full-screen **3D Arena & All-Angles Inspector** (1-tap from Home `3D` dock & Garage `3D` button): live rigged `cyber_rider.glb` with crossfaded skeletal animations, **360° spherical orbit + pinch-to-zoom camera** with 6 presets (`360°`, `FRONT`, `SIDE`, `BACK`, `TOP`, `LOW`), camera-relative virtual joystick, real-world rigid-body physics, OBB cop-car collisions, explosive nitro drums, autonomous patrol ram drone, ballistic raycast gunfire, and 7 playable combat/emote actions (`PUNCH`, `KICK`, `SLASH`, `SHOOT`, `ROLL`, `JUMP`, `WAVE`) plus `HIT TEST` & `RESET`. |
 
 ---
 
@@ -158,14 +159,24 @@ Every `8.5–18.5s` during live racing (difficulty-weighted), the simulation per
 - **`RashSceneryRenderer.kt` & `RashCityFacade2D.kt`:** Colossal sliced synth-sun, diagonal neon sky lasers, skyline silhouettes, glowing windows, cyan/magenta parallax rain across tracks.
 - **`RashVisorImpactFX.kt` & `RashCockpitOverlay.kt`:** Chopper searchlight, debris bursts, visor rain droplets, progressive shattered visor cracks, crash chromatic split, slow-mo cinema bars, cyan/magenta minimap frame.
 
-### 5.3 Interactive 3D End-Race Scenes (`ui/rash/scene3d/` & `assets/models/`)
+### 5.3 Interactive 3D Engine, Physics Arena & End-Race Scenes (`ui/rash/scene3d/` & `assets/models/`)
 
-- **`RashScene3DView.kt`:** Hardware-accelerated OpenGL ES 2.0 `GLSurfaceView` embedded in **`BUSTED`** (`busted_illustration`), **`WRECKED`** (`wrecked_3d_scene`), and **`VICTORY`** (`victory_3d_scene`) modals with Blinn-Phong shading, Fresnel cyberpunk rim lights, dynamic dual point lights (red/blue strobe, flickering fire, sweeping cyan/magenta), and drag-to-orbit camera.
-- **`RashGlbLoader.kt`:** Pure-Kotlin zero-dependency glTF 2.0 `.glb` loader supporting interleaved `byteStride` buffers, node hierarchy transforms, single-frame skeletal animation pose evaluation (LINEAR/STEP + quaternion slerp), linear blend skinning (4 joints/weights), linear→sRGB material conversion, dynamic per-material color overrides, and mesh exclusion.
-- **Bundled CC0-1.0 Public-Domain Assets (`app/src/main/assets/models/`, see `ATTRIBUTION.md`):**
-  - `cyber_rider.glb` (Quaternius Cyberpunk Game Kit `Character`, 7,520 tris, 25-joint rig, 22 embedded clips) — posed with `HitRecieve` (`BUSTED`), `Death` (`WRECKED`), and `Idle_Sword` (`VICTORY` with glowing cyber blade tinted to equipped weapon), and tinted with the player's equipped operator colors.
-  - `patrol_cop.glb` (Quaternius Cars Pack `Cop`, 3,232 tris, multi-node body + wheels) — two patrol interceptors framing the `BUSTED` arrest scene with boosted red/blue/white lightbar materials.
-- **`RashTacticalRider3D.kt` & `RashMesh3D.kt`:** Compose the customizable 3D player superbike alongside the real `.glb` assets, with automatic procedural fallback if assets fail to load.
+- **`RashPlayer3DView.kt` (`RashScreen.STUDIO_3D`):** Full-screen OpenGL ES 2.0 interactive 3D Arena using separate static (`staticBuf`) and zero-allocation dynamic (`dynamicBuf`) vertex buffers for smooth 60 FPS playback:
+  - Spherical 360° drag orbit (yaw unlimited, pitch `-6°..+82°`) + two-finger pinch-to-zoom (`1.85m..9.6m`) + 6 spring-damped angle presets (`360°`, `FRONT`, `SIDE`, `BACK`, `TOP`, `LOW`).
+  - Camera-relative left-thumb joystick, right-thumb combat action deck (`PUNCH`, `KICK`, `SLASH`, `SHOOT`, `ROLL`, `JUMP`, `WAVE`), `HIT TEST`, `RESET`, and live telemetry (`ACT`, `m/s`, `YAW°/PITCH°`, `COL`, `HIT`).
+  - Dynamic point-light bursts for muzzle flash, melee impacts, hit reactions, explosive nitro barrels, and red/blue cop strobes.
+- **`RashPlayer3DPhysics.kt`:** Real-world rigid-body physics & collision world (`g = -15.5 m/s²`, ground/wall restitution, friction, hit-stop, camera trauma shake):
+  - Solid **OBB collision & hood/roof parkour support** against both real `patrol_cop.glb` interceptors.
+  - **9 dynamic props:** 4 armored steel crates, 3 explosive nitro barrels (chain-reaction radial shockwave blasts!), 2 road barricades with linear bounce, tumbling angular spin, prop-to-prop elastic collisions, and player pushing.
+  - **Autonomous patrol ram drone** that weaves/charges the player and reacts to punches, kicks, slashes, shots, and blasts.
+  - **Ballistic raycast gunfire** (`Tracer3D`) + **96 pooled 3D spark particles** (`Spark3D`).
+  - **13-state action machine** crossfading `cyber_rider.glb`'s embedded clips (`Idle_Sword`, `Run`, `Roll`, `Punch_Left/Right`, `Kick_Left/Right`, `Sword_Slash`, `Gun_Shoot`, `HitRecieve`, `Death`, `Wave`).
+- **`RashScene3DView.kt`:** Hardware-accelerated OpenGL ES 2.0 `GLSurfaceView` embedded in **`BUSTED`** (`174.dp`, `testTag("busted_illustration")`), **`WRECKED`** (`174.dp`, `testTag("wrecked_3d_scene")`), and **`VICTORY`** (`126.dp`, `testTag("victory_3d_scene")`) modals with **full spherical orbit (yaw + pitch `4°..78°` + pinch-to-zoom)**, Blinn-Phong + Fresnel rim lighting, dual dynamic point lights, `calmMode` softening, preview fallback, and safe `DisposableEffect` pause.
+- **`RashGlbLoader.kt`:** Pure-Kotlin, zero-dependency glTF 2.0 `.glb` parser & real-time skeletal animation engine (`SkinnedGlbAsset` + binary-searched keyframes + `slerp` crossfade blending + 4-joint linear blend skinning + interleaved `byteStride` + linear→sRGB + material overrides + `minY → 0` grounding).
+- **Bundled CC0-1.0 Public-Domain Assets (`app/src/main/assets/models/`, see `ATTRIBUTION.md` — zero copyrighted/ripped third-party game assets):**
+  - `cyber_rider.glb` (~708 KB, Quaternius Cyberpunk Game Kit `Character`, 7,520 tris, 25-joint rig, 22 embedded clips, scaled `1.24×`).
+  - `patrol_cop.glb` (~222 KB, Quaternius Cars Pack `Cop`, 3,232 tris, 4 nodes: body + 3 wheel meshes, scaled `0.96×`/`0.98×`).
+- **`RashTacticalRider3D.kt` & `RashMesh3D.kt`:** Interleaved vertex buffer builder (10 floats/vert, 40-byte stride, reusable `reset()`/`writeToDirectBuffer()`), customizable 3D player superbike, and automatic procedural fallback.
 
 ---
 
@@ -195,24 +206,29 @@ Every `8.5–18.5s` during live racing (difficulty-weighted), the simulation per
 ## 8. File Map (Primary Modules)
 
 ```text
-app/src/main/java/com/satishkumardhule/apexrash/
-├── MainActivity.kt                  # App entry & screen routing
-├── game/
-│   ├── RashMusicEngine.kt           # Procedural adaptive music synthesizer
-│   ├── SoundEffects.kt              # Procedural SFX, engine loop & haptics
-│   └── TrackMusicProfiles.kt        # Track-to-genre music profile mapping
-├── rash/
-│   ├── RashCatalog.kt               # Bikes, operators, tracks, forks, boss names
-│   ├── RashGraphicsQuality.kt       # API-tier shader/blur resolver
-│   ├── RashModels.kt                # Core models, Difficulty, Coincidences, Pickups, Tracers, RashUiState
-│   ├── RashStoryline.kt             # 5-act story, rider profile, license rules
-│   ├── RashViewModel.kt             # Simulation loop, physics, AI, pickups, odds, police, gunfire
-│   └── RashWorldTracks.kt           # 50 additional global circuits
-└── ui/
-    ├── theme/                       # Color.kt, Theme.kt (Obsidian Cyberpunk M3)
-    └── rash/                        # Screens, HUD, controls, world map, renderers
-        ├── canvas2d/                # AGSL shaders, optics, trail buffer, visor FX, facades
-        └── scene3d/                 # RashGlbLoader, RashScene3DView, RashTacticalRider3D, RashMesh3D
+app/src/main/
+├── assets/models/
+│   ├── ATTRIBUTION.md               # CC0-1.0 public-domain license & source notes
+│   ├── cyber_rider.glb              # Quaternius Cyberpunk Character (rigged, 22 clips)
+│   └── patrol_cop.glb               # Quaternius Patrol Cop Interceptor
+└── java/com/satishkumardhule/apexrash/
+    ├── MainActivity.kt              # App entry & screen routing
+    ├── game/
+    │   ├── RashMusicEngine.kt       # Procedural adaptive music synthesizer
+    │   ├── SoundEffects.kt          # Procedural SFX, engine loop & haptics
+    │   └── TrackMusicProfiles.kt    # Track-to-genre music profile mapping
+    ├── rash/
+    │   ├── RashCatalog.kt           # Bikes, operators, tracks, forks, boss names
+    │   ├── RashGraphicsQuality.kt   # API-tier shader/blur resolver
+    │   ├── RashModels.kt            # Core models, Difficulty, Coincidences, Pickups, Tracers, RashUiState
+    │   ├── RashStoryline.kt         # 5-act story, rider profile, license rules
+    │   ├── RashViewModel.kt         # Simulation loop, physics, AI, pickups, odds, police, gunfire
+    │   └── RashWorldTracks.kt       # 50 additional global circuits
+    └── ui/
+        ├── theme/                   # Color.kt, Theme.kt (Obsidian Cyberpunk M3)
+        └── rash/                    # Screens, HUD, controls, end-race modals, world map, renderers
+            ├── canvas2d/            # AGSL shaders, optics, trail buffer, visor FX, facades
+            └── scene3d/             # RashGlbLoader, RashPlayer3DPhysics, RashPlayer3DView, RashScene3DView, RashTacticalRider3D, RashMesh3D
 ```
 
 ---
@@ -225,6 +241,7 @@ app/src/main/java/com/satishkumardhule/apexrash/
 - **Known test constraint:** Running the entire Robolectric suite (`:app:testDebugUnitTest`) in this container has previously caused hangs / `DEADLINE_EXCEEDED`; tests are currently deferred during rapid iteration and should be executed individually or in CI.
 - **Runtime note:** Existing tests predate the road-only nitro pickup change, coincidence/odds system, and gunshot bursts — test expectations around `nitroFuel` auto-refill or starting fuel (`0.32f`) should be updated when tests are re-enabled.
 - **Future roadmap candidates:**
-  1. Re-enable & update the 10 Robolectric suites for road-only nitro, odds multipliers, adaptive slow-speed AI, and gunfire events.
+  1. Re-enable & update the 10 Robolectric suites for road-only nitro, odds multipliers, adaptive slow-speed AI, gunfire events, and procedural 3D fallback.
   2. Add an optional pre-race or pause-screen odds table sheet showing the 7 coincidence probabilities at a glance.
   3. Extend gunfire depth projection so bullets originate directly from the rendered 3D coordinates of flanking police/rival bikes.
+  4. Upgrade end-race 3D scenes from single-frame baked poses to live looped skeletal playback (e.g., breathing `Idle_Sword`, cycling `HitRecieve`) and optional CC0-1.0 weapon/vehicle `.glb` props (such as a rifle or sports car traffic).

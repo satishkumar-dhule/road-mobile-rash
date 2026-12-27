@@ -6,7 +6,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -47,6 +47,8 @@ fun RashScene3DView(
 ) {
     val isPreview = LocalInspectionMode.current
     var userYawDeg by remember(mode) { mutableFloatStateOf(0f) }
+    var userPitchDeg by remember(mode) { mutableFloatStateOf(if (mode == Scene3DMode.WRECKED) 24f else 18f) }
+    var userZoom by remember(mode) { mutableFloatStateOf(1f) }
 
     if (isPreview) {
         Scene3DFallbackBackdrop(mode = mode, modifier = modifier)
@@ -58,8 +60,12 @@ fun RashScene3DView(
         modifier = modifier
             .background(Color(0xFF050712))
             .pointerInput(mode) {
-                detectHorizontalDragGestures { _, dragAmount ->
-                    userYawDeg = (userYawDeg + dragAmount * 0.45f)
+                detectTransformGestures { _, pan, zoom, _ ->
+                    userYawDeg -= pan.x * 0.42f
+                    userPitchDeg = (userPitchDeg + pan.y * 0.28f).coerceIn(4f, 78f)
+                    if (zoom != 1f) {
+                        userZoom = (userZoom / zoom).coerceIn(0.55f, 1.85f)
+                    }
                 }
             }
     ) {
@@ -87,6 +93,8 @@ fun RashScene3DView(
             update = { view ->
                 (view.tag as? RashScene3DRenderer)?.let { r ->
                     r.userYawDeg = userYawDeg
+                    r.userPitchDeg = userPitchDeg
+                    r.userZoom = userZoom
                     r.calmMode = calmMode
                 }
             }
@@ -131,6 +139,8 @@ private class RashScene3DRenderer(
 ) : GLSurfaceView.Renderer {
 
     @Volatile var userYawDeg: Float = 0f
+    @Volatile var userPitchDeg: Float = 18f
+    @Volatile var userZoom: Float = 1f
 
     private var program = 0
     private var vertexBuf: FloatBuffer? = null
@@ -202,20 +212,19 @@ private class RashScene3DRenderer(
             Scene3DMode.WRECKED -> 0.22f
             Scene3DMode.VICTORY -> 0.34f
         }
-        val baseAngle = Math.toRadians((userYawDeg + sin(t * orbitRate) * 28f).toDouble()).toFloat()
-        val dist = when (mode) {
+        val yawRad = Math.toRadians((userYawDeg + sin(t * orbitRate) * 24f).toDouble()).toFloat()
+        val pitchRad = Math.toRadians(userPitchDeg.coerceIn(4f, 78f).toDouble()).toFloat()
+        val baseDist = when (mode) {
             Scene3DMode.BUSTED -> 4.55f
             Scene3DMode.WRECKED -> 3.55f
             Scene3DMode.VICTORY -> 3.75f
         }
-        val eyeX = sin(baseAngle) * dist
-        val eyeY = when (mode) {
-            Scene3DMode.BUSTED -> 1.62f + sin(t * 0.4f) * 0.10f
-            Scene3DMode.WRECKED -> 1.42f + sin(t * 0.5f) * 0.08f
-            Scene3DMode.VICTORY -> 1.52f + sin(t * 0.4f) * 0.06f
-        }
-        val eyeZ = cos(baseAngle) * dist
+        val dist = baseDist * userZoom.coerceIn(0.55f, 1.85f)
         val lookY = if (mode == Scene3DMode.WRECKED) 0.36f else 0.78f
+        val horizD = cos(pitchRad) * dist
+        val eyeX = sin(yawRad) * horizD
+        val eyeY = (lookY + sin(pitchRad) * dist + sin(t * 0.4f) * 0.06f).coerceAtLeast(0.28f)
+        val eyeZ = cos(yawRad) * horizD
 
         Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, 0f, lookY, 0f, 0f, 1f, 0f)
         Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, viewMatrix, 0)

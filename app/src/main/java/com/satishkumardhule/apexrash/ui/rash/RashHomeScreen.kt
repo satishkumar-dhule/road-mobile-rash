@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
@@ -109,7 +110,8 @@ fun RashHomeScreen(
     onOpenSettings: () -> Unit,
     onOpenControls: () -> Unit = {},
     onToggleMusic: () -> Unit = {},
-    onSelectDifficulty: (RashDifficulty) -> Unit = {}
+    onSelectDifficulty: (RashDifficulty) -> Unit = {},
+    onOpenStudio3D: () -> Unit = {}
 ) {
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val track = remember(state.selectedTrackIndex) {
@@ -605,11 +607,21 @@ fun RashHomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // 4 Chamfered Carbon-Glass Quick Docks
+                    // 5 Chamfered Carbon-Glass Quick Docks (includes 3D Arena!)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 4.dp else 6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 3.dp else 5.dp)
                     ) {
+                        ActionIconBadge(
+                            icon = Icons.Rounded.ViewInAr,
+                            label = "3D",
+                            onClick = onOpenStudio3D,
+                            accentColor = RashMagenta,
+                            surfaceColor = RashSurfaceGlass,
+                            borderColor = RashMagenta.copy(alpha = 0.72f),
+                            tag = "rash_studio_3d_button",
+                            modifier = Modifier.weight(1f)
+                        )
                         ActionIconBadge(
                             icon = Icons.Rounded.Build,
                             label = stringResource(id = R.string.rash_action_garage),
@@ -644,7 +656,7 @@ fun RashHomeScreen(
                             icon = Icons.Rounded.Settings,
                             label = stringResource(id = R.string.cd_settings_button).uppercase(Locale.US),
                             onClick = onOpenSettings,
-                            accentColor = RashMagenta,
+                            accentColor = RashViolet,
                             surfaceColor = RashSurfaceGlass,
                             tag = "rash_settings_button",
                             modifier = Modifier.weight(1f)

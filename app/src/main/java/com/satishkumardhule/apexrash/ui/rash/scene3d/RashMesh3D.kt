@@ -292,6 +292,24 @@ internal class RashMeshBuilder(initialFloats: Int = 16384) {
         }
     }
 
+    fun reset() {
+        floatCount = 0
+    }
+
+    fun writeToDirectBuffer(existing: FloatBuffer?): FloatBuffer {
+        val needed = floatCount.coerceAtLeast(10)
+        val fb = if (existing != null && existing.capacity() >= needed) {
+            existing.clear()
+            existing
+        } else {
+            val cap = maxOf(needed, 65536)
+            ByteBuffer.allocateDirect(cap * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        }
+        if (floatCount > 0) fb.put(data, 0, floatCount)
+        fb.position(0)
+        return fb
+    }
+
     fun toFloatBuffer(): FloatBuffer {
         val bb = ByteBuffer.allocateDirect(floatCount * 4).order(ByteOrder.nativeOrder())
         val fb = bb.asFloatBuffer()
