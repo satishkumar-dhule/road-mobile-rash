@@ -1252,7 +1252,8 @@ fun ApexRashCanvas(
                                     highwayPoster = highwayPoster,
                                     tempPath = quadPath,
                                     fogColor = horizonFog,
-                                    fogAlpha = propFog
+                                    fogAlpha = propFog,
+                                    worldRegion = track.worldRegion
                                 )
                             }
                         }

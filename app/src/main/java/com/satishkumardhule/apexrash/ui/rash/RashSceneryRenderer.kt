@@ -310,7 +310,8 @@ internal fun DrawScope.drawRoadsidePropMetric(
     highwayPoster: ImageBitmap? = null,
     tempPath: Path? = null,
     fogColor: Color = Color(0xFF5D6A80),
-    fogAlpha: Float = 0f
+    fogAlpha: Float = 0f,
+    worldRegion: String = "USA"
 ) {
     val ppm = ppmBase * propScale
     if (ppm < 0.7f) return
@@ -537,16 +538,42 @@ internal fun DrawScope.drawRoadsidePropMetric(
             val bx = baseX - bw * 0.5f
             val byTop = baseY - elev - bh
             drawRoundRect(mixFog(Color(0xFF14181F)), Offset(bx - 0.18f * ppmBase, byTop - 0.18f * ppmBase), Size(bw + 0.36f * ppmBase, bh + 0.36f * ppmBase), CornerRadius(0.22f * ppmBase, 0.22f * ppmBase))
-            val poster = if ((segIndex / 2) % 2 == 0) rallyPoster else highwayPoster
-            if (poster != null && bw >= 6f && bh >= 4f) {
-                drawImage(
-                    image = poster,
-                    dstOffset = IntOffset(bx.toInt(), byTop.toInt()),
-                    dstSize = IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1))
-                )
+            // India-only: use photographed Indian posters; all other regions get procedural regional signs
+            if (worldRegion == "INDIA") {
+                val poster = if ((segIndex / 2) % 2 == 0) rallyPoster else highwayPoster
+                if (poster != null && bw >= 6f && bh >= 4f) {
+                    drawImage(
+                        image = poster,
+                        dstOffset = IntOffset(bx.toInt(), byTop.toInt()),
+                        dstSize = IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1))
+                    )
+                } else {
+                    drawRect(mixFog(bbColor), Offset(bx, byTop), Size(bw, bh))
+                    drawRect(Color.White.copy(alpha = 0.78f * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.62f), Size(bw * 0.60f, bh * 0.16f))
+                }
             } else {
-                drawRect(mixFog(bbColor), Offset(bx, byTop), Size(bw, bh))
-                drawRect(Color.White.copy(alpha = 0.78f * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.62f), Size(bw * 0.60f, bh * 0.16f))
+                // Procedural regional billboard: background + branded color band + white highlight bar
+                val (bgCol, accentCol, labelAlpha) = when (worldRegion) {
+                    "EUROPE"  -> Triple(Color(0xFF1A2238), Color(0xFF2563EB), 0.90f)
+                    "ASIA"    -> Triple(Color(0xFF1C1322), Color(0xFFE63946), 0.88f)
+                    "S.AMER"  -> Triple(Color(0xFF1E2A14), Color(0xFF16A34A), 0.86f)
+                    "AFRICA"  -> Triple(Color(0xFF261C10), Color(0xFFF59E0B), 0.88f)
+                    "OCEANIA" -> Triple(Color(0xFF0E2130), Color(0xFF06B6D4), 0.86f)
+                    else      -> Triple(Color(0xFF171C26), Color(0xFF60A5FA), 0.84f) // USA/default
+                }
+                drawRect(mixFog(bgCol), Offset(bx, byTop), Size(bw, bh))
+                // Bold accent top band (simulates brand or route number panel)
+                drawRect(mixFog(accentCol).copy(alpha = 0.86f * (1f - fog)), Offset(bx, byTop), Size(bw, bh * 0.30f))
+                // White highlight bar (simulates text/logo area)
+                drawRect(Color.White.copy(alpha = labelAlpha * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.42f), Size(bw * 0.65f, bh * 0.14f))
+                // Smaller secondary bar (sub-text)
+                drawRect(Color.White.copy(alpha = (labelAlpha * 0.46f) * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.62f), Size(bw * 0.44f, bh * 0.09f))
+                // Right-side logo circle (brand icon approximation)
+                drawCircle(
+                    mixFog(accentCol).copy(alpha = 0.72f * (1f - fog)),
+                    bh * 0.22f,
+                    Offset(bx + bw * 0.84f, byTop + bh * 0.55f)
+                )
             }
             if (fog > 0.04f) {
                 drawRect(fogColor.copy(alpha = fog * 0.85f), Offset(bx, byTop), Size(bw, bh))

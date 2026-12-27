@@ -91,6 +91,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -250,6 +251,25 @@ fun RashRaceScreen(
                     .align(if (oncomingSide < 0) Alignment.CenterStart else Alignment.CenterEnd)
                     .alpha(edgeAlpha)
                     .background(if (oncomingSide < 0) OncomingEdgeLeftBrush else OncomingEdgeRightBrush)
+            )
+        }
+
+        // Boss duel 3D HUD widget — only shown on boss races
+        if (state.isBossRace) {
+            Spacer(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(width = 160.dp, height = 54.dp)
+                    .padding(top = 2.dp)
+                    .drawWithCache {
+                        onDrawBehind {
+                            drawBoss3DDuel(
+                                bossAccent = activeOp.accentColor,
+                                playerAccent = RashGold,
+                                timeSec = state.raceTimeSec
+                            )
+                        }
+                    }
             )
         }
 
@@ -1120,7 +1140,7 @@ fun RashRaceScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(top = sideDockTopPadding, end = 6.dp),
             horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(12.dp),

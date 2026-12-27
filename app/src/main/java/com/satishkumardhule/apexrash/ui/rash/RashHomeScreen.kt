@@ -273,6 +273,7 @@ fun RashHomeScreen(
                             bike = bike,
                             operatorAccent = operator.accentColor,
                             isCompact = isShort,
+                            winStreak = state.winStreak,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("home_3d_stage")
@@ -428,7 +429,8 @@ fun RashHomeScreen(
                                         onClick = onOpenTracks,
                                         shape = RoundedCornerShape(999.dp),
                                         color = RashSurfaceElevated.copy(alpha = 0.92f),
-                                        border = BorderStroke(1.dp, track.accent.copy(alpha = 0.65f))
+                                        border = BorderStroke(1.dp, track.accent.copy(alpha = 0.65f)),
+                                        modifier = Modifier.widthIn(min = 64.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -447,7 +449,8 @@ fun RashHomeScreen(
                                                     letterSpacing = 0.4.sp
                                                 ),
                                                 color = track.accent,
-                                                maxLines = 1
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
@@ -595,6 +598,7 @@ private fun HomeBikeStudioStage(
     bike: RashBikeSpec,
     operatorAccent: Color,
     isCompact: Boolean,
+    winStreak: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val transition = rememberInfiniteTransition(label = "home_bike_idle")
@@ -680,6 +684,7 @@ private fun HomeBikeStudioStage(
                     )
 
                     onDrawBehind {
+                        drawHome3DPodium(bike.accentColor, operatorAccent, winStreak, 0f)
                         for (i in 0 until 5) {
                             val yOff = h * (0.14f + i * 0.12f)
                             drawLine(

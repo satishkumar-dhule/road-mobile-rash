@@ -261,7 +261,7 @@ object RashCatalog {
                 roadB = Color(0xFF15181E),
                 rumbleA = Color(0xFF8C929C),
                 rumbleB = Color(0xFFCBD0D8),
-                stripeColor = Color(0xFFFFFFFF),
+                stripeColor = Color(0xFFFFD166),
                 fogTint = Color(0xFF5D6A80),
                 hasOceanLeft = false,
                 wetAsphalt = false
@@ -346,7 +346,7 @@ object RashCatalog {
                 roadB = Color(0xFF1F242B),
                 rumbleA = Color(0xFF3DA5D9),
                 rumbleB = Color(0xFFECF3F8),
-                stripeColor = Color(0xFFF5F7FA),
+                stripeColor = Color(0xFFFFD166),
                 fogTint = Color(0xFF4F6B85),
                 weather = RashWeather.SNOW
             )
@@ -611,9 +611,21 @@ object RashCatalog {
                         else -> if (i % 18 == 5) RashPropKind.BILLBOARD else RashPropKind.SKYSCRAPER_TOWER
                     }
                 }
-                track.isDesert -> if (i % 19 == 3) RashPropKind.BUTTE else if (i % 6 == 0) RashPropKind.CACTUS else if (i % 13 == 4) RashPropKind.ROCK else if (i % 29 == 9) RashPropKind.BILLBOARD else RashPropKind.NONE
+                track.isDesert -> {
+                    // Saguaro cacti are Americas-only (USA/Mexico/Bolivia/Chile/Argentina/Peru/Colombia).
+                    // Other desert regions (Africa, Asia, Europe/Spain) use rock formations and butts.
+                    val isAmericasDesert = track.worldRegion == "USA" || track.worldRegion == "S.AMER"
+                    if (i % 19 == 3) RashPropKind.BUTTE
+                    else if (i % 6 == 0 && isAmericasDesert) RashPropKind.CACTUS
+                    else if (i % 6 == 0 && !isAmericasDesert) RashPropKind.ROCK
+                    else if (i % 13 == 4) RashPropKind.ROCK
+                    else if (i % 29 == 9) RashPropKind.BILLBOARD
+                    else RashPropKind.NONE
+                }
                 track.isTropical -> if (i % 4 == 0) RashPropKind.PALM else if (i % 18 == 5) RashPropKind.ROCK else if (i % 27 == 9) RashPropKind.BILLBOARD else RashPropKind.NONE
                 track.biome.isNight -> if (i % 6 == 0) RashPropKind.LAMP else if (i % 23 == 5) RashPropKind.BILLBOARD else RashPropKind.NONE
+                // India tracks: dense urban mix (billboards, lamps, plus commercial buildings handled via urban path)
+                track.worldRegion == "INDIA" -> if (i % 7 == 0) RashPropKind.LAMP else if (i % 20 == 5) RashPropKind.BILLBOARD else if (i % 10 == 3) RashPropKind.ROCK else RashPropKind.PINE
                 else -> if (i % 5 == 0) RashPropKind.PINE else if (i % 24 == 6) RashPropKind.BILLBOARD else RashPropKind.NONE
             }
 
@@ -644,9 +656,17 @@ object RashCatalog {
                     }
                 }
                 track.biome.hasOceanLeft -> if (i % 11 == 2) RashPropKind.LAMP else RashPropKind.NONE
-                track.isDesert -> if (i % 23 == 8) RashPropKind.BUTTE else if (i % 7 == 1) RashPropKind.ROCK else if (i % 15 == 6) RashPropKind.CACTUS else RashPropKind.NONE
+                track.isDesert -> {
+                    val isAmericasDesert = track.worldRegion == "USA" || track.worldRegion == "S.AMER"
+                    if (i % 23 == 8) RashPropKind.BUTTE
+                    else if (i % 7 == 1 && isAmericasDesert) RashPropKind.CACTUS
+                    else if (i % 7 == 1 && !isAmericasDesert) RashPropKind.ROCK
+                    else if (i % 15 == 6) RashPropKind.ROCK
+                    else RashPropKind.NONE
+                }
                 track.isTropical -> if (i % 5 == 2) RashPropKind.PALM else if (i % 19 == 7) RashPropKind.ROCK else RashPropKind.NONE
                 track.biome.isNight -> if (i % 6 == 0) RashPropKind.LAMP else if (i % 27 == 11) RashPropKind.BILLBOARD else RashPropKind.NONE
+                track.worldRegion == "INDIA" -> if (i % 7 == 1) RashPropKind.LAMP else if (i % 22 == 11) RashPropKind.BILLBOARD else RashPropKind.NONE
                 else -> if (i % 5 == 2) RashPropKind.PINE else if (i % 28 == 12) RashPropKind.BILLBOARD else RashPropKind.NONE
             }
 

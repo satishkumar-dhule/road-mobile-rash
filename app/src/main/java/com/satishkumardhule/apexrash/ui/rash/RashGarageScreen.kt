@@ -1377,6 +1377,7 @@ private fun BikeAndOperatorStudioShowcase(
                                 radius = shW * 0.55f
                             )
                             onDrawBehind {
+                                drawGarage3DStage(bike.accentColor, operator.accentColor, tiltX, tiltY, 0f)
                                 drawOval(
                                     color = bike.accentColor.copy(alpha = 0.42f),
                                     topLeft = Offset(cx - ringW * 0.5f, floorY - ringH * 0.5f),
