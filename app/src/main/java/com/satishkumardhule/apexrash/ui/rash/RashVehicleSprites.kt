@@ -871,12 +871,23 @@ internal fun DrawScope.drawPlayerBikePro(
     val shadowScale = (1f - playerY * 0.24f).coerceIn(0.45f, 1f)
     val shadowAlpha = (0.74f - playerY * 0.22f).coerceIn(0.20f, 0.74f)
 
-    // Tight grounded contact occlusion shadow directly under the rear tire
-    val pShR = (spriteW * 0.58f * shadowScale).coerceAtLeast(0.5f)
-    val pShCx = cx + lean * 6f * s
-    val pShCy = groundY + 1f * s
-    val pShW = spriteW * 1.12f * shadowScale
-    val pShH = 15f * s * shadowScale
+    // Directional sun-offset soft penumbra + tight grounded contact occlusion shadow under rear tire
+    val pShR = (spriteW * 0.60f * shadowScale).coerceAtLeast(0.5f)
+    val pShCx = cx + lean * 8f * s
+    val pShCy = groundY + 1.5f * s
+    val pShW = spriteW * 1.18f * shadowScale
+    val pShH = 16f * s * shadowScale
+    withTransform({
+        translate(left = pShCx + 10f * s, top = pShCy + 2f * s)
+        scale(scaleX = pShR * 1.08f, scaleY = pShR, pivot = Offset.Zero)
+    }) {
+        drawOval(
+            brush = VehicleDrawCache.playerShadowBrush,
+            topLeft = Offset(-0.52f, (-7.5f * s * shadowScale) / pShR),
+            size = Size(1.04f, pShH / pShR),
+            alpha = shadowAlpha * 0.42f
+        )
+    }
     withTransform({
         translate(left = pShCx, top = pShCy)
         scale(scaleX = pShR, scaleY = pShR, pivot = Offset.Zero)
@@ -886,6 +897,33 @@ internal fun DrawScope.drawPlayerBikePro(
             topLeft = Offset((cx - spriteW * 0.56f * shadowScale - pShCx) / pShR, (groundY - 7f * s * shadowScale - pShCy) / pShR),
             size = Size(pShW / pShR, pShH / pShR),
             alpha = shadowAlpha
+        )
+    }
+
+    // Dynamic Cyberpunk Chassis Underglow pool on asphalt (cyan on nitro, magenta on drift, crimson on brake)
+    if (playerY < 1.2f) {
+        val underglowCol = when {
+            nitro -> Color(0xFF00F0FF)
+            braking -> Color(0xFFFF1E42)
+            tireSlip > 0.36f -> Color(0xFFFF2A85)
+            else -> androidx.compose.ui.graphics.lerp(accentColor, Color(0xFF00F0FF), 0.35f)
+        }
+        val ugAlpha = (when {
+            nitro -> 0.44f
+            braking || tireSlip > 0.36f -> 0.36f
+            else -> 0.24f
+        }) * (1f - (playerY / 1.2f).coerceIn(0f, 1f))
+        val ugW = spriteW * 1.18f * shadowScale
+        val ugH = 22f * s * shadowScale
+        drawOval(
+            color = underglowCol.copy(alpha = ugAlpha * 0.45f),
+            topLeft = Offset(cx - ugW * 0.62f, groundY - ugH * 0.62f),
+            size = Size(ugW * 1.24f, ugH * 1.24f)
+        )
+        drawOval(
+            color = underglowCol.copy(alpha = ugAlpha),
+            topLeft = Offset(cx - ugW * 0.40f, groundY - ugH * 0.38f),
+            size = Size(ugW * 0.80f, ugH * 0.76f)
         )
     }
 
@@ -1212,19 +1250,33 @@ internal fun DrawScope.drawPlayerBikePro(
             else -> Unit
         }
 
-        // Dual Nitro afterburner cones positioned at the twin titanium exhausts
+        // Dual Nitro afterburner cones with hot plasma core & supersonic shock diamonds
         if (nitro) {
-            val flicker = 0.90f + abs(sin(timeSec * 28f)) * 0.25f
+            val flicker = 0.88f + abs(sin(timeSec * 31f)) * 0.28f
             val outerFlame = tempPath ?: VehicleDrawCache.tempPath
             for (side in -1..1 step 2) {
                 val ox = side * spriteW * 0.125f
                 val exY = cy - spriteH * 0.50f
+                val flameLen = 58f * s * flicker
                 outerFlame.reset()
-                outerFlame.moveTo(cx + ox - 7.5f * s, exY)
-                outerFlame.lineTo(cx + ox + 7.5f * s, exY)
-                outerFlame.lineTo(cx + ox, exY + 52f * s * flicker)
+                outerFlame.moveTo(cx + ox - 8.2f * s, exY)
+                outerFlame.lineTo(cx + ox + 8.2f * s, exY)
+                outerFlame.lineTo(cx + ox, exY + flameLen)
                 outerFlame.close()
                 drawPath(outerFlame, VehicleDrawCache.nitroFlameBrush)
+                // Inner incandescent cyan-white plasma core
+                outerFlame.reset()
+                outerFlame.moveTo(cx + ox - 3.6f * s, exY + 1f * s)
+                outerFlame.lineTo(cx + ox + 3.6f * s, exY + 1f * s)
+                outerFlame.lineTo(cx + ox, exY + flameLen * 0.56f)
+                outerFlame.close()
+                drawPath(outerFlame, Color(0xFFEBFBFF).copy(alpha = 0.86f))
+                // Mach shock diamond beads (cyan + magenta core) pulsing down the jet
+                val diamondY1 = exY + (13f + (timeSec * 96f % 18f)) * s
+                val diamondY2 = exY + (28f + (timeSec * 96f % 18f)) * s
+                drawCircle(Color(0xFFFF2A85).copy(alpha = 0.58f), 4.6f * s, Offset(cx + ox, diamondY2))
+                drawCircle(Color(0xFF00F0FF).copy(alpha = 0.75f), 4.2f * s, Offset(cx + ox, diamondY1))
+                drawCircle(Color(0xFFFFFFFF).copy(alpha = 0.90f), 2.4f * s, Offset(cx + ox, diamondY1))
             }
         }
 
@@ -1278,17 +1330,33 @@ internal fun DrawScope.drawPlayerBikePro(
             }
         }
 
-        // Live glowing brake tail-light bloom aligned directly over the split curved LED bar
+        // Live glowing brake tail-light bloom, rear rotor cherry heat glow & asphalt light bounce
         if (braking) {
             val tl = Offset(cx, cy - spriteH * 0.675f)
-            drawCircle(Color(0xFFFF1A1A).copy(alpha = 0.22f), spriteW * 0.40f, tl)
-            drawCircle(Color(0xFFFF3838).copy(alpha = 0.52f), spriteW * 0.18f, tl)
+            drawCircle(Color(0xFFFF1A1A).copy(alpha = 0.28f), spriteW * 0.44f, tl)
+            drawCircle(Color(0xFFFF3838).copy(alpha = 0.62f), spriteW * 0.19f, tl)
+            drawCircle(Color(0xFFFFC2C2).copy(alpha = 0.55f), spriteW * 0.08f, tl)
+            // Heated rear disc brake rotor glow visible near lower swingarm
+            val rotorPt = Offset(cx + 2.5f * s, cy - spriteH * 0.24f)
+            drawCircle(Color(0xFFFF5A1F).copy(alpha = 0.42f), 9.5f * s, rotorPt)
+            drawCircle(Color(0xFFFFD18A).copy(alpha = 0.50f), 4.2f * s, rotorPt)
+            // Red brake-light bounce pooling on the tarmac directly behind the rear tire
+            drawOval(
+                color = Color(0xFFFF2438).copy(alpha = if (reflectionAlpha > 0.1f) 0.26f else 0.13f),
+                topLeft = Offset(cx - spriteW * 0.48f, cy - 4f * s),
+                size = Size(spriteW * 0.96f, 18f * s)
+            )
         } else if (nitro) {
-            // Subtle cyan rim accent matching active nitro
+            // Cyan exhaust glow + faint asphalt bounce wash
             for (side in -1..1 step 2) {
                 val ox = side * spriteW * 0.125f
-                drawCircle(Color(0xFF7BE8FF).copy(alpha = 0.78f), 6.0f * s, Offset(cx + ox, cy - spriteH * 0.50f))
+                drawCircle(Color(0xFF7BE8FF).copy(alpha = 0.85f), 6.8f * s, Offset(cx + ox, cy - spriteH * 0.50f))
             }
+            drawOval(
+                color = Color(0xFF00E5FF).copy(alpha = 0.16f),
+                topLeft = Offset(cx - spriteW * 0.42f, cy - 4f * s),
+                size = Size(spriteW * 0.84f, 16f * s)
+            )
         }
 
         // Subtle aerodynamic strike air-cut trail (or graceful fallback if poses omitted in tests/previews)

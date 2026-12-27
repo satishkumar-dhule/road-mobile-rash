@@ -96,13 +96,15 @@ class MainActivity : ComponentActivity() {
                                 onOpenProfile = vm::openProfile,
                                 onOpenSettings = vm::openSettings,
                                 onOpenControls = vm::openControls,
-                                onToggleMusic = vm::toggleMusic
+                                onToggleMusic = vm::toggleMusic,
+                                onSelectDifficulty = vm::setDifficulty
                             )
 
                             RashScreen.TRACKS -> RashTracksScreen(
                                 state = state,
                                 onBack = vm::goHome,
-                                onSelectTrack = { idx -> vm.startRace(idx) }
+                                onSelectTrack = { idx -> vm.startRace(idx) },
+                                onSelectDifficulty = vm::setDifficulty
                             )
 
                             RashScreen.GARAGE -> RashGarageScreen(
@@ -159,6 +161,8 @@ class MainActivity : ComponentActivity() {
                         onToggleMusic = vm::toggleMusic,
                         onToggleHaptics = vm::toggleHaptics,
                         onToggleCalmMode = vm::toggleCalmMode,
+                        onSelectGraphicsQuality = vm::setGraphicsQuality,
+                        onSelectDifficulty = vm::setDifficulty,
                         onSfxVolumeChange = vm::setSfxVolume,
                         onEngineVolumeChange = vm::setEngineVolume,
                         onMusicVolumeChange = vm::setMusicVolume,

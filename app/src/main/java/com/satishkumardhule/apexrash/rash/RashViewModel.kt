@@ -54,8 +54,20 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var simRivals = mutableListOf<RivalRider>()
     private var simTraffic = mutableListOf<TrafficCar>()
     private var simHazards = mutableListOf<RoadHazard>()
+    private var simPickups = mutableListOf<NitroPickup>()
+    private var simTracers = mutableListOf<BulletTracer>()
     private var simSparks = mutableListOf<RashSpark>()
     private var simPopups = mutableListOf<RashPopup>()
+    private var nextPickupId = 1
+    private var pickupSpawnAccum = 0f
+    private var activeCoincidence: CoincidenceEvent? = null
+    private var coincidenceCooldown = 10.5f
+    private var oddsMultiplier = 1.0f
+    private var gunshotCooldown = 5.5f
+    private var gunfireAlertTimer = 0f
+    private var muzzleFlashAlpha = 0f
+    private var muzzleFlashX = 0.5f
+    private var muzzleFlashY = 0.5f
     @Volatile private var sparksDirty = false
     @Volatile private var popupsDirty = false
     private var simSegments: List<TrackSegment> = emptyList()
@@ -139,6 +151,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val musicVol = prefs.getFloat("music_volume", 0.72f).coerceIn(0f, 1f)
         val hapticInt = prefs.getFloat("haptic_intensity", 0.85f).coerceIn(0f, 1f)
         val calmMode = prefs.getBoolean("calm_mode", false)
+        val graphicsQualityName = prefs.getString("graphics_quality", RashGraphicsQuality.AUTO.name)
+        val graphicsQuality = RashGraphicsQuality.entries.firstOrNull { it.name == graphicsQualityName }
+            ?: RashGraphicsQuality.AUTO
+        val difficultyName = prefs.getString("difficulty", RashDifficulty.STREET.name)
+        val difficulty = RashDifficulty.entries.firstOrNull { it.name == difficultyName }
+            ?: RashDifficulty.STREET
         sfx.soundEnabled = sound
         sfx.engineEnabled = engineOn
         sfx.hapticsEnabled = haptics
@@ -210,6 +228,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 nowPlayingGenre = garageProfile.genre.name.replace('_', ' '),
                 hapticIntensity = hapticInt,
                 calmMode = calmMode,
+                graphicsQuality = graphicsQuality,
+                difficulty = difficulty,
                 winStreak = winStreak,
                 dailyBountyTitle = bountySpec.first,
                 dailyBountyTarget = bountySpec.second,
@@ -461,10 +481,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (cachedOp.id != s.selectedOperatorId) cachedOp = RashCatalog.operatorById(s.selectedOperatorId)
         val bike = cachedBike
         val op = cachedOp
+        val diff = s.difficulty
         val topSpeed = bike.baseTopSpeed + s.engineLevel * 8.5f + op.speedBonusMph
         val accel = bike.baseAccel + s.engineLevel * 5.2f
         val handling = bike.baseHandling + s.engineLevel * 0.04f
         val nitroDurFactor = bike.baseNitro + s.nitroLevel * 0.14f
+        var driftCharge = s.driftCharge
 
         var playerX = s.playerX
         var playerZ = s.playerZ
@@ -590,9 +612,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         var gripLoad = 0f
         var dragForceG = 0f
         val dirtBonus = if (effDirtAmount > 0.30f) 1f + (bike.offRoadMult - 1f) * effDirtAmount else 1f
+        val hydroplanePenalty = if (curTrack.biome.wetAsphalt && !effInTunnel && speed > 135f) {
+            (((speed - 135f) / 145f).coerceIn(0f, 1f)) * 0.09f
+        } else 0f
         val surfaceGrip = when {
-            offRoad -> (0.52f * bike.offRoadMult * effTrackGrip).coerceIn(0.42f, 1.05f)
-            curTrack.biome.wetAsphalt && !effInTunnel -> (0.88f * effTrackGrip * dirtBonus).coerceIn(0.62f, 1.05f)
+            offRoad -> (0.52f * bike.offRoadMult * effTrackGrip).coerceIn(0.40f, 1.05f)
+            curTrack.biome.wetAsphalt && !effInTunnel -> ((0.88f - hydroplanePenalty) * effTrackGrip * dirtBonus).coerceIn(0.56f, 1.05f)
             effOnBridge -> (0.90f * effTrackGrip).coerceAtLeast(0.66f)
             else -> (effTrackGrip * dirtBonus).coerceIn(0.68f, 1.08f)
         }
@@ -686,8 +711,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 nitroFuel = (nitroFuel - rawDt / (2.5f * nitroDurFactor)).coerceAtLeast(0f)
                 speed += ((accel + 78f) * tractionFactor + dragAndHillMphS * 0.28f) * rawDt
             } else {
-                val branchNitroBonus = activeBranchSpec?.nitroGainBonus ?: 0f
-                nitroFuel = (nitroFuel + (0.08f + branchNitroBonus) * rawDt).coerceAtMost(1f)
+                // Nitro does NOT auto-refill — players must collect glowing nitro canisters from the road!
                 if (effectiveBrake && playerY <= 0.05f) {
                     // Progressive ABS brakes scaled by road surface grip (crisp & controllable!)
                     val brakeForce = 195f * surfaceGrip * bike.brakeMult
@@ -709,9 +733,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             speed = speed.coerceIn(0f, launchCap)
             val accelG = ((speed - prevSpeed) / rawDt.coerceAtLeast(0.005f)) / 95f
 
-            // Weight transfer pitch (wheelie squat on hard accel/nitro, dive on hard braking!)
-            val desiredPitch = (accelG * 0.9f + if (isNitro) 0.38f else if (effectiveBrake) -0.82f else 0f).coerceIn(-1f, 1f)
-            pitch += (desiredPitch - pitch) * min(1f, rawDt * 9f)
+            // Weight transfer pitch (dynamic wheelie squat on hard accel/nitro, stoppie dive on hard braking!)
+            val desiredPitch = (accelG * 1.05f + if (isNitro) 0.52f else if (effectiveBrake && speed > 28f) -0.92f else 0f).coerceIn(-1f, 1f)
+            pitch += (desiredPitch - pitch) * min(1f, rawDt * 10.2f)
 
             // 3. Crest Airtime & Ballistic Suspension Gravity!
             val metersPerSecEst = speed * 0.44704f
@@ -764,10 +788,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 else -> 0f
             }
             val speedNorm = (speed / 150f).coerceIn(0f, 1.45f)
+            // Trail-braking front-fork weight transfer sharpens turn-in bite while kicking controlled rear slip
+            val isTrailBraking = effectiveBrake && abs(targetSteer) > 0.22f && speed > 55f && playerY <= 0.05f
+            val trailTurnInMult = if (isTrailBraking) 1.22f else 1.0f
             // Higher speed = silky progressive gyroscopic poise to prevent twitchy 280+ mph crashes
-            val gyroScale = (1.15f - speedNorm * 0.30f).coerceIn(0.68f, 1.15f)
-            val desiredLean = (targetSteer * 0.94f).coerceIn(-1f, 1f)
-            val leanSpring = 52f * handling * gyroScale
+            val gyroScale = (1.16f - speedNorm * 0.28f).coerceIn(0.68f, 1.16f)
+            val desiredLean = (targetSteer * (if (isTrailBraking) 0.98f else 0.94f)).coerceIn(-1f, 1f)
+            val leanSpring = 54f * handling * gyroScale * trailTurnInMult
             // Critical damping (zeta = 1.0) eliminates rubber-band overshoot completely!
             val leanDamp = 2.0f * sqrt(leanSpring)
             leanVel += ((desiredLean - lean) * leanSpring - leanVel * leanDamp) * rawDt
@@ -780,14 +807,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             // Smooth, fair curve centrifugal drift (gentle enough to hold line effortlessly like NFS 6!)
             val centrifugal = seg.curve * 0.13f * speedNorm * speedNorm
             val rawLatDemand = abs(lean) * 0.92f + abs(centrifugal) * 0.90f
-            val rawLongDemand = abs(accelG) * 0.65f + (if (effectiveBrake && speed > 60f) 0.55f else 0f)
+            val rawLongDemand = abs(accelG) * 0.65f + (if (effectiveBrake && speed > 60f) 0.58f else 0f)
             gripLoad = (sqrt(rawLatDemand * rawLatDemand + rawLongDemand * rawLongDemand) / surfaceGrip).coerceIn(0f, 1.35f)
 
             val overLimit = (gripLoad - 0.95f).coerceAtLeast(0f)
-            val effectiveGrip = if (playerY > 0.08f) 0.24f else (surfaceGrip * (1f - overLimit * 0.22f)).coerceIn(0.45f, 1.15f)
-            val maxLatSpeed = (2.35f + (speed / 220f) * 0.45f) * handling
+            val effectiveGrip = if (playerY > 0.08f) 0.24f else (surfaceGrip * (1f - overLimit * 0.22f)).coerceIn(0.42f, 1.15f)
+            val maxLatSpeed = (2.40f + (speed / 220f) * 0.48f) * handling * (if (isTrailBraking) 1.08f else 1f)
             val targetLatVel = (lean * maxLatSpeed - centrifugal * (1f - abs(targetSteer) * 0.35f))
-            val latResponse = if (offRoad) 6.5f else if (targetSteer == 0f) 13.5f else 11.8f
+            val latResponse = if (offRoad) 6.5f else if (targetSteer == 0f) 13.8f else 12.2f
             lateralVel += (targetLatVel - lateralVel) * min(1f, rawDt * latResponse * effectiveGrip)
             playerX += lateralVel * rawDt
 
@@ -795,13 +822,31 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val targetWobble = if (playerY <= 0.05f && overLimit > 0.35f && speed > 120f) (overLimit * 0.18f).coerceAtMost(0.22f) else 0f
             wobbleAmp += (targetWobble - wobbleAmp) * min(1f, rawDt * 6.0f)
 
-            // Combined tire slip ratio rises cleanly as traction circle saturates
-            val slipDemand = ((gripLoad - 0.64f) * 1.1f + (if (offRoad && speed > 45f) 0.40f else 0f) + abs(lean - desiredLean) * 0.38f).coerceIn(0f, 1f)
+            // Combined tire slip ratio rises cleanly as traction circle saturates (extra bite when trail-braking!)
+            val trailSlipBonus = if (isTrailBraking) 0.22f else 0f
+            val slipDemand = ((gripLoad - 0.62f) * 1.1f + (if (offRoad && speed > 45f) 0.40f else 0f) + abs(lean - desiredLean) * 0.38f + trailSlipBonus).coerceIn(0f, 1f)
             tireSlip += (slipDemand - tireSlip) * min(1f, rawDt * 8.5f)
 
-            // Knee-slider / footpeg metallic sparks when dragging hard past full lean
-            if (playerY <= 0.05f && abs(lean) > 0.84f && speed > 92f && Random.nextFloat() < 0.38f) {
-                emitSparks(0.5f + (if (lean > 0f) 0.045f else -0.045f), 0.78f, 1, Color(0xFFFFCA62))
+            // Cyber Drift-Charge: carving high-lean corners builds a speed burst & bonus cash (collect N2O from road!)
+            if (playerY <= 0.05f && !offRoad && abs(lean) > 0.64f && speed > 78f && (tireSlip > 0.24f || abs(seg.curve) > 0.45f)) {
+                driftCharge = (driftCharge + rawDt * 0.72f).coerceAtMost(1f)
+                if (driftCharge >= 1f) {
+                    driftCharge = 0f
+                    val driftBonus = (30 * oddsMultiplier).toInt()
+                    raceCash += driftBonus
+                    speed = (speed + 8.5f).coerceAtMost(effectiveTop + 20f)
+                    sfx.playSlipstreamPass()
+                    emitSparks(0.5f + (if (lean > 0f) 0.06f else -0.06f), 0.78f, 6, Color(0xFF00F0FF))
+                    emitPopup("DRIFT BURST!", "+$$driftBonus", Color(0xFF00F0FF))
+                }
+            } else {
+                driftCharge = (driftCharge - rawDt * 0.52f).coerceAtLeast(0f)
+            }
+
+            // Knee-slider / footpeg metallic & cyber-cyan sparks when dragging hard past full lean
+            if (playerY <= 0.05f && abs(lean) > 0.84f && speed > 92f && Random.nextFloat() < 0.40f) {
+                val leanSpark = if (driftCharge > 0.45f) Color(0xFF00F0FF) else Color(0xFFFF2A85)
+                emitSparks(0.5f + (if (lean > 0f) 0.045f else -0.045f), 0.78f, 1, leanSpark)
             }
 
             // Off-road gravel roost
@@ -825,9 +870,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Slipstream slingshot pass whoosh when pulling out cleanly from a draft!
-        if (prevDrafting && !drafting && speed > 105f && crashTimer <= 0f) {
+        // Slipstream slingshot pass boost & cash whoosh when pulling out cleanly from a draft!
+        if (prevDrafting && !drafting && speed > 102f && crashTimer <= 0f) {
+            val slingBonus = (25 * oddsMultiplier).toInt()
+            raceCash += slingBonus
+            speed = (speed + 7.5f).coerceAtMost(topSpeed + 46f)
             sfx.playSlipstreamPass()
+            emitSparks(0.5f, 0.76f, 5, Color(0xFF00F0FF))
+            emitPopup("SLINGSHOT!", "+$$slingBonus", Color(0xFF28FF9E))
         }
         prevDrafting = drafting
 
@@ -860,11 +910,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Spawn & update Traffic cars
+        // Spawn & update Traffic cars (scaled by selected difficulty)
         trafficSpawnAccum += metersPerSec * rawDt
-        val spawnThreshold = (68f / curTrack.trafficDensity.coerceAtLeast(0.5f)).coerceIn(48f, 92f)
+        val effTrafficDensity = (curTrack.trafficDensity * diff.trafficMult).coerceAtLeast(0.4f)
+        val spawnThreshold = (68f / effTrafficDensity).coerceIn(36f, 96f)
         if (trafficSpawnAccum >= spawnThreshold) {
-            trafficSpawnAccum = if (spawnTraffic(playerZ)) 0f else spawnThreshold * 0.65f
+            trafficSpawnAccum = if (spawnTraffic(playerZ, diff)) 0f else spawnThreshold * 0.65f
         }
         val trafficIt = simTraffic.listIterator()
         while (trafficIt.hasNext()) {
@@ -888,7 +939,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 val tierExtra = ((curTrack.difficultyTier - 1) * 1.5f).toInt()
                 val rawDmg = (if (car.oncoming) 18 else 13) + tierExtra
                 val heavyMitigation = if (bike.massKg >= 300f) 0.82f else 1.0f
-                val dmg = (rawDmg * heavyMitigation).toInt().coerceAtLeast(8)
+                val dmg = (rawDmg * heavyMitigation * diff.damageMult).toInt().coerceAtLeast(6)
                 hp = (hp - dmg).coerceAtLeast(0)
                 crashTimer = 1.28f
                 shakeAmp = 0.78f
@@ -906,14 +957,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             if (!nearMissed && crashTimer <= 0f && dz < -1.5f && dz > -10f && dx in 0.24f..0.48f && speed > 85f) {
                 nearMissed = true
                 raceNearMisses++
-                raceCash += 25
-                nitroFuel = (nitroFuel + 0.13f).coerceAtMost(1f)
+                val missCash = (25 * oddsMultiplier).toInt()
+                raceCash += missCash
                 if (speed > 125f && !s.calmMode && slowMoTimer < 0.12f) {
                     slowMoTimer = 0.20f
                     shakeAmp = max(shakeAmp, 0.12f)
                 }
                 sfx.playRashNearMiss()
-                emitPopup("NEAR MISS", "+$25", Color(0xFF5EE8FF))
+                emitPopup("NEAR MISS", "+$$missCash", Color(0xFF5EE8FF))
             }
             trafficIt.set(car.copy(z = newZ, nearMissed = nearMissed))
         }
@@ -1001,11 +1052,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             pushBanner("HERD SWERVE!", "-18 INTEGRITY", Color(0xFFFF4F42), 1.0f)
                         } else if (dx in 0.20f..0.44f && speed > 75f && crashTimer <= 0f) {
                             triggered = true
-                            raceCash += 45
+                            val dodgeCash = (45 * oddsMultiplier).toInt()
+                            raceCash += dodgeCash
                             raceNearMisses++
-                            nitroFuel = (nitroFuel + 0.13f).coerceAtMost(1f)
                             sfx.playRashNearMiss()
-                            emitPopup("CLOSE CALL!", "HERD +$45", Color(0xFF5EE8FF))
+                            emitPopup("CLOSE CALL!", "HERD +$$dodgeCash", Color(0xFF5EE8FF))
                         }
                     }
                     RoadHazardKind.PEDESTRIAN -> {
@@ -1133,22 +1184,22 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             emitPopup("STRAY PACK!", "-12 HP", Color(0xFFFF6B57))
                         } else if (dx in 0.20f..0.42f && speed > 65f && crashTimer <= 0f) {
                             triggered = true
-                            raceCash += 40
+                            val dodgeCash = (40 * oddsMultiplier).toInt()
+                            raceCash += dodgeCash
                             raceNearMisses++
-                            nitroFuel = (nitroFuel + 0.10f).coerceAtMost(1f)
                             sfx.playRashNearMiss()
-                            emitPopup("CLOSE CALL!", "PACK +$40", Color(0xFF5EE8FF))
+                            emitPopup("CLOSE CALL!", "PACK +$$dodgeCash", Color(0xFF5EE8FF))
                         }
                     }
                     RoadHazardKind.STUNT_RAMP -> {
                         if (dx < 0.30f && playerY <= 0.18f && crashTimer <= 0f) {
                             triggered = true
                             playerVy = max(playerVy, 5.4f)
-                            raceCash += 75
-                            nitroFuel = (nitroFuel + 0.22f).coerceAtMost(1f)
+                            val stuntCash = (75 * oddsMultiplier).toInt()
+                            raceCash += stuntCash
                             if (!s.calmMode) slowMoTimer = 0.42f
                             sfx.playAirLaunch()
-                            pushBanner("BIG AIR!", "STUNT RAMP +$75", Color(0xFF4BE3FF), 1.0f)
+                            pushBanner("BIG AIR!", "STUNT RAMP +$$stuntCash", Color(0xFF4BE3FF), 1.0f)
                         }
                     }
                 }
@@ -1156,9 +1207,138 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             hazIt.set(hz.copy(x = nx, vx = nvx, signalPhase = nextPhase, triggered = triggered))
         }
 
+        // --- 1. Road Nitro Cell Pickups (ONLY source of nitro refill!) ---
+        pickupSpawnAccum += metersPerSec * rawDt
+        val pickupSpacing = when (diff) {
+            RashDifficulty.CHILL -> 125f
+            RashDifficulty.STREET -> 150f
+            RashDifficulty.OVERDRIVE -> 175f
+            RashDifficulty.CYBER -> 195f
+            RashDifficulty.NIGHTMARE -> 215f
+        }
+        if (pickupSpawnAccum >= pickupSpacing && simPickups.size < 8) {
+            pickupSpawnAccum = 0f
+            spawnNitroPickup(playerZ + 185f + Random.nextFloat() * 145f, diff)
+        }
+        val pickupIt = simPickups.listIterator()
+        while (pickupIt.hasNext()) {
+            val pk = pickupIt.next()
+            val dz = pk.z - playerZ
+            if (dz < -26f) {
+                pickupIt.remove()
+                continue
+            }
+            val pkSameBranch = pk.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || pk.branch == activeBranch
+            if (!pkSameBranch) continue
+            var px = pk.x
+            val dx = abs(playerX - px)
+            // Subtle magnetic pull as bike approaches closely for super crisp collection feel
+            if (dz in 0f..16f && dx < 0.44f && crashTimer <= 0f) {
+                px += (playerX - px) * min(1f, rawDt * 8.5f)
+            }
+            if (!pk.collected && dz in -5.5f..6.5f && abs(playerX - px) < 0.34f && crashTimer <= 0f) {
+                val gain = pk.fuelValue
+                nitroFuel = (nitroFuel + gain).coerceAtMost(1f)
+                val pct = (gain * 100f).toInt()
+                val bonusCash = (20 * oddsMultiplier).toInt()
+                raceCash += bonusCash
+                sfx.playNitroPickup()
+                emitSparks(0.5f + (px - playerX) * 0.25f, 0.72f, 12, Color(0xFF00F0FF))
+                emitPopup("N₂O +$pct%", "+$$bonusCash", Color(0xFF00F0FF))
+                pickupIt.remove()
+                continue
+            }
+            if (px != pk.x) pickupIt.set(pk.copy(x = px))
+        }
+
+        // --- 2. Coincidences & Weighted Odds Event Engine ---
+        if (activeCoincidence != null) {
+            val ev = activeCoincidence!!
+            val left = ev.timeLeft - rawDt
+            if (left <= 0f) {
+                activeCoincidence = null
+                oddsMultiplier = 1.0f
+            } else {
+                activeCoincidence = ev.copy(timeLeft = left)
+                oddsMultiplier = ev.cashMult
+            }
+        } else if (countdownTimer <= 0f) {
+            coincidenceCooldown -= rawDt
+            if (coincidenceCooldown <= 0f) {
+                coincidenceCooldown = (11f + Random.nextFloat() * 7.5f - diff.tier * 0.5f).coerceAtLeast(8.5f)
+                val ev = rollCoincidenceEvent(diff)
+                activeCoincidence = ev
+                oddsMultiplier = ev.cashMult
+                sfx.playCoincidenceRoll()
+                pushBanner(
+                    "${ev.oddsPct}% ${ev.label}",
+                    "ODDS ×${String.format(java.util.Locale.US, "%.1f", ev.cashMult)}",
+                    ev.accent,
+                    1.65f
+                )
+                when (ev.kind) {
+                    CoincidenceKind.TRAFFIC_SURGE -> {
+                        repeat(3) { spawnTraffic(playerZ - 140f + it * 70f, diff) }
+                        emitPopup("SURGE!", "DODGE TRAFFIC", ev.accent)
+                    }
+                    CoincidenceKind.NITRO_CACHE -> {
+                        for (k in 0..3) {
+                            spawnNitroPickup(playerZ + 110f + k * 58f, diff)
+                        }
+                        emitPopup("NITRO DROP!", "4 CELLS AHEAD", ev.accent)
+                    }
+                    CoincidenceKind.COP_AMBUSH -> {
+                        copHeat = max(copHeat, 0.68f)
+                        radioCallout = "AMBUSH! INTERCEPTORS INBOUND!"
+                        radioTimer = 3.2f
+                        sfx.playRashSiren()
+                        // Pull cops onto flanking positions behind & beside player
+                        for (ci in simRivals.indices) {
+                            val cr = simRivals[ci]
+                            if (cr.isCop) {
+                                simRivals[ci] = cr.copy(
+                                    wrecked = false,
+                                    hp = cr.maxHp,
+                                    wreckTimer = 0f,
+                                    z = playerZ + if (ci % 2 == 0) -22f else 28f,
+                                    x = if (ci % 2 == 0) -0.58f else 0.58f,
+                                    speed = max(speed, 95f)
+                                )
+                            }
+                        }
+                    }
+                    CoincidenceKind.GUNFIRE_RAID -> {
+                        copHeat = max(copHeat, 0.45f)
+                        gunshotCooldown = 0.65f
+                        radioCallout = "ALERT: SHOTS FIRED ON HIGHWAY!"
+                        radioTimer = 3.0f
+                    }
+                    CoincidenceKind.SLIP_WAVE -> {
+                        speed = (speed + 14f).coerceAtMost(topSpeed + 28f)
+                        emitPopup("GREEN WAVE!", "SPEED +×${String.format(java.util.Locale.US, "%.1f", ev.cashMult)}", ev.accent)
+                    }
+                    CoincidenceKind.CASH_CONVOY -> {
+                        val spill = (85 + Random.nextInt(80))
+                        raceCash += spill
+                        emitPopup("CASH SPILL!", "+$$spill", ev.accent)
+                    }
+                    CoincidenceKind.JACKPOT_ODDS -> {
+                        spawnNitroPickup(playerZ + 135f, diff)
+                        spawnNitroPickup(playerZ + 220f, diff)
+                        emitPopup("JACKPOT!", "×2.0 CASH + N₂O", ev.accent)
+                    }
+                }
+            }
+        }
+
+        // Update gunfire warning & muzzle flash decay
+        if (gunfireAlertTimer > 0f) gunfireAlertTimer = (gunfireAlertTimer - rawDt).coerceAtLeast(0f)
+        if (muzzleFlashAlpha > 0f) muzzleFlashAlpha = (muzzleFlashAlpha - rawDt * 7.5f).coerceAtLeast(0f)
+
         // Update AI Rivals & Police Interceptors
         var anyCopClose = false
         var latestKillFeedEntry: String? = null
+        var copShootingCandidate: RivalRider? = null
         for (i in simRivals.indices) {
             var r = simRivals[i]
             if (r.wrecked) {
@@ -1170,35 +1350,50 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     wreckSpin = r.wreckSpin + rawDt * 14f,
                     hitFlash = (r.hitFlash - rawDt * 3f).coerceAtLeast(0f)
                 )
-                if (wt <= 0f && !r.isCop) {
-                    // Respawn rival back into race further behind/ahead so road stays exciting
+                if (wt <= 0f && (!r.isCop || copHeat >= 0.22f)) {
+                    // Respawn rival (or police reinforcement during active heat!) so road stays intense
                     r = r.copy(
                         hp = r.maxHp,
                         wrecked = false,
                         wreckSpin = 0f,
-                        speed = r.baseSpeed,
-                        x = if (Random.nextBoolean()) -0.48f else 0.48f,
-                        z = max(playerZ - 140f, r.z)
+                        speed = max(55f, speed * 0.96f),
+                        x = if (Random.nextBoolean()) -0.52f else 0.52f,
+                        z = if (r.isCop) playerZ - 95f else max(playerZ - 140f, r.z)
                     )
                 }
                 simRivals[i] = r
                 continue
             }
 
-            // Tighter Tier-scaled rubber-banding AI so Tier 3-5 podiums feel earned & thrilling!
+            // Adaptive AI: when user rides slow, opponents dynamically throttle down to match player speed!
             val dz = r.z - playerZ
-            val tierFactor = curTrack.difficultyTier.coerceIn(1, 5)
-            val bossBoost = if (r.isBoss) 14f else 0f
-            var targetSpeed = when {
+            val tierFactor = curTrack.difficultyTier.coerceIn(1, 5) + diff.tier
+            val bossBoost = if (r.isBoss) 10f else 0f
+            val playerIsSlow = countdownTimer <= 0f && speed < r.baseSpeed * 0.78f
+            val adaptiveBase = if (playerIsSlow) {
+                val slowFloor = max(34f, speed * (0.94f + (r.id % 3) * 0.05f))
+                slowFloor + bossBoost * 0.35f + (if (dz > 55f) -14f else if (dz < -40f) 18f else 2f)
+            } else {
+                r.baseSpeed + bossBoost + (if (r.id % 2 == 0) 5f else -3f)
+            }
+            val targetSpeed = when {
                 r.isCop -> {
-                    if (copHeat > 0.25f) {
-                        val chase = if (dz < -15f) speed + 38f else if (dz > 28f) speed - 22f else speed + 4f
-                        chase.coerceIn(110f, topSpeed + 26f)
-                    } else 60f
+                    if (copHeat >= 0.22f || activeCoincidence?.kind == CoincidenceKind.COP_AMBUSH) {
+                        val chaseBase = when {
+                            dz < -18f -> speed + 34f * diff.copHeatMult
+                            dz > 30f -> speed - 22f
+                            else -> speed + 3f * diff.copHeatMult
+                        }
+                        val minCopSpd = if (speed < 75f) max(30f, speed * 0.92f) else 88f
+                        chaseBase.coerceIn(minCopSpd, (topSpeed + 26f) * diff.aiSpeedMult.coerceAtMost(1.25f))
+                    } else {
+                        // Gentle patrol pacing near player so police presence feels real
+                        if (dz > 120f) max(38f, speed * 0.85f) else max(46f, speed * 0.98f)
+                    }
                 }
-                dz > 220f -> r.baseSpeed * (if (tierFactor >= 3) 0.94f else 0.87f) + bossBoost * 0.5f
-                dz < -110f -> max(r.baseSpeed * 1.18f, speed * (0.98f + tierFactor * 0.024f)) + bossBoost
-                else -> r.baseSpeed + bossBoost + (if (r.id % 2 == 0) 6f else -3f)
+                dz > 165f -> min(adaptiveBase, max(36f, speed * (if (tierFactor >= 5) 0.96f else 0.84f)))
+                dz < -95f -> max(adaptiveBase * 1.10f, speed * (1.02f + tierFactor * 0.015f))
+                else -> adaptiveBase
             }
             val rFork = simForks.firstOrNull { r.z >= it.commitZ && r.z < it.endZ }
             val rBranch = when {
@@ -1247,15 +1442,15 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 r = r.copy(hp = 0, wrecked = true, wreckTimer = 3.2f, hitFlash = 1f, branch = rBranch)
                 simRivals[i] = r
                 if (abs(dz) < 55f) {
+                    val multBounty = (bounty * oddsMultiplier).toInt()
                     raceTakedowns++
                     totalTakedowns++
-                    raceCash += bounty
-                    nitroFuel = (nitroFuel + 0.34f).coerceAtMost(1f)
+                    raceCash += multBounty
                     if (!s.calmMode) slowMoTimer = 0.56f
                     shakeAmp = 0.22f
                     sfx.playRashTakedown()
                     latestKillFeedEntry = "${op.callsign} WRECKED ${r.name} • TRAFFIC"
-                    pushBanner(if (r.isBoss) "BOSS WRECKED!" else "TAKEDOWN!", "${r.name} +$$bounty", Color(0xFFFFB74D), 1.3f)
+                    pushBanner(if (r.isBoss) "BOSS WRECKED!" else "TAKEDOWN!", "${r.name} +$$multBounty", Color(0xFFFFB74D), 1.3f)
                     emitSparks(0.5f + (r.x - playerX) * 0.3f, 0.66f, 20, Color(0xFFFF9800))
                 }
                 continue
@@ -1265,8 +1460,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             var sirenPhase = r.sirenPhase
             if (r.isCop) {
                 sirenPhase += rawDt * 9f
-                if (rSameBranch && copHeat > 0.25f && abs(dz) < 16f && abs(newX - playerX) < 0.62f && speed < 155f) {
+                if (rSameBranch && copHeat >= 0.22f && abs(dz) < 18f && abs(newX - playerX) < 0.66f && speed < 155f) {
                     anyCopClose = true
+                }
+                if (rSameBranch && abs(dz) < 70f && !r.wrecked && copShootingCandidate == null) {
+                    copShootingCandidate = r
                 }
             }
 
@@ -1282,7 +1480,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     if (telegraph <= 0f) {
                         swingAnim = 1f
                         swingSide = if (playerX >= newX) 1 else -1
-                        val hitDmg = if (r.isCop) 14 else 10
+                        val hitDmg = ((if (r.isCop) 14 else 10) * diff.damageMult).toInt().coerceAtLeast(5)
                         hp = (hp - hitDmg).coerceAtLeast(0)
                         shakeAmp = max(shakeAmp, 0.10f)
                         sfx.playRashPunch()
@@ -1291,9 +1489,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             crashTimer = 1.42f
                         }
                     }
-                } else if (cd <= 0f && Random.nextFloat() < (if (r.isCop) 0.042f * curTrack.copAggressive.coerceAtLeast(0.6f) else 0.024f * curTrack.roadRageLevel)) {
-                    telegraph = if (r.isCop) 0.60f else (0.68f / curTrack.roadRageLevel.coerceIn(0.75f, 1.25f))
-                    cd = if (r.isCop) 2.1f else (3.2f / curTrack.roadRageLevel.coerceIn(0.75f, 1.35f))
+                } else if (cd <= 0f && Random.nextFloat() < (if (r.isCop) 0.042f * curTrack.copAggressive.coerceAtLeast(0.6f) * diff.copHeatMult else 0.024f * curTrack.roadRageLevel * diff.copHeatMult)) {
+                    telegraph = (if (r.isCop) 0.60f else (0.68f / curTrack.roadRageLevel.coerceIn(0.75f, 1.25f))) / diff.copHeatMult.coerceIn(0.75f, 1.35f)
+                    cd = (if (r.isCop) 2.1f else (3.2f / curTrack.roadRageLevel.coerceIn(0.75f, 1.35f))) / diff.copHeatMult.coerceIn(0.75f, 1.40f)
                 }
             } else {
                 telegraph = 0f
@@ -1324,9 +1522,66 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // Update police heat & busted timer
+        // --- 3. Occasional Gunshots from pursuing cops / gunfire raids / stray highway ambushes ---
+        val gunfireActive = activeCoincidence?.kind == CoincidenceKind.GUNFIRE_RAID
+        val copPursuit = copHeat >= 0.22f || activeCoincidence?.kind == CoincidenceKind.COP_AMBUSH
+        if (countdownTimer <= 0f && crashTimer <= 0f && (copPursuit || gunfireActive || copShootingCandidate != null)) {
+            gunshotCooldown -= rawDt
+            if (gunshotCooldown <= 0f) {
+                gunshotCooldown = when {
+                    gunfireActive -> 1.8f + Random.nextFloat() * 1.9f
+                    copPursuit -> (3.6f + Random.nextFloat() * 3.8f) / diff.copHeatMult.coerceIn(0.8f, 1.35f)
+                    else -> 8.0f + Random.nextFloat() * 6.5f
+                }
+                val fromLeft = if (copShootingCandidate != null) copShootingCandidate.x < playerX else Random.nextBoolean()
+                val startX = if (fromLeft) 0.14f + Random.nextFloat() * 0.16f else 0.70f + Random.nextFloat() * 0.16f
+                val startY = 0.56f + Random.nextFloat() * 0.14f
+                val hitChance = when {
+                    s.calmMode -> 0.12f
+                    gunfireActive -> 0.30f * diff.damageMult.coerceAtMost(1.4f)
+                    copPursuit -> 0.24f * diff.damageMult.coerceAtMost(1.35f)
+                    else -> 0.16f
+                }
+                val isHit = invulnTimer <= 0f && Random.nextFloat() < hitChance
+                val endX = if (isHit) 0.48f + (Random.nextFloat() - 0.5f) * 0.06f else 0.30f + Random.nextFloat() * 0.40f
+                val endY = if (isHit) 0.72f + (Random.nextFloat() - 0.5f) * 0.06f else 0.62f + Random.nextFloat() * 0.24f
+                val tracerColor = if (copPursuit && Random.nextBoolean()) Color(0xFFFF1E42) else Color(0xFFFFD23F)
+                simTracers.add(
+                    BulletTracer(
+                        id = nextFxId++,
+                        fromX = startX,
+                        fromY = startY,
+                        toX = endX,
+                        toY = endY,
+                        life = 0.26f,
+                        maxLife = 0.26f,
+                        color = tracerColor,
+                        isHit = isHit
+                    )
+                )
+                muzzleFlashAlpha = if (s.calmMode) 0.35f else 1.0f
+                muzzleFlashX = startX
+                muzzleFlashY = startY
+                gunfireAlertTimer = 0.85f
+                sfx.playGunshot(isHit)
+                if (isHit) {
+                    val bulletDmg = ((6 + diff.tier * 2) * (if (bike.massKg >= 300f) 0.8f else 1f)).toInt().coerceIn(5, 16)
+                    hp = (hp - bulletDmg).coerceAtLeast(1)
+                    shakeAmp = max(shakeAmp, if (s.calmMode) 0.08f else 0.24f)
+                    emitSparks(endX, endY, 10, Color(0xFFFFD23F))
+                    emitPopup("SHOT HIT!", "-$bulletDmg HP", Color(0xFFFF1E42))
+                } else {
+                    val evadeCash = (35 * oddsMultiplier).toInt()
+                    raceCash += evadeCash
+                    emitSparks(endX, endY, 5, tracerColor)
+                    emitPopup("BULLET WHIZ!", "+$$evadeCash", Color(0xFFFFD23F))
+                }
+            }
+        }
+
+        // Update police heat & busted timer (scaled by difficulty)
         if (anyCopClose) {
-            bustMeter = (bustMeter + rawDt * 0.24f).coerceAtMost(1f)
+            bustMeter = (bustMeter + rawDt * 0.24f * diff.copHeatMult).coerceAtMost(1f)
             sirenChirpTimer -= rawDt
             if (sirenChirpTimer <= 0f) {
                 sirenChirpTimer = 0.9f
@@ -1343,7 +1598,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 speed > 150f -> 0.085f
                 speed > 105f -> 0.042f
                 else -> 0.015f
-            }) * op.evasionMult
+            }) * op.evasionMult / diff.copHeatMult.coerceIn(0.70f, 1.45f)
             copHeat = (copHeat - rawDt * coolRate).coerceAtLeast(0f)
         }
 
@@ -1494,6 +1749,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 wobbleAmp = wobbleAmp,
                 playerHp = hp,
                 nitroFuel = nitroFuel,
+                driftCharge = driftCharge,
                 isNitroActive = isNitro,
                 isBraking = effectiveBrake,
                 offRoad = offRoad,
@@ -1521,10 +1777,18 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 rivals = simRivals.toList(),
                 traffic = simTraffic.toList(),
                 hazards = simHazards.toList(),
+                nitroPickups = simPickups.toList(),
+                bulletTracers = simTracers.toList(),
                 sparks = sparksSnap ?: it.sparks,
                 popups = popupsSnap ?: it.popups,
                 closestLeftRival = closestL,
                 closestRightRival = closestR,
+                activeCoincidence = activeCoincidence,
+                oddsMultiplier = oddsMultiplier,
+                gunfireAlertTimer = gunfireAlertTimer,
+                muzzleFlashAlpha = muzzleFlashAlpha,
+                muzzleFlashX = muzzleFlashX,
+                muzzleFlashY = muzzleFlashY,
                 countdownTimer = countdownTimer,
                 threatLeft = threatLeft,
                 threatRight = threatRight,
@@ -1592,6 +1856,71 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
             popupsDirty = true
         }
+        if (simTracers.isNotEmpty()) {
+            val trIt = simTracers.listIterator()
+            while (trIt.hasNext()) {
+                val tr = trIt.next()
+                val life = tr.life - dt
+                if (life <= 0f) {
+                    trIt.remove()
+                } else {
+                    trIt.set(tr.copy(life = life))
+                }
+            }
+        }
+    }
+
+    private fun spawnNitroPickup(zPos: Float, diff: RashDifficulty) {
+        val safeZ = zPos.coerceAtMost((curTrack.lengthMeters - 65f).coerceAtLeast(100f))
+        if (simPickups.any { abs(it.z - safeZ) < 28f }) return
+        val fork = simForks.firstOrNull { safeZ >= (it.commitZ + 12f) && safeZ <= (it.endZ - 24f) }
+        val branch = if (fork != null) {
+            if (activeBranch != RouteBranch.MAIN) activeBranch else if (Random.nextBoolean()) RouteBranch.LEFT else RouteBranch.RIGHT
+        } else RouteBranch.MAIN
+        val fuelVal = when (diff) {
+            RashDifficulty.CHILL -> 0.42f
+            RashDifficulty.STREET -> 0.36f
+            RashDifficulty.OVERDRIVE -> 0.32f
+            RashDifficulty.CYBER -> 0.28f
+            RashDifficulty.NIGHTMARE -> 0.25f
+        }
+        val lanes = floatArrayOf(-0.62f, -0.22f, 0.22f, 0.62f)
+        val laneX = lanes[Random.nextInt(lanes.size)]
+        simPickups.add(
+            NitroPickup(
+                id = nextPickupId++,
+                x = laneX,
+                z = safeZ,
+                branch = branch,
+                fuelValue = fuelVal
+            )
+        )
+    }
+
+    private fun rollCoincidenceEvent(diff: RashDifficulty): CoincidenceEvent {
+        // Weighted probability roll matching each event's advertised oddsPct!
+        val pool = CoincidenceKind.entries
+        val totalW = pool.sumOf { it.oddsPct }
+        var roll = Random.nextInt(totalW)
+        var picked = pool.first()
+        for (k in pool) {
+            roll -= k.oddsPct
+            if (roll < 0) {
+                picked = k
+                break
+            }
+        }
+        val dur = picked.durationSec + (if (diff.tier >= 3 && (picked == CoincidenceKind.COP_AMBUSH || picked == CoincidenceKind.GUNFIRE_RAID)) 2.0f else 0f)
+        return CoincidenceEvent(
+            id = nextFxId++,
+            kind = picked,
+            label = picked.shortLabel,
+            oddsPct = picked.oddsPct,
+            timeLeft = dur,
+            maxTime = dur,
+            cashMult = picked.cashMult,
+            accent = picked.accent
+        )
     }
 
     private fun emitSparks(x: Float, y: Float, count: Int, color: Color) {
@@ -1626,8 +1955,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun spawnTraffic(playerZ: Float): Boolean {
-        if (simTraffic.size > 9) return false
+    private fun spawnTraffic(playerZ: Float, diff: RashDifficulty = _state.value.difficulty): Boolean {
+        val maxCars = (9f * diff.trafficMult).toInt().coerceIn(6, 13)
+        if (simTraffic.size > maxCars) return false
         val spawnZ = playerZ + 300f + Random.nextFloat() * 140f
         val spawnFork = simForks.firstOrNull { spawnZ >= (it.commitZ + 14f) && spawnZ <= (it.endZ - 24f) }
         val spawnBranch = if (spawnFork != null) {
@@ -1747,7 +2077,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val nowDone = wasDone || nextProg >= bountySpec.second
         val bountyBonus = if (!wasDone && nowDone) bountySpec.third else 0
 
-        val prize = (basePrize * op.cashMult).toInt() + streakBonus + bossBonus
+        val prize = (basePrize * op.cashMult * curS.difficulty.payoutMult).toInt() + streakBonus + bossBonus
         val illegalBonus = if (raceIsIllegal) ((prize + combatCash) * 0.35f).toInt() else 0
         val totalEarned = prize + combatCash + bountyBonus + illegalBonus
         val newCash = _state.value.cash + totalEarned
@@ -2118,7 +2448,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val nextCombo = if (s.comboTimer > 0f) s.comboCount + 1 else 1
                 val comboBonus = if (nextCombo >= 2) (bounty * (nextCombo - 1) * 0.25f).toInt() else 0
-                val totalBounty = bounty + comboBonus
+                val totalBounty = ((bounty + comboBonus) * oddsMultiplier).toInt()
                 simRivals[targetIdx] = r.copy(hp = 0, wrecked = true, wreckTimer = 3.2f, vx = newVx, hitFlash = 1f)
                 if (!s.calmMode) {
                     hitStopTimer = 0.055f
@@ -2147,7 +2477,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         raceCashEarned = it.raceCashEarned + totalBounty,
                         comboCount = nextCombo,
                         comboTimer = 4.5f,
-                        nitroFuel = (it.nitroFuel + 0.34f).coerceAtMost(1f),
                         copHeat = copAlert,
                         shakeAmp = 0.62f,
                         rivals = simRivals.toList(),
@@ -2272,8 +2601,17 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         trafficOncomingStreak = 1
         trafficSameWayStreak = 0
         simHazards.clear()
+        simPickups.clear()
+        simTracers.clear()
         simSparks.clear()
         simPopups.clear()
+        pickupSpawnAccum = 0f
+        activeCoincidence = null
+        coincidenceCooldown = 8.5f
+        oddsMultiplier = 1.0f
+        gunshotCooldown = 5.5f
+        gunfireAlertTimer = 0f
+        muzzleFlashAlpha = 0f
         sparksDirty = false
         popupsDirty = false
         finishFlag = false
@@ -2320,12 +2658,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val bossName = if (isBossRace) RashCatalog.bossNameFor(curTrack.worldRegion) else null
         val prevBestTime = prefs.getFloat("tr_time_$safeIdx", 0f)
         val gridSide = if (curTrack.isLeftHandTraffic) -1f else 1f
+        val diff = curS.difficulty
         for (i in 0 until curTrack.rivalCount) {
             val isBoss = isBossRace && i == curTrack.rivalCount - 1
             val lane = gridSide * (if (i % 2 == 0) 0.56f else 0.24f)
-            val baseSpd = 128f + tier * 10.6f + i * 3.8f + (if (isBoss) 8f else 0f)
+            val baseSpd = (128f + tier * 10.6f + i * 3.8f + (if (isBoss) 8f else 0f)) * diff.aiSpeedMult
             val startZ = if (i == 0) 9f else if (i == 1) 14f else 18f + (i - 1) * 24f
-            val rivalHp = (70 + tier * 13) + (if (isBoss) 55 else 0)
+            val rivalHp = (((70 + tier * 13) + (if (isBoss) 55 else 0)) * (0.88f + diff.tier * 0.08f)).toInt()
             simRivals.add(
                 RivalRider(
                     id = i,
@@ -2553,6 +2892,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             hzZ += gap
         }
 
+        // Seed opening road nitro canisters so players immediately spot glowing pickups ahead!
+        spawnNitroPickup(95f, diff)
+        spawnNitroPickup(210f, diff)
+        spawnNitroPickup(340f, diff)
+        spawnNitroPickup(475f, diff)
+
         sfx.playCountdownBeep(isGo = false)
         _state.update {
             it.copy(
@@ -2591,7 +2936,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 wobbleAmp = 0f,
                 playerHp = maxHp,
                 playerMaxHp = maxHp,
-                nitroFuel = 1f,
+                nitroFuel = 0.32f,
+                driftCharge = 0f,
                 isNitroActive = false,
                 isBraking = false,
                 offRoad = false,
@@ -2638,8 +2984,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 rivals = simRivals.toList(),
                 traffic = simTraffic.toList(),
                 hazards = simHazards.toList(),
+                nitroPickups = simPickups.toList(),
+                bulletTracers = emptyList(),
                 sparks = emptyList(),
                 popups = emptyList(),
+                activeCoincidence = null,
+                oddsMultiplier = 1.0f,
+                gunfireAlertTimer = 0f,
+                muzzleFlashAlpha = 0f,
                 overlay = RashOverlay.None,
                 countdownTimer = 1.8f,
                 threatLeft = 0f,
@@ -3028,6 +3380,18 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         sfx.playDetentTick()
         prefs.edit().putBoolean("calm_mode", next).apply()
         _state.update { it.copy(calmMode = next) }
+    }
+
+    fun setGraphicsQuality(quality: RashGraphicsQuality) {
+        sfx.playDetentTick()
+        prefs.edit().putString("graphics_quality", quality.name).apply()
+        _state.update { it.copy(graphicsQuality = quality) }
+    }
+
+    fun setDifficulty(difficulty: RashDifficulty) {
+        sfx.playDetentTick()
+        prefs.edit().putString("difficulty", difficulty.name).apply()
+        _state.update { it.copy(difficulty = difficulty) }
     }
 
     fun setSfxVolume(value: Float) {

@@ -110,17 +110,27 @@ internal class RashTrailBuffer(private val capacity: Int = 64) {
                     val baseCol = trailColorFor(k)
                     val alphaBase = trailAlphaFor(k)
                     val widthPx = trailWidthPxFor(k) * (1f + backFrac * 0.35f)
-                    val nearRamp = (backFrac * 6f).coerceIn(0.25f, 1f)
-                    val a = (l * alphaBase * nearRamp * (1f - backFrac * 0.72f)).coerceIn(0f, 0.56f)
+                    val nearRamp = (backFrac * 6f).coerceIn(0.32f, 1f)
+                    val a = (l * alphaBase * nearRamp * (1f - backFrac * 0.68f)).coerceIn(0f, 0.85f)
+                    // Outer neon halo bloom
+                    scope.drawLine(baseCol.copy(alpha = a * 0.34f), Offset(prevX, prevY), Offset(sx, sy), widthPx * 2.5f, cap = StrokeCap.Round)
+                    // Primary laser ribbon
                     scope.drawLine(baseCol.copy(alpha = a), Offset(prevX, prevY), Offset(sx, sy), widthPx, cap = StrokeCap.Round)
-                    // Subtle secondary crystalline edge highlight on wet/ice wakes
+                    // Crisp white plasma core + secondary edge rail
                     if (k >= 1) {
-                        val edgeOff = widthPx * 0.85f
                         scope.drawLine(
-                            Color.White.copy(alpha = a * 0.45f),
+                            Color.White.copy(alpha = a * 0.72f),
+                            Offset(prevX, prevY),
+                            Offset(sx, sy),
+                            (widthPx * 0.32f).coerceAtLeast(1.2f),
+                            cap = StrokeCap.Round
+                        )
+                        val edgeOff = widthPx * 1.1f
+                        scope.drawLine(
+                            Color(0xFFFF2A85).copy(alpha = a * 0.58f),
                             Offset(prevX + edgeOff, prevY),
                             Offset(sx + edgeOff, sy),
-                            1.2f,
+                            1.8f,
                             cap = StrokeCap.Round
                         )
                     }
@@ -136,20 +146,20 @@ internal class RashTrailBuffer(private val capacity: Int = 64) {
     }
 
     private fun trailColorFor(k: Int): Color = when (k) {
-        2 -> Color(0xFF63E6FF)
-        1 -> Color(0xFFD8F3FF)
-        else -> Color(0xFF0A0D12)
+        2 -> Color(0xFF00F0FF)
+        1 -> Color(0xFFFF2A85)
+        else -> Color(0xFF9D4EDD)
     }
 
     private fun trailAlphaFor(k: Int): Float = when (k) {
-        2 -> 0.40f
-        1 -> 0.32f
-        else -> 0.42f
+        2 -> 0.82f
+        1 -> 0.64f
+        else -> 0.56f
     }
 
     private fun trailWidthPxFor(k: Int): Float = when (k) {
-        2 -> 6.0f
-        1 -> 4.0f
-        else -> 4.8f
+        2 -> 8.2f
+        1 -> 5.4f
+        else -> 5.0f
     }
 }

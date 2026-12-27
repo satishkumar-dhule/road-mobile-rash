@@ -8,10 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val ApexRashColorScheme = darkColorScheme(
-    primary = RashAmber,
+    primary = RashMagenta,
     onPrimary = RashInk,
-    primaryContainer = RashEmberSurface,
-    onPrimaryContainer = RashAmberBright,
+    primaryContainer = RashMagentaSurface,
+    onPrimaryContainer = RashMagentaSoft,
     secondary = RashCyan,
     onSecondary = RashNitroInk,
     secondaryContainer = RashCyanSurface,
@@ -40,10 +40,10 @@ private val ApexRashColorScheme = darkColorScheme(
 )
 
 val AppShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(26.dp)
+    small = RoundedCornerShape(6.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(14.dp),
+    extraLarge = RoundedCornerShape(18.dp)
 )
 
 @Composable

@@ -43,9 +43,9 @@ private object SceneryDrawCache {
         startY = 0f,
         endY = 1f
     )
-    val rainCol0 = Color(0xFFCAE9FF).copy(alpha = 0.24f)
-    val rainCol1 = Color(0xFFCAE9FF).copy(alpha = 0.32f)
-    val rainCol2 = Color(0xFFCAE9FF).copy(alpha = 0.40f)
+    val rainCol0 = Color(0xFF7BE8FF).copy(alpha = 0.24f)
+    val rainCol1 = Color(0xFF00F0FF).copy(alpha = 0.32f)
+    val rainCol2 = Color(0xFFFF6FB0).copy(alpha = 0.30f)
     val snowCol = Color(0xFFEAF6FF).copy(alpha = 0.55f)
     val dustCol = Color(0xFFFFCF86).copy(alpha = 0.22f)
 
@@ -77,39 +77,60 @@ internal fun DrawScope.drawParallaxVista(
     biome: RashBiome,
     tempPath: Path
 ) {
-    // Track 0 uses a real photographed golden-hour Manhattan skyline & Hudson sunset (img_sky_manhattan).
-    // Skipping fake blocky procedural silhouette rectangles keeps the real horizon crisp and natural!
-    if (track.index == 0) return
-
     val isSnow = biome.weather == RashWeather.SNOW
     val isDesert = track.isDesert
     val isUrban = track.isUrban
 
-    // 1. Soft crepuscular sun shafts fanning gently above horizon ridge
-    if (!biome.isNight || biome.weather == RashWeather.RAIN) {
-        val sunX = (w * 0.62f + skyOffset * 28f).coerceIn(w * 0.15f, w * 0.85f)
-        val sunAlpha = if (biome.isNight) 0.06f else 0.09f
-        val rayBrush = SceneryDrawCache.sunRayBrushFor(biome.sunColor, sunAlpha)
-        val raySpanY = (w * 0.55f).coerceAtLeast(1f)
-        val rayTopY = horizonY - raySpanY
-        withTransform({
-            translate(left = 0f, top = rayTopY)
-            scale(scaleX = 1f, scaleY = raySpanY, pivot = Offset.Zero)
-        }) {
-            for (k in 0..4) {
-                val spread = (k - 2) * w * 0.14f
-                tempPath.reset()
-                tempPath.moveTo(sunX - 18f, 1f)
-                tempPath.lineTo(sunX + 18f, 1f)
-                tempPath.lineTo(sunX + spread + w * 0.08f, 0f)
-                tempPath.lineTo(sunX + spread - w * 0.08f, 0f)
-                tempPath.close()
-                drawPath(tempPath, rayBrush)
-            }
+    // 1. Sweeping Cyberpunk Sky Searchlights + Colossal Sliced Synth-Sun Disk behind horizon!
+    val sunX = (w * 0.50f + skyOffset * 26f).coerceIn(w * 0.18f, w * 0.82f)
+    val sunR = (w * 0.17f).coerceIn(48f, 145f)
+    val sunCy = horizonY - sunR * 0.34f
+    drawCircle(
+        brush = Brush.verticalGradient(
+            listOf(
+                Color(0xFFFFD23F).copy(alpha = 0.62f),
+                Color(0xFFFF2A85).copy(alpha = 0.54f),
+                Color(0xFF9D4EDD).copy(alpha = 0.22f)
+            ),
+            startY = sunCy - sunR,
+            endY = sunCy + sunR
+        ),
+        radius = sunR,
+        center = Offset(sunX, sunCy)
+    )
+    // Synthwave horizontal scan-slices cutting across the lower half of the sun
+    val sliceCol = Color(0xFF0A0620).copy(alpha = 0.82f)
+    for (sl in 0..4) {
+        val sy = sunCy + sunR * (0.04f + sl * 0.15f)
+        val sh = (2.5f + sl * 1.4f)
+        drawRect(sliceCol, Offset(sunX - sunR, sy), Size(sunR * 2f, sh))
+    }
+
+    // Twin diagonal neon sky-beams cutting into the clouds
+    val beamColors = listOf(Color(0xFF00F0FF), Color(0xFFFF2A85), Color(0xFF9D4EDD))
+    val beamSpanY = (w * 0.62f).coerceAtLeast(1f)
+    val beamTopY = horizonY - beamSpanY
+    withTransform({
+        translate(left = 0f, top = beamTopY)
+        scale(scaleX = 1f, scaleY = beamSpanY, pivot = Offset.Zero)
+    }) {
+        for (k in 0..4) {
+            val bx = w * (0.14f + k * 0.18f) + skyOffset * 22f
+            val spread = (k - 2) * w * 0.16f
+            tempPath.reset()
+            tempPath.moveTo(bx - 6f, 1f)
+            tempPath.lineTo(bx + 6f, 1f)
+            tempPath.lineTo(bx + spread + w * 0.06f, 0f)
+            tempPath.lineTo(bx + spread - w * 0.06f, 0f)
+            tempPath.close()
+            drawPath(
+                tempPath,
+                Brush.verticalGradient(listOf(Color.Transparent, beamColors[k % 3].copy(alpha = 0.18f)))
+            )
         }
     }
 
-    // 2. Far parallax ridge silhouette (0.16x curve scroll)
+    // 2. Far parallax megacity silhouette (0.16x curve scroll)
     val farShift = (skyOffset * 38f) - playerX * 12f
     val step = w / 8f
     val farShiftMod = farShift % step
@@ -120,33 +141,32 @@ internal fun DrawScope.drawParallaxVista(
         val px = i * step + farShiftMod
         val idx = ((i - farShiftIdx) % 12 + 12) % 12
         val peakH = when {
-            isDesert -> w * (0.05f + (if (idx % 3 == 0) 0.075f else 0.025f)) // flat desert mesas
-            isSnow -> w * (0.06f + (idx % 4) * 0.042f)                        // soaring alpine peaks
-            isUrban -> w * (0.035f + ((idx * 7) % 5) * 0.028f)                // distant city skyline
-            else -> w * (0.04f + abs(sin(idx * 1.1f)) * 0.065f)
+            isDesert -> w * (0.055f + (if (idx % 3 == 0) 0.085f else 0.03f))
+            isSnow -> w * (0.065f + (idx % 4) * 0.045f)
+            else -> w * (0.055f + ((idx * 7) % 5) * 0.036f)
         }
         if (isDesert) {
             tempPath.lineTo(px - step * 0.35f, horizonY - peakH)
             tempPath.lineTo(px + step * 0.35f, horizonY - peakH)
-        } else if (isUrban) {
+        } else if (isUrban || !isSnow) {
             tempPath.lineTo(px, horizonY - peakH)
-            tempPath.lineTo(px + step * 0.6f, horizonY - peakH)
-            tempPath.lineTo(px + step * 0.6f, horizonY - 4f)
+            tempPath.lineTo(px + step * 0.62f, horizonY - peakH)
+            tempPath.lineTo(px + step * 0.62f, horizonY - 4f)
         } else {
             tempPath.lineTo(px, horizonY - peakH)
         }
     }
     tempPath.lineTo(w + 120f, horizonY + 8f)
     tempPath.close()
-    drawPath(tempPath, color = biome.mountainFar.copy(alpha = 0.72f))
+    drawPath(tempPath, color = Color(0xFF0A0822).copy(alpha = 0.88f))
 
-    // 3. Snow caps on snowy / high-altitude peaks worldwide
+    // 3. Snow caps on snowy peaks
     if (isSnow) {
-        val snowCol = Color(0xFFDCEBF5).copy(alpha = 0.55f)
+        val snowCol = Color(0xFF00F0FF).copy(alpha = 0.35f)
         for (i in -1..10) {
             val px = i * step + farShiftMod
             val idx = ((i - farShiftIdx) % 12 + 12) % 12
-            val peakH = w * (0.06f + (idx % 4) * 0.042f)
+            val peakH = w * (0.065f + (idx % 4) * 0.045f)
             if (peakH > w * 0.11f) {
                 tempPath.reset()
                 tempPath.moveTo(px, horizonY - peakH)
@@ -158,7 +178,7 @@ internal fun DrawScope.drawParallaxVista(
         }
     }
 
-    // 4. Mid-ground parallax silhouette with glowing skyline windows on urban night tracks!
+    // 4. Mid-ground megastructure skyline with glowing neon roof-rims & windows on ALL tracks
     val nearShift = (skyOffset * 76f) - playerX * 22f
     val nearStep = w / 6f
     val nearShiftMod = nearShift % nearStep
@@ -168,33 +188,43 @@ internal fun DrawScope.drawParallaxVista(
     for (i in -2..9) {
         val px = i * nearStep + nearShiftMod
         val idx = ((i - nearShiftIdx) % 10 + 10) % 10
-        val ridgeH = w * (0.025f + ((idx * 3) % 4) * 0.022f)
-        if (isUrban) {
+        val ridgeH = w * (0.032f + ((idx * 3) % 4) * 0.028f)
+        if (isUrban || !isSnow) {
             tempPath.lineTo(px, horizonY - ridgeH)
-            tempPath.lineTo(px + nearStep * 0.45f, horizonY - ridgeH)
-            tempPath.lineTo(px + nearStep * 0.45f, horizonY - ridgeH * 0.45f)
+            tempPath.lineTo(px + nearStep * 0.48f, horizonY - ridgeH)
+            tempPath.lineTo(px + nearStep * 0.48f, horizonY - ridgeH * 0.45f)
         } else {
             tempPath.lineTo(px, horizonY - ridgeH)
         }
     }
     tempPath.lineTo(w + 140f, horizonY + 12f)
     tempPath.close()
-    drawPath(tempPath, color = biome.mountainNear.copy(alpha = 0.78f))
-    if (biome.isNight && isUrban) {
-        val winCol = (if (track.accent.red < 0.45f && track.accent.blue > 0.65f) Color(0xFF4BE3FF) else Color(0xFFFFC95C)).copy(alpha = 0.35f)
-        val winSize = Size(4f, 3f)
-        for (i in -1..8) {
-            val px = i * nearStep + nearShiftMod
-            val idx = ((i - nearShiftIdx) % 10 + 10) % 10
-            if (idx % 2 == 0) {
-                val ridgeH = w * (0.025f + ((idx * 3) % 4) * 0.022f)
-                for (wy in 0..2) {
-                    drawRect(
-                        winCol,
-                        Offset(px + 8f + wy * 10f, horizonY - ridgeH + 6f + wy * 7f),
-                        winSize
-                    )
-                }
+    drawPath(tempPath, color = Color(0xFF060414).copy(alpha = 0.92f))
+
+    val winSize = Size(5f, 2.8f)
+    for (i in -1..8) {
+        val px = i * nearStep + nearShiftMod
+        val idx = ((i - nearShiftIdx) % 10 + 10) % 10
+        val ridgeH = w * (0.032f + ((idx * 3) % 4) * 0.028f)
+        val neonCol = when (idx % 3) {
+            0 -> Color(0xFF00F0FF)
+            1 -> Color(0xFFFF2A85)
+            else -> Color(0xFFFFD23F)
+        }
+        // Glowing neon roofline trim
+        drawLine(
+            color = neonCol.copy(alpha = 0.72f),
+            start = Offset(px, horizonY - ridgeH),
+            end = Offset(px + nearStep * 0.48f, horizonY - ridgeH),
+            strokeWidth = 2f
+        )
+        if (idx % 2 == 0) {
+            for (wy in 0..2) {
+                drawRect(
+                    neonCol.copy(alpha = 0.65f),
+                    Offset(px + 8f + wy * 11f, horizonY - ridgeH + 6f + wy * 7f),
+                    winSize
+                )
             }
         }
     }
@@ -207,22 +237,27 @@ internal fun DrawScope.drawWeatherParticles(
     speed: Float,
     lean: Float,
     timeSec: Float,
-    inTunnel: Boolean
+    inTunnel: Boolean,
+    qualityScale: Float = 1.0f
 ) {
     if (weather == RashWeather.CLEAR || inTunnel) return
-    val speedFactor = (speed / 130f).coerceIn(0.4f, 1.8f)
+    val speedFactor = (speed / 130f).coerceIn(0.45f, 1.9f)
+    val qScale = qualityScale.coerceIn(0.45f, 1.0f)
     when (weather) {
         RashWeather.RAIN -> {
-            val count = 42
-            val dx = lean * -10f - 4f
-            val windX = timeSec * (110f - lean * 240f)
-            val fallY = timeSec * (920f * speedFactor)
+            // Dual-plane parallax rainfall: fine distant sheet + fast wind-sheared foreground streaks
+            val count = (52 * qScale).toInt().coerceAtLeast(18)
+            val dx = lean * -12f - 5f
+            val windX = timeSec * (120f - lean * 260f)
+            val fallY = timeSec * (980f * speedFactor)
             for (i in 0 until count) {
+                val depthTier = i % 3 // 0 = far, 1 = mid, 2 = near
+                val layerMult = 0.68f + depthTier * 0.34f
                 val seed = i * 73.13f
-                val fx = ((seed * 19.7f + windX) % w + w) % w
-                val fy = ((seed * 31.3f + fallY) % h + h) % h
-                val len = 18f + (i % 4) * 8f
-                val col = when (i % 3) {
+                val fx = ((seed * 19.7f + windX * layerMult) % w + w) % w
+                val fy = ((seed * 31.3f + fallY * layerMult) % h + h) % h
+                val len = (14f + depthTier * 11f + (i % 4) * 4f) * (0.85f + speedFactor * 0.25f)
+                val col = when (depthTier) {
                     0 -> SceneryDrawCache.rainCol0
                     1 -> SceneryDrawCache.rainCol1
                     else -> SceneryDrawCache.rainCol2
@@ -230,31 +265,35 @@ internal fun DrawScope.drawWeatherParticles(
                 drawLine(
                     color = col,
                     start = Offset(fx, fy),
-                    end = Offset(fx + dx, fy + len),
-                    strokeWidth = 1.6f,
+                    end = Offset(fx + dx * layerMult, fy + len),
+                    strokeWidth = 1.05f + depthTier * 0.55f,
                     cap = StrokeCap.Round
                 )
             }
         }
         RashWeather.SNOW -> {
-            val count = 34
-            val windShift = lean * timeSec * 40f
+            val count = (40 * qScale).toInt().coerceAtLeast(16)
+            val windShift = lean * timeSec * 44f
             for (i in 0 until count) {
+                val depthTier = i % 3
+                val layerMult = 0.62f + depthTier * 0.38f
                 val seed = i * 51.7f
-                val fx = ((seed * 23.1f + sin(timeSec * 1.4f + i) * 32f - windShift) % w + w) % w
-                val fy = ((seed * 17.9f + timeSec * (180f + (i % 4) * 38f) * speedFactor) % h + h) % h
-                val r = 2.0f + (i % 3) * 1.4f
-                drawCircle(SceneryDrawCache.snowCol, r, Offset(fx, fy))
+                val fx = ((seed * 23.1f + sin(timeSec * (1.1f + depthTier * 0.3f) + i) * (24f + depthTier * 12f) - windShift * layerMult) % w + w) % w
+                val fy = ((seed * 17.9f + timeSec * (145f + depthTier * 58f) * speedFactor) % h + h) % h
+                val r = 1.4f + depthTier * 1.25f + (i % 2) * 0.6f
+                drawCircle(SceneryDrawCache.snowCol.copy(alpha = 0.30f + depthTier * 0.16f), r, Offset(fx, fy))
             }
         }
         RashWeather.DUST -> {
-            val count = 20
-            val bandH = h * 0.48f
+            val count = (26 * qScale).toInt().coerceAtLeast(10)
+            val bandH = h * 0.50f
             for (i in 0 until count) {
+                val depthTier = i % 3
                 val seed = i * 41.3f
-                val fx = ((seed * 27.3f + timeSec * (240f + (i % 3) * 70f)) % w + w) % w
-                val fy = h * 0.42f + (((seed * 13.7f + sin(timeSec + i) * 18f) % bandH) + bandH) % bandH
-                drawCircle(SceneryDrawCache.dustCol, 2.5f + (i % 3) * 2.2f, Offset(fx, fy))
+                val fx = ((seed * 27.3f + timeSec * (210f + depthTier * 95f) * speedFactor) % w + w) % w
+                val fy = h * 0.40f + (((seed * 13.7f + sin(timeSec + i) * 20f) % bandH) + bandH) % bandH
+                val r = 2.0f + depthTier * 2.1f
+                drawCircle(SceneryDrawCache.dustCol.copy(alpha = 0.12f + depthTier * 0.06f), r, Offset(fx, fy))
             }
         }
         RashWeather.CLEAR -> Unit

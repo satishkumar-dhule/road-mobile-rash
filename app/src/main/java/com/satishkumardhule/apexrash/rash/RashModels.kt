@@ -51,6 +51,23 @@ enum class RashCameraView(val shortLabel: String) {
     AERIAL("AERIAL")
 }
 
+enum class RashDifficulty(
+    val shortLabel: String,
+    val aiSpeedMult: Float,
+    val damageMult: Float,
+    val trafficMult: Float,
+    val copHeatMult: Float,
+    val payoutMult: Float,
+    val tier: Int,
+    val accent: Color
+) {
+    CHILL("CHILL", 0.80f, 0.68f, 0.78f, 0.65f, 0.85f, 0, Color(0xFF28FF9E)),
+    STREET("PRO", 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1, Color(0xFF00F0FF)),
+    OVERDRIVE("HARD", 1.11f, 1.24f, 1.18f, 1.28f, 1.35f, 2, Color(0xFFFFD23F)),
+    CYBER("ELITE", 1.21f, 1.50f, 1.30f, 1.55f, 1.75f, 3, Color(0xFFFF2A85)),
+    NIGHTMARE("APEX", 1.31f, 1.85f, 1.45f, 1.85f, 2.35f, 4, Color(0xFFFF1E42))
+}
+
 enum class RashWeather {
     CLEAR,
     DUST,
@@ -137,6 +154,57 @@ data class RoadHazard(
     val signalPhase: Float = 0f,
     val triggered: Boolean = false,
     val branch: RouteBranch = RouteBranch.MAIN
+)
+
+enum class CoincidenceKind(
+    val shortLabel: String,
+    val oddsPct: Int,
+    val cashMult: Float,
+    val durationSec: Float,
+    val accent: Color
+) {
+    TRAFFIC_SURGE("TRAFFIC SURGE", 20, 1.25f, 8.0f, Color(0xFFFF9F1C)),
+    NITRO_CACHE("NITRO CACHE", 18, 1.15f, 7.5f, Color(0xFF00F0FF)),
+    COP_AMBUSH("COP AMBUSH", 15, 1.50f, 10.5f, Color(0xFFFF1E42)),
+    SLIP_WAVE("SLIP WAVE", 14, 1.35f, 7.5f, Color(0xFF28FF9E)),
+    GUNFIRE_RAID("GUNFIRE RAID", 12, 1.65f, 9.0f, Color(0xFFFF2A85)),
+    CASH_CONVOY("CASH SPILL", 11, 1.40f, 7.0f, Color(0xFFFFD23F)),
+    JACKPOT_ODDS("JACKPOT ODDS", 10, 2.00f, 11.0f, Color(0xFF9D4EDD))
+}
+
+@Immutable
+data class CoincidenceEvent(
+    val id: Long,
+    val kind: CoincidenceKind,
+    val label: String,
+    val oddsPct: Int,
+    val timeLeft: Float,
+    val maxTime: Float,
+    val cashMult: Float,
+    val accent: Color
+)
+
+@Immutable
+data class NitroPickup(
+    val id: Int,
+    val x: Float,              // -1..1 normalized road width
+    val z: Float,              // meters along track
+    val branch: RouteBranch = RouteBranch.MAIN,
+    val fuelValue: Float = 0.36f,
+    val collected: Boolean = false
+)
+
+@Immutable
+data class BulletTracer(
+    val id: Long,
+    val fromX: Float,          // screen-normalized 0..1
+    val fromY: Float,          // screen-normalized 0..1
+    val toX: Float,
+    val toY: Float,
+    val life: Float,
+    val maxLife: Float,
+    val color: Color,
+    val isHit: Boolean
 )
 
 enum class VehicleClass(
@@ -593,11 +661,19 @@ data class RashUiState(
     val rivals: List<RivalRider> = emptyList(),
     val traffic: List<TrafficCar> = emptyList(),
     val hazards: List<RoadHazard> = emptyList(),
+    val nitroPickups: List<NitroPickup> = emptyList(),
+    val bulletTracers: List<BulletTracer> = emptyList(),
     val sparks: List<RashSpark> = emptyList(),
     val popups: List<RashPopup> = emptyList(),
     val closestLeftRival: RivalRider? = null,
     val closestRightRival: RivalRider? = null,
     val demoMode: Boolean = false,
+    val activeCoincidence: CoincidenceEvent? = null,
+    val oddsMultiplier: Float = 1.0f,
+    val gunfireAlertTimer: Float = 0f,
+    val muzzleFlashAlpha: Float = 0f,
+    val muzzleFlashX: Float = 0.5f,
+    val muzzleFlashY: Float = 0.5f,
 
     val overlay: RashOverlay = RashOverlay.None,
     val soundEnabled: Boolean = true,
@@ -611,6 +687,9 @@ data class RashUiState(
     val nowPlayingGenre: String = "GARAGE GROOVE",
     val hapticIntensity: Float = 0.85f,
     val calmMode: Boolean = false,
+    val graphicsQuality: RashGraphicsQuality = RashGraphicsQuality.AUTO,
+    val difficulty: RashDifficulty = RashDifficulty.STREET,
+    val driftCharge: Float = 0f,
     val winStreak: Int = 0,
     val dailyBountyTitle: String = "3 TAKEDOWNS",
     val dailyBountyProgress: Int = 0,

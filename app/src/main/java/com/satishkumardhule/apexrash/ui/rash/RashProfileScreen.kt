@@ -191,9 +191,9 @@ fun RashProfileScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to Color(0xFF0C1424),
+                    0f to Color(0xFF0A1024),
                     0.5f to RashVoid,
-                    1f to Color(0xFF05070C)
+                    1f to Color(0xFF03040A)
                 )
             )
     ) {
@@ -225,7 +225,7 @@ fun RashProfileScreen(
                         letterSpacing = 1.8.sp,
                         fontSize = 17.sp
                     ),
-                    color = RashGold,
+                    color = RashCyan,
                     maxLines = 1
                 )
                 RashCashPill(formattedCash = fmt.format(state.cash))
@@ -233,10 +233,10 @@ fun RashProfileScreen(
 
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // 1. Compact Horizontal Hero Rider Card + Emotional License Status + Heat Pips
                 Surface(
@@ -259,8 +259,8 @@ fun RashProfileScreen(
                                     )
                                 )
                             )
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -328,7 +328,7 @@ fun RashProfileScreen(
                                 Text(
                                     text = "$rankTitle • ${profile.licenseNumber}",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.sp
+                                        fontSize = 11.sp
                                     ),
                                     color = TextMuted,
                                     maxLines = 1,
@@ -383,7 +383,7 @@ fun RashProfileScreen(
                             Text(
                                 text = "${profile.licensePoints}/${RashStoryline.CONFISCATE_THRESHOLD}",
                                 style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                                    fontSize = 10.sp
+                                    fontSize = 11.sp
                                 ),
                                 color = statusTextColor,
                                 maxLines = 1
@@ -614,11 +614,11 @@ fun RashProfileScreen(
                                     maxLines = 1
                                 )
                             }
-                            if (profile.recentActivityLog.size > 3) {
+                            if (profile.recentActivityLog.size > 2) {
                                 Text(
                                     text = if (showAllLogs) "LESS" else "ALL (${profile.recentActivityLog.size})",
                                     style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                                        fontSize = 10.sp
+                                        fontSize = 11.sp
                                     ),
                                     color = RashCyan,
                                     modifier = Modifier
@@ -633,16 +633,17 @@ fun RashProfileScreen(
                             Text(
                                 text = "No events yet",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = BodyFontFamily
+                                    fontFamily = BodyFontFamily,
+                                    fontSize = 11.sp
                                 ),
                                 color = TextMuted,
                                 maxLines = 1
                             )
                         } else {
                             val entries = if (showAllLogs) {
-                                profile.recentActivityLog
+                                profile.recentActivityLog.take(4)
                             } else {
-                                profile.recentActivityLog.take(3)
+                                profile.recentActivityLog.take(2)
                             }
                             entries.forEach { line ->
                                 val tagColor = when {
@@ -657,7 +658,7 @@ fun RashProfileScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(RashSurfaceElevated)
-                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -670,7 +671,7 @@ fun RashProfileScreen(
                                     Text(
                                         text = line,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.sp
+                                            fontSize = 11.sp
                                         ),
                                         color = tagColor,
                                         maxLines = 1,
@@ -712,17 +713,17 @@ fun RashProfileScreen(
                     )
                 }
 
-                // Micro version footer
+                Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = versionValue,
                     style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                        fontSize = 10.sp
+                        fontSize = 11.sp
                     ),
                     color = TextMuted,
                     maxLines = 1,
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 4.dp)
+                        .padding(bottom = 2.dp)
                 )
             }
         }

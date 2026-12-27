@@ -101,9 +101,9 @@ internal fun DrawScope.drawFirstPersonCockpit(
             val dx = (w * 0.12f) + (((seed * 13.7f) % (w * 0.76f)))
             val dy = h - (((seed * 29.1f + state.raceTimeSec * 240f * dropSpeed) % h))
             drawLine(
-                Color(0x66D6F4FF),
+                (if (i % 3 == 0) Color(0x66FF2A85) else Color(0x7700F0FF)),
                 Offset(dx, dy),
-                Offset(dx + (dx - w * 0.5f) * 0.04f, dy + 14f * u),
+                Offset(dx + (dx - w * 0.5f) * 0.04f, dy + 15f * u),
                 strokeWidth = 2.0f * u,
                 cap = StrokeCap.Round
             )
@@ -231,11 +231,12 @@ internal fun DrawScope.drawFirstPersonCockpit(
             )
         }
 
-        // Central TFT Race Instrument Cluster Bezel
+        // Central Holographic Cyber TFT Race Instrument Cluster Bezel
         val dw = 152f * u
         val dh = 56f * u
-        drawRoundRect(Color(0xFF0A0D12), Offset(dashCx - dw * 0.5f, dashBaseY - 84f * u), Size(dw, dh), CornerRadius(10f * u, 10f * u))
-        drawRoundRect(Color(0xFF283344), Offset(dashCx - dw * 0.5f, dashBaseY - 84f * u), Size(dw, dh), CornerRadius(10f * u, 10f * u), style = Stroke(width = 2f * u))
+        drawRoundRect(Color(0xFF050814), Offset(dashCx - dw * 0.5f, dashBaseY - 84f * u), Size(dw, dh), CornerRadius(8f * u, 8f * u))
+        drawRoundRect(Color(0xFF00F0FF).copy(alpha = 0.65f), Offset(dashCx - dw * 0.5f, dashBaseY - 84f * u), Size(dw, dh), CornerRadius(8f * u, 8f * u), style = Stroke(width = 1.8f * u))
+        drawLine(Color(0xFFFF2A85).copy(alpha = 0.72f), Offset(dashCx - dw * 0.42f, dashBaseY - 28f * u), Offset(dashCx + dw * 0.42f, dashBaseY - 28f * u), 1.6f * u)
 
         // 10-LED MotoGP RPM Shift Light Array across top of TFT dash!
         val rpm = state.rpm.coerceIn(0f, 1f)
@@ -245,12 +246,16 @@ internal fun DrawScope.drawFirstPersonCockpit(
             val thresh = (i + 1).toFloat() / leds
             val lit = rpm >= thresh
             val col = when {
-                state.isNitroActive && lit -> Color(0xFF4BE3FF)
-                i >= 8 -> if (lit) Color(0xFFFF3852) else Color(0xFF33141B)
-                i >= 5 -> if (lit) Color(0xFFFFA726) else Color(0xFF332312)
-                else -> if (lit) Color(0xFF62F5A8) else Color(0xFF132D22)
+                state.isNitroActive && lit -> Color(0xFF00F0FF)
+                i >= 8 -> if (lit) Color(0xFFFF2A85) else Color(0xFF331022)
+                i >= 5 -> if (lit) Color(0xFFFFD23F) else Color(0xFF33270E)
+                else -> if (lit) Color(0xFF28FF9E) else Color(0xFF0D2E20)
             }
-            drawCircle(col, 3.6f * u, Offset(dashCx - dw * 0.5f + 16f * u + i * ledStep, dashBaseY - 72f * u))
+            val ledCenter = Offset(dashCx - dw * 0.5f + 16f * u + i * ledStep, dashBaseY - 72f * u)
+            if (lit) {
+                drawCircle(col.copy(alpha = 0.42f), 8.2f * u, ledCenter)
+            }
+            drawCircle(col, 3.6f * u, ledCenter)
         }
 
         // Combined Tire Grip / Traction Circle Load Bar along bottom of TFT dash
@@ -393,14 +398,14 @@ fun RashEdgeMinimap(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0x88080C12),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0x99060916),
         border = BorderStroke(
             1.dp,
             when {
-                state.sirenActive -> Color(0xAAFF3852)
-                state.upcomingFork != null -> Color(0xAAFFCF6E)
-                else -> Color(0x45FFFFFF)
+                state.sirenActive -> Color(0xCCFF1E42)
+                state.upcomingFork != null -> Color(0xCCFFD23F)
+                else -> Color(0x6600F0FF)
             }
         ),
         modifier = modifier

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -66,6 +67,8 @@ import com.satishkumardhule.apexrash.rash.RashLicenseStatus
 import com.satishkumardhule.apexrash.rash.RashOverlay
 import com.satishkumardhule.apexrash.rash.RashStoryline
 import com.satishkumardhule.apexrash.rash.RashUiState
+import com.satishkumardhule.apexrash.ui.rash.scene3d.RashScene3DView
+import com.satishkumardhule.apexrash.ui.rash.scene3d.Scene3DMode
 import com.satishkumardhule.apexrash.ui.theme.BodyFontFamily
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
@@ -132,16 +135,77 @@ fun RashRaceFinishModal(
     val nextEntryFee = RashStoryline.entryFeeCash(nextTrack, state.riderProfile.licenseStatus, state.cash)
     val retryFee = RashStoryline.entryFeeCash(track, state.riderProfile.licenseStatus, state.cash)
 
+    val operator = remember(state.selectedOperatorId) { RashCatalog.operatorById(state.selectedOperatorId) }
+    val bike = remember(state.playerBikeId) { RashCatalog.bikeById(state.playerBikeId) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .heightIn(max = 640.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Horizontal Podium Hero saves ~60dp vertically so modal stays zero-scroll on 360x640
+        // Live 3D Tactical Rider Victory Showcase (equipped operator, bike & weapon!)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(126.dp)
+                .clip(CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 4.dp, bottomStart = 4.dp))
+                .border(1.4.dp, heroAccent.copy(alpha = 0.85f), CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 4.dp, bottomStart = 4.dp))
+        ) {
+            RashScene3DView(
+                mode = Scene3DMode.VICTORY,
+                operator = operator,
+                bike = bike,
+                weapon = state.equippedWeapon,
+                calmMode = state.calmMode,
+                modifier = Modifier
+                    .matchParentSize()
+                    .testTag("victory_3d_scene")
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(BustedScrimBrush)
+            )
+            Surface(
+                shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                color = Color(0xDC080B16),
+                border = BorderStroke(0.9.dp, EndCyan.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(7.dp)
+            ) {
+                Text(
+                    text = "3D • DRAG",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp, letterSpacing = 0.7.sp),
+                    color = EndCyan,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            Surface(
+                shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                color = Color(0xDC080B16),
+                border = BorderStroke(0.9.dp, heroAccent.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(7.dp)
+            ) {
+                Text(
+                    text = "${operator.callsign} • ${bike.name}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp, letterSpacing = 0.6.sp),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+        }
+
+        // Horizontal Podium Hero saves ~60dp vertically so modal stays compact
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -408,145 +472,122 @@ fun RashRaceFailModal(
         else -> "Dodge oncoming lanes • Upgrade Armor in Garage."
     }
 
+    val operator = remember(state.selectedOperatorId) { RashCatalog.operatorById(state.selectedOperatorId) }
+    val bike = remember(state.playerBikeId) { RashCatalog.bikeById(state.playerBikeId) }
+    val sceneMode = if (isBusted) Scene3DMode.BUSTED else Scene3DMode.WRECKED
+    val frameAccent = if (isBusted) EndCrimson else EndEmber
+    val frameShape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp, topEnd = 4.dp, bottomStart = 4.dp)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 560.dp)
+            .heightIn(max = 640.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isBusted) {
-            // Compact cinematic BUSTED banner (118dp fits zero-scroll on 360x640!)
+        // Interactive Live 3D Tactical Rider Scene for BOTH BUSTED and WRECKED!
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(174.dp)
+                .clip(frameShape)
+                .border(width = 1.8.dp, brush = if (isBusted) BustedFrameBrush else Brush.horizontalGradient(listOf(EndEmber, EndCrimson, EndGold)), shape = frameShape)
+                .testTag(if (isBusted) "busted_illustration" else "wrecked_3d_scene")
+        ) {
+            RashScene3DView(
+                mode = sceneMode,
+                operator = operator,
+                bike = bike,
+                weapon = state.equippedWeapon,
+                calmMode = state.calmMode,
+                modifier = Modifier.matchParentSize()
+            )
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(118.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(width = 1.6.dp, brush = BustedFrameBrush, shape = RoundedCornerShape(14.dp))
+                    .matchParentSize()
+                    .background(BustedScrimBrush)
+            )
+            Surface(
+                shape = CutCornerShape(topStart = 6.dp, bottomEnd = 6.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                color = if (isBusted) Color(0xE8B91C1C) else Color(0xE8C2410C),
+                border = BorderStroke(1.4.dp, Color.White.copy(alpha = 0.88f)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(9.dp)
+                    .rotate(-3.5f)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_busted_scene),
-                    contentDescription = "Rider busted by highway patrol beside sportbike",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .testTag("busted_illustration")
+                Text(
+                    text = if (isBusted) "BUSTED!" else "WRECKED!",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = DisplayFontFamily,
+                        letterSpacing = 2.sp,
+                        fontWeight = FontWeight.Black
+                    ),
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
                 )
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .background(BustedScrimBrush)
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xE8B91C1C),
-                    border = BorderStroke(1.4.dp, Color.White.copy(alpha = 0.88f)),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .rotate(-4f)
-                ) {
-                    Text(
-                        text = "BUSTED!",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = DisplayFontFamily,
-                            letterSpacing = 2.sp,
-                            fontWeight = FontWeight.Black
-                        ),
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xD8080B12),
-                    border = BorderStroke(1.dp, Color(0x66FFFFFF)),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(8.dp)
-                ) {
-                    Text(
-                        text = "${overlay.trackName} • ${overlay.progressPct}%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-                if (isConfiscated) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xEC160812),
-                        border = BorderStroke(1.1.dp, EndCrimson),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Gavel, contentDescription = null, tint = EndCrimson, modifier = Modifier.size(12.dp))
-                            Text(
-                                text = "CONFISCATED",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = 8.5.sp,
-                                    letterSpacing = 0.7.sp
-                                ),
-                                color = Color(0xFFFFB4C2),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
             }
-        } else {
-            // Intense crimson/amber horizontal alert hero for WRECKED
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Surface(
+                shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                color = Color(0xDC080B16),
+                border = BorderStroke(0.9.dp, EndCyan.copy(alpha = 0.72f)),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(9.dp)
             ) {
-                Box(
+                Text(
+                    text = "3D • DRAG",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp, letterSpacing = 0.7.sp),
+                    color = EndCyan,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            }
+            Surface(
+                shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                color = Color(0xD8080B12),
+                border = BorderStroke(1.dp, frameAccent.copy(alpha = 0.75f)),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    text = "${operator.callsign} • ${overlay.trackName} • ${overlay.progressPct}%",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            if (isConfiscated && isBusted) {
+                Surface(
+                    shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                    color = Color(0xEC160812),
+                    border = BorderStroke(1.1.dp, EndCrimson),
                     modifier = Modifier
-                        .size(50.dp)
-                        .background(IllegalGlowBrush, CircleShape),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF2B1014))
-                            .border(1.8.dp, EndCrimson, CircleShape),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Rounded.Warning, contentDescription = null, tint = EndCrimson, modifier = Modifier.size(24.dp))
+                        Icon(Icons.Rounded.Gavel, contentDescription = null, tint = EndCrimson, modifier = Modifier.size(12.dp))
+                        Text(
+                            text = "CONFISCATED",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.6.sp
+                            ),
+                            color = Color(0xFFFFB4C2),
+                            maxLines = 1
+                        )
                     }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = overlay.reason,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = DisplayFontFamily,
-                            fontSize = 23.sp,
-                            letterSpacing = 2.sp
-                        ),
-                        color = EndCrimson,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "${overlay.trackName} • ${overlay.progressPct}% done",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }

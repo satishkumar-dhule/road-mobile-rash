@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,7 +86,12 @@ import com.satishkumardhule.apexrash.ui.theme.TextMuted
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 
-/** Semantic emotion tones mapped to WCAG-verified motorsport foreground/surface/border tokens. */
+import com.satishkumardhule.apexrash.ui.theme.RashMagenta
+import com.satishkumardhule.apexrash.ui.theme.RashMagentaSoft
+import com.satishkumardhule.apexrash.ui.theme.RashMagentaSurface
+import com.satishkumardhule.apexrash.ui.theme.RashEmber
+
+/** Semantic emotion tones mapped to WCAG-verified cyberpunk foreground/surface/border tokens. */
 internal enum class RashTone {
     EMBER,
     NITRO,
@@ -107,55 +113,55 @@ private data class RashTonePalette(
 
 private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
     RashTone.EMBER -> RashTonePalette(
-        accent = RashAmber,
-        softText = RashAmberBright,
-        surface = RashEmberSurface,
-        border = RashAmber.copy(alpha = 0.55f),
+        accent = RashMagenta,
+        softText = RashMagentaSoft,
+        surface = RashMagentaSurface,
+        border = RashMagenta.copy(alpha = 0.62f),
         onSolid = RashInk,
-        solidBorder = RashGold.copy(alpha = 0.72f),
-        gradientStops = listOf(RashHotOrange, RashAmber, RashGold)
+        solidBorder = RashCyan.copy(alpha = 0.72f),
+        gradientStops = listOf(RashMagenta, RashEmber, RashMagentaSoft)
     )
     RashTone.NITRO -> RashTonePalette(
         accent = RashCyan,
         softText = RashCyan,
         surface = RashCyanSurface,
-        border = RashCyan.copy(alpha = 0.58f),
+        border = RashCyan.copy(alpha = 0.66f),
         onSolid = RashNitroInk,
-        solidBorder = Color(0xCCBDF8FF),
-        gradientStops = listOf(RashCyanSoft, RashCyan, Color(0xFF62F2FF))
+        solidBorder = Color(0xCCDCFCFF),
+        gradientStops = listOf(RashCyanSoft, RashCyan, Color(0xFF42F8FF))
     )
     RashTone.GOLD -> RashTonePalette(
         accent = RashGold,
         softText = RashGold,
         surface = RashGoldSurface,
-        border = RashGold.copy(alpha = 0.58f),
+        border = RashGold.copy(alpha = 0.62f),
         onSolid = RashInk,
         solidBorder = Color(0xCCFFF2B2),
-        gradientStops = listOf(RashAmber, RashGold, RashGoldBright)
+        gradientStops = listOf(Color(0xFFFFB703), RashGold, RashGoldBright)
     )
     RashTone.EMERALD -> RashTonePalette(
         accent = RashGreen,
         softText = RashGreen,
         surface = RashGreenSurface,
-        border = RashGreenBorder.copy(alpha = 0.62f),
+        border = RashGreenBorder.copy(alpha = 0.68f),
         onSolid = RashNitroInk,
         solidBorder = Color(0xCCB4FDE2),
-        gradientStops = listOf(RashGreenBorder, RashGreen, Color(0xFF5AF6C4))
+        gradientStops = listOf(RashGreenBorder, RashGreen, Color(0xFF6BFFC0))
     )
     RashTone.DANGER -> RashTonePalette(
         accent = RashCrimson,
         softText = RashCrimsonSoft,
         surface = RashDangerSurface,
-        border = RashCrimson.copy(alpha = 0.65f),
+        border = RashCrimson.copy(alpha = 0.70f),
         onSolid = RashVoid,
         solidBorder = Color(0xCCFFA4B4),
-        gradientStops = listOf(Color(0xFFF43F5E), RashCrimson, Color(0xFFFF5E78))
+        gradientStops = listOf(Color(0xFFFF1E42), RashCrimson, Color(0xFFFF5C77))
     )
     RashTone.NEUTRAL -> RashTonePalette(
         accent = TextSecondary,
         softText = TextPrimary,
         surface = RashSurfaceElevated,
-        border = RashBorder,
+        border = RashCyan.copy(alpha = 0.28f),
         onSolid = RashVoid,
         solidBorder = RashBorderBright,
         gradientStops = listOf(RashSurfaceHighlight, RashBorder)
@@ -230,9 +236,9 @@ internal fun RashCashPill(
         )
     }
     Surface(
-        shape = RoundedCornerShape(999.dp),
+        shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 2.dp, bottomStart = 2.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, RashGreenBorder.copy(alpha = 0.65f)),
+        border = BorderStroke(1.dp, RashGreenBorder.copy(alpha = 0.78f)),
         modifier = modifier.heightIn(min = 34.dp)
     ) {
         Row(
@@ -344,12 +350,12 @@ private fun StickyPrimaryCtaInternal(
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
         label = "primaryCtaScale"
     )
-    val shape = remember { RoundedCornerShape(15.dp) }
+    val shape = remember { CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 3.dp, bottomStart = 3.dp) }
     val bgBrush = remember(enabled, tone) {
         if (enabled) {
             Brush.horizontalGradient(palette.gradientStops)
         } else {
-            Brush.horizontalGradient(listOf(RashDisabledSurface, Color(0xFF212B3E)))
+            Brush.horizontalGradient(listOf(RashDisabledSurface, Color(0xFF1A2238)))
         }
     }
     val topSheen = remember(enabled) {
@@ -451,7 +457,7 @@ internal fun CompactStatChip(
     compact: Boolean = false
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 2.dp, bottomStart = 2.dp),
         color = surfaceColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier.heightIn(min = if (compact) 34.dp else 44.dp)
@@ -551,7 +557,7 @@ internal fun ActionIconBadge(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(14.dp),
+        shape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 2.dp, bottomStart = 2.dp),
         color = if (enabled) surfaceColor else RashDisabledSurface,
         border = BorderStroke(1.dp, if (enabled) borderColor else RashBorderSubtle),
         modifier = modifier

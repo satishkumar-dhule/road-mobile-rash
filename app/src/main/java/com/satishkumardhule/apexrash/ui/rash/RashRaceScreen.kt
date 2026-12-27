@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -92,6 +93,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -104,11 +106,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.os.Build
 import com.satishkumardhule.apexrash.BuildConfig
 import com.satishkumardhule.apexrash.R
+import com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier
 import com.satishkumardhule.apexrash.rash.RashCameraView
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashControlPreset
+import com.satishkumardhule.apexrash.rash.RashDifficulty
+import com.satishkumardhule.apexrash.rash.RashGraphicsQuality
 import com.satishkumardhule.apexrash.rash.RashHandedness
 import com.satishkumardhule.apexrash.rash.RashJoystickStyle
 import com.satishkumardhule.apexrash.rash.RashOverlay
@@ -142,22 +148,22 @@ import kotlin.math.sin
 
 // Hoisted immutable brushes and strokes (zero per-frame allocations)
 private val TopCinemaScrimBrush = Brush.verticalGradient(
-    0.0f to Color(0xA6080B12),
-    0.65f to Color(0x44080B12),
+    0.0f to Color(0xAA04050B),
+    0.65f to Color(0x4804050B),
     1.0f to Color.Transparent
 )
 private val OncomingEdgeLeftBrush = Brush.horizontalGradient(
-    0.0f to Color(0xB8FF3B5C),
-    0.55f to Color(0x28FF3B5C),
+    0.0f to Color(0xB8FF1E42),
+    0.55f to Color(0x28FF1E42),
     1.0f to Color.Transparent
 )
 private val OncomingEdgeRightBrush = Brush.horizontalGradient(
     0.0f to Color.Transparent,
-    0.45f to Color(0x28FF3B5C),
-    1.0f to Color(0xB8FF3B5C)
+    0.45f to Color(0x28FF1E42),
+    1.0f to Color(0xB8FF1E42)
 )
 private val ModalSurfaceBrush = Brush.verticalGradient(
-    listOf(Color(0xF2141C2B), Color(0xF6090D15))
+    listOf(Color(0xF50F1426), Color(0xFA04050B))
 )
 private val RpmArcStroke = Stroke(width = 4.6f, cap = StrokeCap.Round)
 
@@ -221,14 +227,17 @@ fun RashRaceScreen(
         val screenWidthDp = maxWidth
         val sideDockTopPadding = if (isCompactWidth) 74.dp else 78.dp
 
-        // 1. Hardware-Accelerated 2.5D Canvas Engine
+        val activeQualityTier = remember(state.graphicsQuality, state.calmMode) {
+            EffectiveGraphicsTier.resolve(state.graphicsQuality, Build.VERSION.SDK_INT, state.calmMode)
+        }
+        // 1. Hardware-Accelerated Multi-Pass Canvas Engine
         ApexRashCanvas(
             state = state,
             onSteerDirect = onSteerDrag,
             onSteerRelease = onSteerRelease,
             modifier = Modifier
                 .fillMaxSize()
-                .backdropFrostedBlur(enabled = overlayActive, radiusPx = 24f)
+                .backdropFrostedBlur(enabled = overlayActive && activeQualityTier.enableFrostedBlur, radiusPx = 26f)
         )
 
         // Subtle top-edge cinema scrim keeps telemetry sharp against bright sky flares
@@ -251,6 +260,29 @@ fun RashRaceScreen(
                     .alpha(edgeAlpha)
                     .background(if (oncomingSide < 0) OncomingEdgeLeftBrush else OncomingEdgeRightBrush)
             )
+        }
+
+        // Cyberpunk visor corner L-brackets framing the live highway feed
+        if (!overlayActive) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cw = 24.dp.toPx()
+                val pad = 10.dp.toPx()
+                val sw = 2.dp.toPx()
+                val leftCol = if (state.isNitroActive) Color(0xFF00F0FF) else Color(0x8800F0FF)
+                val rightCol = if (state.canStrikeLeft || state.canStrikeRight) Color(0xFFFF2A85) else Color(0x88FF2A85)
+                // Top-left
+                drawLine(leftCol, Offset(pad, pad), Offset(pad + cw, pad), sw)
+                drawLine(leftCol, Offset(pad, pad), Offset(pad, pad + cw), sw)
+                // Top-right
+                drawLine(rightCol, Offset(size.width - pad, pad), Offset(size.width - pad - cw, pad), sw)
+                drawLine(rightCol, Offset(size.width - pad, pad), Offset(size.width - pad, pad + cw), sw)
+                // Bottom-left
+                drawLine(leftCol, Offset(pad, size.height - pad), Offset(pad + cw, size.height - pad), sw)
+                drawLine(leftCol, Offset(pad, size.height - pad), Offset(pad, size.height - pad - cw), sw)
+                // Bottom-right
+                drawLine(rightCol, Offset(size.width - pad, size.height - pad), Offset(size.width - pad - cw, size.height - pad), sw)
+                drawLine(rightCol, Offset(size.width - pad, size.height - pad), Offset(size.width - pad, size.height - pad - cw), sw)
+            }
         }
 
         // 2. Slim Uncluttered Top Telemetry HUD (360dp-safe!)
@@ -297,15 +329,16 @@ fun RashRaceScreen(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xCC0A0F1A),
+                    shape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 3.dp, bottomStart = 3.dp),
+                    color = Color(0xD8050714),
                     border = BorderStroke(
-                        if (redline || hpPct < 35) 1.4.dp else 1.dp,
+                        if (redline || hpPct < 35 || state.isNitroActive) 1.5.dp else 1.1.dp,
                         when {
                             state.isNitroActive -> RashCyan
                             hpPct < 35 -> RashCrimson
                             redline -> RashCrimsonSoft
-                            else -> RashBorder
+                            state.driftCharge > 0.2f -> Color(0xFFFF2A85)
+                            else -> Color(0x8800F0FF)
                         }
                     ),
                     modifier = Modifier.weight(1f)
@@ -335,11 +368,11 @@ fun RashRaceScreen(
                                 text = placeSuffix,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = DisplayFontFamily,
-                                    fontSize = 8.5.sp
+                                    fontSize = 11.sp
                                 ),
-                                color = if (state.position <= 3) RashGold.copy(alpha = 0.85f) else TextMuted,
+                                color = if (state.position <= 3) RashGold.copy(alpha = 0.88f) else TextMuted,
                                 maxLines = 1,
-                                modifier = Modifier.padding(bottom = 2.dp)
+                                modifier = Modifier.padding(bottom = 1.dp)
                             )
                         }
 
@@ -367,7 +400,7 @@ fun RashRaceScreen(
                                     text = "$hpPct%",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = DisplayFontFamily,
-                                        fontSize = 9.5.sp
+                                        fontSize = 11.sp
                                     ),
                                     color = hpColor,
                                     maxLines = 1
@@ -445,7 +478,7 @@ fun RashRaceScreen(
                                     text = "${state.gear}",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = DisplayFontFamily,
-                                        fontSize = 9.sp
+                                        fontSize = 11.sp
                                     ),
                                     color = if (redline) RashCrimsonSoft else RashGold
                                 )
@@ -463,8 +496,8 @@ fun RashRaceScreen(
                                 Text(
                                     text = "${curTrack.speedUnitLabel} ${if (curTrack.isLeftHandTraffic) "←" else "→"}",
                                     style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 8.sp,
-                                        letterSpacing = 0.5.sp
+                                        fontSize = 11.sp,
+                                        letterSpacing = 0.4.sp
                                     ),
                                     color = if (state.isNitroActive) RashCyan else if (curTrack.isLeftHandTraffic) RashCyanSoft else TextMuted,
                                     maxLines = 1,
@@ -495,9 +528,9 @@ fun RashRaceScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xAA0A0F1A),
-                    border = BorderStroke(0.8.dp, RashBorder),
+                    shape = CutCornerShape(topStart = 6.dp, bottomEnd = 6.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                    color = Color(0xCC060818),
+                    border = BorderStroke(0.9.dp, RashCyan.copy(alpha = 0.45f)),
                     modifier = Modifier.weight(1f)
                 ) {
                     Row(
@@ -511,8 +544,8 @@ fun RashRaceScreen(
                                 .weight(1f)
                                 .height(4.dp)
                                 .clip(CircleShape),
-                            color = if (state.isNitroActive) RashCyan else RashGold,
-                            trackColor = Color(0xFF1F2A3D)
+                            color = if (state.isNitroActive) RashCyan else Color(0xFFFF2A85),
+                            trackColor = Color(0xFF141836)
                         )
                         Icon(
                             imageVector = Icons.Rounded.Flag,
@@ -569,6 +602,44 @@ fun RashRaceScreen(
                             color = if (state.gapToNextM < 30) RashGold else RashCyan,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            // Live Cyber Drift-Charge Nitro Burst meter (only appears when carving corners!)
+            if (state.driftCharge > 0.05f) {
+                Surface(
+                    shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                    color = Color(0xCC0D0418),
+                    border = BorderStroke(1.dp, Color(0xFFFF2A85).copy(alpha = 0.85f)),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .testTag("drift_charge_bar")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (state.driftCharge >= 0.85f) "BURST!" else "DRIFT",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.sp,
+                                letterSpacing = 1.sp
+                            ),
+                            color = if (state.driftCharge >= 0.85f) RashCyan else Color(0xFFFF2A85),
+                            maxLines = 1
+                        )
+                        LinearProgressIndicator(
+                            progress = { state.driftCharge.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .width(84.dp)
+                                .height(5.dp)
+                                .clip(CircleShape),
+                            color = if (state.driftCharge >= 0.85f) RashCyan else Color(0xFFFF2A85),
+                            trackColor = Color(0xFF280B2C)
                         )
                     }
                 }
@@ -725,6 +796,40 @@ fun RashRaceScreen(
 
             // Single smart priority strip so the highway horizon stays clear
             when {
+                state.gunfireAlertTimer > 0.05f -> {
+                    Surface(
+                        shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                        color = Color(0xE6260612),
+                        border = BorderStroke(1.3.dp, Color(0xFFFF1E42)),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag("gunfire_alert_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFFD23F))
+                            )
+                            Text(
+                                text = "INCOMING FIRE!",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = Color(0xFFFFD23F),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 state.bustMeter > 0.04f -> {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -746,6 +851,46 @@ fun RashRaceScreen(
                                     .clip(CircleShape),
                                 color = RashCrimson,
                                 trackColor = Color(0xFF471520)
+                            )
+                        }
+                    }
+                }
+
+                state.activeCoincidence != null -> {
+                    val ev = state.activeCoincidence
+                    val remFrac = (ev.timeLeft / ev.maxTime.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+                    Surface(
+                        shape = CutCornerShape(topStart = 6.dp, bottomEnd = 6.dp, topEnd = 2.dp, bottomStart = 2.dp),
+                        color = Color(0xDC080A18),
+                        border = BorderStroke(1.1.dp, ev.accent.copy(alpha = 0.92f)),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag("coincidence_odds_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                text = "${ev.oddsPct}% • ${ev.label} • ×${String.format(Locale.US, "%.1f", ev.cashMult)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = ev.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            LinearProgressIndicator(
+                                progress = { remFrac },
+                                modifier = Modifier
+                                    .width(38.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape),
+                                color = ev.accent,
+                                trackColor = Color(0xFF1F2235)
                             )
                         }
                     }
@@ -1431,6 +1576,7 @@ fun RashOverlayHost(
     onToggleMusic: () -> Unit = {},
     onToggleHaptics: () -> Unit,
     onToggleCalmMode: () -> Unit = {},
+    onSelectGraphicsQuality: (RashGraphicsQuality) -> Unit = {},
     onSfxVolumeChange: (Float) -> Unit = {},
     onEngineVolumeChange: (Float) -> Unit = {},
     onMusicVolumeChange: (Float) -> Unit = {},
@@ -1451,7 +1597,8 @@ fun RashOverlayHost(
     onAdjustSteerY: (Float) -> Unit = {},
     onAdjustActionY: (Float) -> Unit = {},
     onApplyControlPreset: (RashControlPreset) -> Unit = {},
-    onResetControlDefaults: () -> Unit = {}
+    onResetControlDefaults: () -> Unit = {},
+    onSelectDifficulty: (RashDifficulty) -> Unit = {}
 ) {
     val overlay = state.overlay
     if (overlay is RashOverlay.None) return
@@ -1587,12 +1734,10 @@ fun RashOverlayHost(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 560.dp)
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            // Tight Header
+                            // Ultra-Compact Header
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1603,51 +1748,42 @@ fun RashOverlayHost(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         color = RashCyanSurface,
-                                        border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.52f))
+                                        border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.62f))
                                     ) {
                                         Icon(
                                             Icons.AutoMirrored.Rounded.VolumeUp,
                                             contentDescription = null,
                                             tint = RashCyan,
                                             modifier = Modifier
-                                                .padding(6.dp)
-                                                .size(17.dp)
+                                                .padding(5.dp)
+                                                .size(16.dp)
                                         )
                                     }
-                                    Column {
-                                        Text(
-                                            text = "SETTINGS",
-                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                fontFamily = DisplayFontFamily,
-                                                fontSize = 15.sp,
-                                                letterSpacing = 1.6.sp
-                                            ),
-                                            color = RashCyan
-                                        )
-                                        Text(
-                                            text = if (state.musicEnabled) state.nowPlayingTrack else "Spotify-friendly SFX mode",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                            color = TextMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = "SETTINGS",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = 15.sp,
+                                            letterSpacing = 1.6.sp
+                                        ),
+                                        color = RashCyan
+                                    )
                                 }
                                 RashPillIconButton(
                                     icon = Icons.Rounded.Close,
                                     contentDescription = "Close",
                                     onClick = onCloseOverlay,
                                     bgColor = RashSurfaceElevated,
-                                    borderColor = RashBorder,
-                                    iconSize = 19.dp
+                                    borderColor = RashCyan.copy(alpha = 0.35f),
+                                    iconSize = 18.dp
                                 )
                             }
 
                             HorizontalDivider(color = RashCyan.copy(alpha = 0.22f))
 
-                            // 1-Row Quick Audio Preset / Mute Bar
+                            // 1-Row Quick Audio Preset Bar
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1690,16 +1826,16 @@ fun RashOverlayHost(
                                 )
                             }
 
-                            // 4 ultra-compact combined Icon + Label + Inline Slider + Switch rows (fits 360x640 with zero scroll!)
+                            // 4 ultra-compact combined Icon + Label + Slider + Switch rows (zero scroll)
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = RashSurface,
                                 border = BorderStroke(1.dp, RashBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp)
                                 ) {
                                     CompactAudioSliderRow(
                                         icon = Icons.Rounded.MusicNote,
@@ -1751,21 +1887,56 @@ fun RashOverlayHost(
                                 }
                             }
 
-                            // Crisp Calm Mode Toggle Pill
+                            // 5-Tier Difficulty Selector (compact single row, zero scroll)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                RashDifficulty.entries.forEach { diff ->
+                                    val selected = state.difficulty == diff
+                                    Surface(
+                                        onClick = { onSelectDifficulty(diff) },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) diff.accent.copy(alpha = 0.22f) else RashSurfaceElevated,
+                                        border = BorderStroke(
+                                            if (selected) 1.3.dp else 0.9.dp,
+                                            if (selected) diff.accent else RashBorder
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("difficulty_${diff.name.lowercase(Locale.US)}")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = diff.shortLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = DisplayFontFamily,
+                                                    fontSize = 11.sp
+                                                ),
+                                                color = if (selected) diff.accent else TextSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Compact Calm Mode row
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = if (state.calmMode) RashSurfaceElevated else RashSurface,
                                 border = BorderStroke(1.dp, if (state.calmMode) RashGreen.copy(alpha = 0.6f) else RashBorder),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable(onClick = onToggleCalmMode)
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                                        .padding(horizontal = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1775,20 +1946,12 @@ fun RashOverlayHost(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Rounded.AccessibilityNew, contentDescription = null, tint = RashGreen, modifier = Modifier.size(18.dp))
-                                        Column {
-                                            Text(
-                                                text = "CALM MODE",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 10.sp),
-                                                color = TextPrimary,
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = "Less shake & flash",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                                                color = TextMuted,
-                                                maxLines = 1
-                                            )
-                                        }
+                                        Text(
+                                            text = "CALM MODE",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
+                                            color = TextPrimary,
+                                            maxLines = 1
+                                        )
                                     }
                                     Switch(
                                         checked = state.calmMode,
@@ -1804,22 +1967,97 @@ fun RashOverlayHost(
                                 }
                             }
 
+                            // Adaptive Graphics Quality Selector (AGSL ULTRA / BLUR HIGH / BALANCED)
+                            val resolvedTier = EffectiveGraphicsTier.resolve(
+                                state.graphicsQuality,
+                                Build.VERSION.SDK_INT,
+                                state.calmMode
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = RashSurface,
+                                border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.42f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "GRAPHICS",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = DisplayFontFamily,
+                                                fontSize = 11.sp,
+                                                letterSpacing = 0.8.sp
+                                            ),
+                                            color = TextPrimary
+                                        )
+                                        Text(
+                                            text = resolvedTier.badge,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = DisplayFontFamily,
+                                                fontSize = 11.sp
+                                            ),
+                                            color = RashCyan
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        RashGraphicsQuality.entries.forEach { opt ->
+                                            val selected = state.graphicsQuality == opt
+                                            Surface(
+                                                onClick = { onSelectGraphicsQuality(opt) },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (selected) RashCyanSurface else RashSurfaceElevated,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (selected) RashCyan else RashBorder
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .heightIn(min = 48.dp)
+                                                    .testTag("graphics_quality_${opt.name.lowercase()}")
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = opt.label,
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = DisplayFontFamily,
+                                                            fontSize = 11.sp
+                                                        ),
+                                                        color = if (selected) RashCyan else TextSecondary,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // Direct Launch into Controls Studio
                             Surface(
-                                shape = RoundedCornerShape(13.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = RashCyanSurface,
-                                border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.62f)),
+                                border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.66f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable(onClick = onOpenControls)
                                     .testTag("settings_open_controls_button")
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(horizontal = 12.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -1828,34 +2066,18 @@ fun RashOverlayHost(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Rounded.Tune, contentDescription = null, tint = RashCyan, modifier = Modifier.size(19.dp))
-                                        Column {
-                                            Text(
-                                                text = "CONTROLS & JOYSTICK",
-                                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
-                                                color = TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = "${state.controlConfig.steerMode.label} • ${state.controlConfig.handedness.label} • ${(state.controlConfig.steerSensitivity * 100).toInt()}%",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                                color = RashCyan,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
+                                        Icon(Icons.Rounded.Tune, contentDescription = null, tint = RashCyan, modifier = Modifier.size(18.dp))
+                                        Text(
+                                            text = "CONTROLS • ${state.controlConfig.steerMode.label}",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = RashCyan, modifier = Modifier.size(17.dp))
                                 }
                             }
-
-                            Text(
-                                text = "Apex Rash v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = TextMuted.copy(alpha = 0.78f),
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            )
                         }
                     }
 

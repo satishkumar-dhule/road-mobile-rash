@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.R
 import com.satishkumardhule.apexrash.rash.RashCatalog
+import com.satishkumardhule.apexrash.rash.RashDifficulty
 import com.satishkumardhule.apexrash.rash.RashLicenseStatus
 import com.satishkumardhule.apexrash.rash.RashStoryline
 import com.satishkumardhule.apexrash.rash.RashTrack
@@ -120,7 +121,8 @@ private val WORLD_REGIONS = listOf("ALL", "USA", "INDIA", "EUROPE", "ASIA", "S.A
 fun RashTracksScreen(
     state: RashUiState,
     onBack: () -> Unit,
-    onSelectTrack: (Int) -> Unit
+    onSelectTrack: (Int) -> Unit,
+    onSelectDifficulty: (RashDifficulty) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -150,9 +152,9 @@ fun RashTracksScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xEE080B12),
-                        0.55f to Color(0xDC0B1220),
-                        1f to Color(0xF806080E)
+                        0f to Color(0xF004050B),
+                        0.55f to Color(0xDE090C18),
+                        1f to Color(0xFA04050B)
                     )
                 )
         )
@@ -215,25 +217,62 @@ fun RashTracksScreen(
                     }
                 }
 
+                // Cycleable Difficulty multiplier pill (>=48dp touch target)
+                Surface(
+                    onClick = {
+                        val entries = RashDifficulty.entries
+                        val next = entries[(state.difficulty.ordinal + 1) % entries.size]
+                        onSelectDifficulty(next)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = state.difficulty.accent.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, state.difficulty.accent.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("tracks_difficulty_badge")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(state.difficulty.accent)
+                        )
+                        Text(
+                            text = "${state.difficulty.shortLabel} ×${String.format(Locale.US, "%.1f", state.difficulty.payoutMult)}",
+                            style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = 11.sp
+                            ),
+                            color = state.difficulty.accent,
+                            maxLines = 1
+                        )
+                    }
+                }
+
                 // Compact MAP / LIST toggle chip with >=48dp touch target
                 Surface(
                     onClick = { showMapMode = !showMapMode },
-                    shape = RoundedCornerShape(999.dp),
-                    color = RashGoldSurface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, RashGold.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(10.dp),
+                    color = RashCyanSurface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("tracks_view_toggle")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = if (showMapMode) Icons.Rounded.ViewList else Icons.Rounded.Map,
                             contentDescription = if (showMapMode) "Switch to list view" else "Switch to world map",
-                            tint = RashGold,
+                            tint = RashCyan,
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
@@ -243,7 +282,7 @@ fun RashTracksScreen(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp
                             ),
-                            color = RashGold,
+                            color = RashCyan,
                             maxLines = 1
                         )
                     }
@@ -282,11 +321,11 @@ fun RashTracksScreen(
                             else RashCatalog.tracks.firstOrNull { it.worldRegion == region }
                             if (first != null) previewIndex = first.index
                         },
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (sel) RashGold else RashSurfaceElevated.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, if (sel) RashGold else RashBorder),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (sel) RashCyan else RashSurfaceElevated.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, if (sel) RashCyan else RashBorder),
                         modifier = Modifier
-                            .heightIn(min = 36.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("region_chip_${region.lowercase(Locale.US)}")
                     ) {
                         Row(
@@ -301,15 +340,15 @@ fun RashTracksScreen(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.5.sp
                                 ),
-                                color = if (sel) RashInk else TextPrimary,
+                                color = if (sel) RashNitroInk else TextPrimary,
                                 maxLines = 1
                             )
                             Text(
                                 text = "$count",
                                 style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                                    fontSize = 10.sp
+                                    fontSize = 11.sp
                                 ),
-                                color = if (sel) RashInk.copy(alpha = 0.78f) else TextMuted,
+                                color = if (sel) RashNitroInk.copy(alpha = 0.78f) else TextMuted,
                                 maxLines = 1
                             )
                         }

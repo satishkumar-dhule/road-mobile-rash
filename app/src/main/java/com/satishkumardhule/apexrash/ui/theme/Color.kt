@@ -2,58 +2,66 @@ package com.satishkumardhule.apexrash.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Apex Rash — Carbon Midnight-Slate & Electric Motorsport Palette
+// Apex Rash — Obsidian Cyberpunk Neon Palette
 // Surface hierarchy: Void -> Surface -> Elevated -> Highlight -> Border
-val RashVoid = Color(0xFF080B12)
-val RashSurface = Color(0xFF0F1521)
-val RashSurfaceElevated = Color(0xFF161F30)
-val RashSurfaceHighlight = Color(0xFF202C42)
-val RashSurfaceHighest = Color(0xFF283750)
-val RashSurfaceGlass = Color(0xE00C121E)
-val RashBorder = Color(0xFF2C3B55)
-val RashBorderSubtle = Color(0x2894A3B8)
-val RashBorderBright = Color(0x52E2E8F0)
+val RashVoid = Color(0xFF04050B)
+val RashSurface = Color(0xFF090C18)
+val RashSurfaceElevated = Color(0xFF0F1426)
+val RashSurfaceHighlight = Color(0xFF161E38)
+val RashSurfaceHighest = Color(0xFF1E284A)
+val RashSurfaceGlass = Color(0xE6070A14)
+val RashBorder = Color(0xFF243252)
+val RashBorderSubtle = Color(0x3600F0FF)
+val RashBorderBright = Color(0x7000F0FF)
 
-// Primary Ember / Ignite — adrenaline, launch, RACE CTA
-val RashHotOrange = Color(0xFFFF5722)
-val RashAmber = Color(0xFFFF6B35)
-val RashAmberBright = Color(0xFFFF8A5B)
-val RashEmber = RashHotOrange
-val RashEmberSoft = RashAmberBright
-val RashEmberSurface = Color(0xFF2A1612)
-val RashInk = Color(0xFF140B06) // >= 6.1:1 on Ember, >= 12.6:1 on Gold
+// Primary Cyber Magenta / Ignite — adrenaline, launch, RACE CTA (>= 5.6:1 with RashInk)
+val RashMagenta = Color(0xFFFF2A85)
+val RashMagentaSoft = Color(0xFFFF6FB0)
+val RashMagentaSurface = Color(0xFF2B0B1E)
+val RashHotOrange = RashMagenta
+val RashAmber = RashMagenta
+val RashAmberBright = RashMagentaSoft
+val RashEmber = Color(0xFFFF3D8E)
+val RashEmberSoft = Color(0xFFFF78B5)
+val RashEmberSurface = RashMagentaSurface
+val RashInk = Color(0xFF0D0208)
 
-// Nitro Cyan — speed, boost, electric contrast (> 7:1 with RashNitroInk)
-val RashCyan = Color(0xFF00E5FF)
-val RashCyanSoft = Color(0xFF38BDF8)
-val RashCyanSurface = Color(0xFF0A2232)
-val RashNitroInk = Color(0xFF031926) // 11.66:1 on #00E5FF, 8.37:1 on #38BDF8
+// Electric Violet — holo secondary glow, synthwave atmosphere
+val RashViolet = Color(0xFF9D4EDD)
+val RashVioletSoft = Color(0xFFC77DFF)
+val RashVioletSurface = Color(0xFF1C0E32)
 
-// Podium Gold — victory, cash milestones, unlocks, boss duels
-val RashGold = Color(0xFFFFC93C)
-val RashGoldBright = Color(0xFFFACC15)
-val RashGoldSurface = Color(0xFF2A210D)
+// Hyper Cyan — speed, boost, telemetry, primary HUD rim (> 12:1 with RashNitroInk)
+val RashCyan = Color(0xFF00F0FF)
+val RashCyanSoft = Color(0xFF56F6FF)
+val RashCyanSurface = Color(0xFF06202E)
+val RashNitroInk = Color(0xFF021620)
 
-// Emerald / Safe — ready, owned, clean landing, GO!
-val RashGreen = Color(0xFF10E89F)
-val RashGreenBorder = Color(0xFF22C55E)
-val RashGreenSurface = Color(0xFF0B261E)
+// Cyber Gold — podium, cash, difficulty overdrive, boss duels
+val RashGold = Color(0xFFFFD23F)
+val RashGoldBright = Color(0xFFFFE57F)
+val RashGoldSurface = Color(0xFF291E05)
 
-// Danger / Heat Crimson — oncoming danger, busted, low HP, heat stars
-val RashCrimson = Color(0xFFFF3B5C)
-val RashCrimsonSoft = Color(0xFFFF708A) // >= 6.2:1 on Elevated/DangerSurface
-val RashRed = Color(0xFFFF4D4F)
-val RashDangerSurface = Color(0xFF2B121D)
+// Acid Mint — ready, owned, clean drift, GO!
+val RashGreen = Color(0xFF28FF9E)
+val RashGreenBorder = Color(0xFF1BE088)
+val RashGreenSurface = Color(0xFF072419)
+
+// Laser Crimson — oncoming danger, busted, nightmare tier, heat stars
+val RashCrimson = Color(0xFFFF1E42)
+val RashCrimsonSoft = Color(0xFFFF6B85)
+val RashRed = Color(0xFFFF3355)
+val RashDangerSurface = Color(0xFF2B0B14)
 
 // Disabled states
-val RashDisabledSurface = Color(0xFF1B2434)
-val RashDisabledInk = Color(0xFF94A3B8)
+val RashDisabledSurface = Color(0xFF151C30)
+val RashDisabledInk = Color(0xFF8396B5)
 
 // High-Contrast Typography Ink (>= 5.4:1 on all core dark surfaces)
-val TextPrimary = Color(0xFFF8FAFC)
-val TextSecondary = Color(0xFFCBD5E1)
-val TextMuted = Color(0xFF94A3B8)
-val TextDisabled = Color(0xFF64748B)
+val TextPrimary = Color(0xFFF5FAFF)
+val TextSecondary = Color(0xFFC4D6EE)
+val TextMuted = Color(0xFF8EA3C2)
+val TextDisabled = Color(0xFF556782)
 
 // Legacy aliases kept for backwards compatibility
 val TableVoid = RashVoid

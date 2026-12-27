@@ -98,52 +98,49 @@ internal object RashAtmosphericOptics {
     }
 
     /**
-     * Warm/cool horizon haze tuned to each track's real biome & skybox so the road vanishing
-     * point dissolves smoothly into the sky without a cold grey seam across all 56 circuits.
+     * Electric cyberpunk horizon haze blending every track biome toward neon indigo/magenta dusk
+     * so the highway vanishing point radiates intense Blade-Runner atmosphere.
      */
     fun computeHorizonFog(track: RashTrack): Color {
-        val mix = when {
-            track.index == 0 -> 0.44f
-            track.isDesert -> 0.40f
-            track.biome.weather == RashWeather.SNOW -> 0.34f
-            track.biome.weather == RashWeather.RAIN -> 0.28f
-            track.biome.isNight -> 0.24f
-            else -> 0.36f
+        val base = lerp(track.biome.fogTint, track.biome.skyHorizon, 0.35f)
+        val cyberMood = when {
+            track.biome.weather == RashWeather.SNOW -> Color(0xFF0E294D)
+            track.isDesert -> Color(0xFF3A0F3B)
+            track.biome.weather == RashWeather.RAIN -> Color(0xFF091B3A)
+            else -> Color(0xFF1A0B38)
         }
-        return lerp(track.biome.fogTint, track.biome.skyHorizon, mix)
+        return lerp(base, cyberMood, 0.58f)
     }
 
     /**
-     * Ambient light color filter tinting neutral studio-lit vehicle/bike renders into the
-     * active track's real sunlight, snow, monsoon, dust, or night illumination.
+     * Neon-dusk ambient color filter harmonizing studio-lit bikes & cars with the cyberpunk world.
      */
     fun computeEnvTint(track: RashTrack): Color = when {
-        track.index == 0 -> Color(0xFFFFE6C8) // Golden-hour Manhattan sunset
-        track.biome.isNight && track.isUrban -> Color(0xFFBFCDE8) // Cool nocturnal neon city
-        track.biome.isNight -> Color(0xFFB6C6DC) // Night highway twilight
-        track.biome.weather == RashWeather.SNOW -> Color(0xFFDCEEFF) // Crisp glacial alpine daylight
-        track.isDesert -> Color(0xFFFFD8B0) // Desert canyon/dune amber sun
-        track.biome.weather == RashWeather.RAIN -> Color(0xFFCADAE8) // Overcast wet rain light
-        track.isTropical -> Color(0xFFFFDFC0) // Warm coastal tropical sun
-        else -> Color(0xFFFFE4C9) // Crisp sunlit highway
+        track.biome.weather == RashWeather.SNOW -> Color(0xFFB3E8FF)
+        track.isDesert -> Color(0xFFFFB3DE)
+        track.biome.weather == RashWeather.RAIN -> Color(0xFF9BE6FF)
+        track.biome.isNight && track.isUrban -> Color(0xFF9FD6FF)
+        track.biome.isNight -> Color(0xFFB3BFFF)
+        track.isTropical -> Color(0xFFFFC4EA)
+        else -> Color(0xFFB8D8FF)
     }
 
-    fun computeHorizonFog(trackIndex: Int, fogTint: Color, skyHorizon: Color): Color = when (trackIndex) {
-        0 -> lerp(fogTint, skyHorizon, 0.44f) // Manhattan golden-hour peach-amber haze
-        1 -> lerp(fogTint, skyHorizon, 0.36f) // Pacific Coast warm mist
-        2 -> lerp(fogTint, skyHorizon, 0.32f) // Alpine crisp pale-cyan snow haze
-        3 -> lerp(fogTint, skyHorizon, 0.25f) // Neo-Manhattan cool blue-violet smog
-        4 -> lerp(fogTint, skyHorizon, 0.40f) // Red Rock sunlit desert dust haze
-        else -> lerp(fogTint, skyHorizon, 0.28f)
+    fun computeHorizonFog(trackIndex: Int, fogTint: Color, skyHorizon: Color): Color {
+        val base = lerp(fogTint, skyHorizon, 0.30f)
+        val mood = when (trackIndex % 4) {
+            0 -> Color(0xFF1B0C3C)
+            1 -> Color(0xFF091F3E)
+            2 -> Color(0xFF2D0A38)
+            else -> Color(0xFF0B1638)
+        }
+        return lerp(base, mood, 0.58f)
     }
 
-    fun computeEnvTint(trackIndex: Int): Color = when (trackIndex) {
-        0 -> Color(0xFFFFE6C8) // Golden-hour Manhattan sunset
-        1 -> Color(0xFFFFDFC0) // Warm coastal afternoon sun
-        2 -> Color(0xFFDCEEFF) // Crisp glacial alpine daylight
-        3 -> Color(0xFFBFCDE8) // Cool nocturnal neon city
-        4 -> Color(0xFFFFD8B0) // Desert canyon amber sun
-        else -> Color(0xFFB6C6DC) // Twilight finals overcast
+    fun computeEnvTint(trackIndex: Int): Color = when (trackIndex % 4) {
+        0 -> Color(0xFFB4DCFF)
+        1 -> Color(0xFFFFB8DF)
+        2 -> Color(0xFFA0F0FF)
+        else -> Color(0xFFC8B8FF)
     }
 
     /**
@@ -256,40 +253,45 @@ internal object RashAtmosphericOptics {
         calmMult: Float,
         sunColor: Color
     ) {
-        if (speed <= 115f && !isNitro) return
-        val intensity = (if (isNitro) 0.58f else ((speed - 115f) / 110f).coerceIn(0f, 0.34f)) * calmMult
+        if (speed <= 78f && !isNitro) return
+        val intensity = (if (isNitro) 0.92f else ((speed - 78f) / 100f).coerceIn(0f, 0.62f)) * calmMult
         if (intensity <= 0.02f) return
 
-        val lineColor = if (isNitro) Color(0xFF7BE8FF) else lerp(Color.White, sunColor, 0.22f)
+        val cyanStreak = Color(0xFF00F0FF)
+        val magentaStreak = Color(0xFFFF2A85)
+        val violetStreak = Color(0xFFB56BFF)
         val cx = w * 0.5f
         val cy = horizonBaseY
         val minDim = min(w, h)
         val maxDim = maxOf(w, h)
-        val streakCount = if (isNitro) 24 else 16
-        val speedNorm = (speed / 160f).coerceIn(0.6f, 2.2f)
-        val phaseBase = timeSec * (7.5f * speedNorm)
+        val streakCount = if (isNitro) 36 else 22
+        val speedNorm = (speed / 135f).coerceIn(0.75f, 2.8f)
+        val phaseBase = timeSec * (9.4f * speedNorm)
 
         for (k in 0 until streakCount) {
-            // Distribute rays strictly in left & right peripheral arcs (avoiding central vertical cone)
             val halfSide = if (k % 2 == 0) 0f else Math.PI.toFloat()
             val slot = (k / 2).toFloat() / (streakCount / 2).toFloat()
-            val fanAngle = (slot - 0.5f) * 1.65f // ~±47 deg around horizontal periphery
+            val fanAngle = (slot - 0.5f) * 1.82f
             val ang = halfSide + fanAngle
             val dx = cos(ang)
             val dy = sin(ang)
 
             val cycle = ((phaseBase + k * 0.37f) % 1.0f)
-            // Accelerating expansion matches perspective optical flow (faster outward)
-            val rStart = minDim * (0.36f + cycle * cycle * 0.34f)
-            val len = maxDim * (if (isNitro) 0.14f else 0.09f) * (0.55f + cycle * 0.85f)
-            val rEnd = (rStart + len).coerceAtMost(maxDim * 0.96f)
+            val rStart = minDim * (0.31f + cycle * cycle * 0.38f)
+            val len = maxDim * (if (isNitro) 0.22f else 0.13f) * (0.55f + cycle * 0.95f)
+            val rEnd = (rStart + len).coerceAtMost(maxDim * 0.98f)
             val edgeFade = sin(cycle * Math.PI.toFloat()).coerceIn(0f, 1f)
+            val lineColor = when (k % 3) {
+                0 -> cyanStreak
+                1 -> magentaStreak
+                else -> if (isNitro) Color.White else violetStreak
+            }
 
             drawLine(
-                color = lineColor.copy(alpha = intensity * edgeFade * (0.28f + (k % 3) * 0.16f)),
+                color = lineColor.copy(alpha = intensity * edgeFade * (0.42f + (k % 3) * 0.20f)),
                 start = Offset(cx + dx * rStart, cy + dy * rStart),
                 end = Offset(cx + dx * rEnd, cy + dy * rEnd),
-                strokeWidth = (if (isNitro) 2.2f else 1.25f) * (0.6f + cycle * 0.7f),
+                strokeWidth = (if (isNitro) 3.4f else 1.9f) * (0.65f + cycle * 0.85f),
                 cap = StrokeCap.Round
             )
         }

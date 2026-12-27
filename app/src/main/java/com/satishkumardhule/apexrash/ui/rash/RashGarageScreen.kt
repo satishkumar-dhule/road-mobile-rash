@@ -90,12 +90,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.satishkumardhule.apexrash.R
+import android.os.Build
+import com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier
 import com.satishkumardhule.apexrash.rash.RashBikeSpec
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashOperatorSpec
 import com.satishkumardhule.apexrash.rash.RashUiState
 import com.satishkumardhule.apexrash.rash.RashWeapon
 import com.satishkumardhule.apexrash.rash.VehicleClass
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashRenderShaders
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
 import com.satishkumardhule.apexrash.ui.theme.RashAmber
@@ -348,9 +351,9 @@ fun RashGarageScreen(
 
     val backdropBrush = remember {
         Brush.verticalGradient(
-            0f to Color(0xD8080B12),
-            0.48f to Color(0xB80A0F1A),
-            1f to Color(0xF506080E)
+            0f to Color(0xE004050B),
+            0.48f to Color(0xC2090C18),
+            1f to Color(0xF804050B)
         )
     }
     val tabLabels = remember { listOf("BIKES", "UPGRADES", "RIDER") }
@@ -401,7 +404,7 @@ fun RashGarageScreen(
                             fontFamily = DisplayFontFamily,
                             letterSpacing = 2.sp
                         ),
-                        color = RashGold,
+                        color = RashCyan,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -410,9 +413,9 @@ fun RashGarageScreen(
 
                 // 2. Pinned Compact Bike & Operator Showcase + 5 Visual Stat Bars (including NITRO)
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = RashSurfaceGlass,
-                    border = BorderStroke(1.dp, showcaseOp.accentColor.copy(alpha = 0.55f)),
+                    border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = hPad)
@@ -487,7 +490,12 @@ fun RashGarageScreen(
                                 selectedTab = TAB_RIDER
                             },
                             speedUnitLabel = activeTrack.speedUnitLabel,
-                            displaySpeedFn = { mph -> activeTrack.displaySpeed(mph) }
+                            displaySpeedFn = { mph -> activeTrack.displaySpeed(mph) },
+                            useAgslStage = EffectiveGraphicsTier.resolve(
+                                state.graphicsQuality,
+                                Build.VERSION.SDK_INT,
+                                state.calmMode
+                            ).enableAgslShowroom
                         )
                     }
                 }
@@ -516,13 +524,12 @@ fun RashGarageScreen(
 
                 Spacer(modifier = Modifier.height(vGap))
 
-                // 4. Compact Tab Body (fits zero-scroll at 360x640; verticalScroll kept as font-scale safety net)
+                // 4. Zero-Scroll Compact Tab Body
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = hPad),
-                    verticalArrangement = Arrangement.spacedBy(vGap)
+                    verticalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 7.dp)
                 ) {
                     when (selectedTab) {
                         TAB_BIKES -> {
@@ -1251,7 +1258,8 @@ private fun BikeAndOperatorStudioShowcase(
     showOperatorTag: Boolean = false,
     onOperatorClick: () -> Unit = {},
     speedUnitLabel: String = "MPH",
-    displaySpeedFn: (Float) -> Int = { it.toInt() }
+    displaySpeedFn: (Float) -> Int = { it.toInt() },
+    useAgslStage: Boolean = false
 ) {
     val curSpeedVal = bike.baseTopSpeed + speedBonus
     val curAccelVal = bike.baseAccel + accelBonus
@@ -1292,6 +1300,16 @@ private fun BikeAndOperatorStudioShowcase(
         ),
         label = "garage_glow_pulse"
     )
+    val sweepPhase by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 11.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 8400, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "garage_stage_sweep"
+    )
+    val showroomHandle = remember { RashRenderShaders.ShowroomShaderHandle() }
 
     val stageBg = remember {
         Brush.verticalGradient(
@@ -1347,15 +1365,29 @@ private fun BikeAndOperatorStudioShowcase(
                     .fillMaxSize()
                     .background(stageBg)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = tiltX * 0.65f
-                            alpha = glowPulse
-                        }
-                        .background(radialAura)
-                )
+                if (useAgslStage && showroomHandle.shader != null && showroomHandle.brush != null) {
+                    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                        val sh = showroomHandle.shader
+                        val br = showroomHandle.brush
+                        sh.setFloatUniform("uRes", size.width, size.height)
+                        sh.setFloatUniform("uTime", sweepPhase)
+                        sh.setFloatUniform("uFloorY", 0.76f)
+                        sh.setFloatUniform("uBikeColor", bike.primaryColor.red, bike.primaryColor.green, bike.primaryColor.blue)
+                        sh.setFloatUniform("uAccentColor", operator.accentColor.red, operator.accentColor.green, operator.accentColor.blue)
+                        sh.setFloatUniform("uWetness", 0.72f)
+                        drawRect(brush = br, size = size)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = tiltX * 0.65f
+                                alpha = glowPulse
+                            }
+                            .background(radialAura)
+                    )
+                }
 
                 Spacer(
                     modifier = Modifier
@@ -1398,6 +1430,23 @@ private fun BikeAndOperatorStudioShowcase(
                         }
                 )
 
+                // Mirrored wet-floor reflection underneath the spinning showroom pedestal
+                Image(
+                    painter = painterResource(id = R.drawable.img_char_player_bike),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxSize(0.80f)
+                        .graphicsLayer {
+                            cameraDistance = 12f * density
+                            rotationY = tiltX
+                            translationX = tiltX * 0.85f
+                            translationY = size.height * 0.66f
+                            scaleY = -0.30f
+                            alpha = 0.22f
+                        }
+                )
                 Image(
                     painter = painterResource(id = R.drawable.img_char_player_bike),
                     contentDescription = "${bike.name} turntable preview",

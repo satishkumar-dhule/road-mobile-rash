@@ -305,6 +305,21 @@ class SoundEffects(context: Context) {
         }
     }
 
+    fun playNitroPickup() {
+        playToneSequence(STEPS_NITRO_PICKUP)
+        vibrate(20, priority = 1)
+    }
+
+    fun playGunshot(isHit: Boolean) {
+        playToneSequence(if (isHit) STEPS_GUNSHOT_HIT else STEPS_GUNSHOT)
+        vibrate(if (isHit) 52 else 18, priority = if (isHit) 3 else 1)
+    }
+
+    fun playCoincidenceRoll() {
+        playToneSequence(STEPS_COINCIDENCE_ROLL)
+        vibrate(14, priority = 1)
+    }
+
     fun updateEngine(
         active: Boolean,
         rpm: Float,
@@ -693,6 +708,27 @@ class SoundEffects(context: Context) {
             ToneStep(1720.0, 28, 0.16, 10.0),
             ToneStep(1480.0, 28, 0.14, 10.0),
             ToneStep(1860.0, 42, 0.18, 8.0)
+        )
+        val STEPS_NITRO_PICKUP = listOf(
+            ToneStep(523.25, 36, 0.22, 8.0),
+            ToneStep(783.99, 44, 0.24, 7.0),
+            ToneStep(1046.5, 68, 0.26, 6.0),
+            ToneStep(1568.0, 90, 0.20, 5.5)
+        )
+        val STEPS_GUNSHOT = listOf(
+            ToneStep(1850.0, 14, 0.34, 18.0),
+            ToneStep(340.0, 28, 0.32, 14.0),
+            ToneStep(110.0, 55, 0.24, 9.0)
+        )
+        val STEPS_GUNSHOT_HIT = listOf(
+            ToneStep(2100.0, 16, 0.38, 18.0),
+            ToneStep(260.0, 38, 0.38, 12.0),
+            ToneStep(85.0, 88, 0.36, 7.5)
+        )
+        val STEPS_COINCIDENCE_ROLL = listOf(
+            ToneStep(440.0, 32, 0.16, 9.0),
+            ToneStep(659.25, 32, 0.18, 9.0),
+            ToneStep(987.77, 48, 0.20, 7.0)
         )
     }
 }

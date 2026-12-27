@@ -81,27 +81,27 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 
-// State-of-the-art motorsport control palette (WCAG > 7:1 on active Nitro)
-private val CtrlCarbonVoid = Color(0xFF080B12)
-private val CtrlSurface = Color(0xFF0F1521)
-private val CtrlElevated = Color(0xFF161F30)
-private val CtrlBorder = Color(0xFF2C3B55)
-private val CtrlEmber = Color(0xFFFF6B35)
-private val CtrlAmber = Color(0xFFFF9F1C)
-private val CtrlGold = Color(0xFFFFC93C)
-private val CtrlNitroCyan = Color(0xFF00E5FF)
-private val CtrlNitroSky = Color(0xFF38BDF8)
-private val CtrlNitroInk = Color(0xFF031926) // >11:1 contrast on #00E5FF, >8:1 on #38BDF8
-private val CtrlCrimson = Color(0xFFFF3B5C)
-private val CtrlBrakeRose = Color(0xFFFB7185)
-private val CtrlBrakeBg = Color(0xFF1F121B)
-private val CtrlMutedInk = Color(0xFF94A3B8)
+// Obsidian Cyberpunk control palette (WCAG > 7:1 on active Nitro)
+private val CtrlCarbonVoid = Color(0xFF04050B)
+private val CtrlSurface = Color(0xFF090C18)
+private val CtrlElevated = Color(0xFF0F1426)
+private val CtrlBorder = Color(0xFF243252)
+private val CtrlEmber = Color(0xFFFF2A85)
+private val CtrlAmber = Color(0xFFFF3D8E)
+private val CtrlGold = Color(0xFFFFD23F)
+private val CtrlNitroCyan = Color(0xFF00F0FF)
+private val CtrlNitroSky = Color(0xFF56F6FF)
+private val CtrlNitroInk = Color(0xFF021620)
+private val CtrlCrimson = Color(0xFFFF1E42)
+private val CtrlBrakeRose = Color(0xFFFF6B85)
+private val CtrlBrakeBg = Color(0xFF2B0B14)
+private val CtrlMutedInk = Color(0xFF8EA3C2)
 
 private val NitroActiveFillBrush = Brush.horizontalGradient(
     listOf(CtrlNitroCyan, CtrlNitroSky, CtrlNitroCyan)
 )
 private val NitroActiveBorderBrush = Brush.horizontalGradient(
-    listOf(Color(0xFFE0FAFF), CtrlNitroCyan, Color(0xFFE0FAFF))
+    listOf(Color(0xFFDCFCFF), CtrlNitroCyan, Color(0xFFDCFCFF))
 )
 
 /**
@@ -822,14 +822,14 @@ fun RashNitroBoostButton(
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "NITRO",
+                        text = if (hasFuel) "NITRO" else "FIND N₂O",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = 13.sp,
+                            fontSize = if (hasFuel) 13.sp else 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         ),
-                        color = labelInk,
+                        color = if (hasFuel) labelInk else Color(0xFFFF2A85),
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.width(6.dp))

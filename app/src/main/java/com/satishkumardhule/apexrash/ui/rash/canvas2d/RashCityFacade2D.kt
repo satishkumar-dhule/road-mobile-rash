@@ -190,22 +190,39 @@ internal fun DrawScope.drawCityFacade2D(
         )
     }
 
-    // 6. Sleek neon edge strip on Neo-Manhattan night towers
-    if (kind == RashPropKind.BUILDING_NEON) {
-        val neonCol = if (segIndex % 2 == 0) Color(0xFF39E6FF) else Color(0xFFFF36B8)
-        val stripX = if (side > 0) leftPx + 1.5f else leftPx + drawW - 2.5f
+    // 6. Dual-tone cyberpunk neon edge strips + glowing outer halo on city towers
+    if (kind == RashPropKind.BUILDING_NEON || (isNight && segIndex % 2 == 0)) {
+        val neonCol = if (segIndex % 2 == 0) Color(0xFF00F0FF) else Color(0xFFFF2A85)
+        val stripW = (ppmBase * 0.22f).coerceIn(1.5f, 4.5f)
+        val stripX = if (side > 0) leftPx + 1.5f else leftPx + drawW - stripW - 1.5f
+        val alphaNeon = (if (kind == RashPropKind.BUILDING_NEON) 0.88f else 0.54f) * (1f - fogFrac * 0.52f)
+        // Wide soft glow halo + razor-crisp hot core
         drawRect(
-            color = neonCol.copy(alpha = 0.78f * (1f - fogFrac * 0.5f)),
-            topLeft = Offset(stripX, topPx + 2f),
-            size = Size((ppmBase * 0.18f).coerceIn(1.2f, 4f), drawH - 2f)
+            color = neonCol.copy(alpha = alphaNeon * 0.24f),
+            topLeft = Offset(stripX - stripW * 1.4f, topPx + 2f),
+            size = Size(stripW * 3.8f, drawH - 2f)
         )
+        drawRect(
+            color = neonCol.copy(alpha = alphaNeon),
+            topLeft = Offset(stripX, topPx + 2f),
+            size = Size(stripW, drawH - 2f)
+        )
+        // Wet-sidewalk neon light spill pool grounding the tower
+        if (ppmBase > 2.2f) {
+            drawRect(
+                color = neonCol.copy(alpha = alphaNeon * 0.14f),
+                topLeft = Offset(leftPx, screenY),
+                size = Size(drawW, (4.0f * ppmBase).coerceIn(3f, 16f))
+            )
+        }
     }
 
-    // 7. Subtle warm storefront canopy glow on commercial blocks
+    // 7. Storefront canopy glow (amber/cyan cyber awnings on commercial blocks)
     if (kind == RashPropKind.BUILDING_COMMERCIAL) {
-        val awH = (3.0f * ppmBase).coerceIn(3f, 22f)
+        val awH = (3.2f * ppmBase).coerceIn(3f, 22f)
+        val awCol = if (isNight && segIndex % 3 == 0) Color(0xFF00F0FF) else Color(0xFFFFD23F)
         drawRect(
-            color = Color(0xFFFFCE76).copy(alpha = (if (isNight) 0.36f else 0.18f) * (1f - fogFrac * 0.6f)),
+            color = awCol.copy(alpha = (if (isNight) 0.42f else 0.20f) * (1f - fogFrac * 0.58f)),
             topLeft = Offset(leftPx, screenY - awH),
             size = Size(drawW, awH)
         )
