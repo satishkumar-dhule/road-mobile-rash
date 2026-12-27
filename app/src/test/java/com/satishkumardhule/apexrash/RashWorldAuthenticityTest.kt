@@ -2,10 +2,13 @@ package com.satishkumardhule.apexrash
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.satishkumardhule.apexrash.rash.FloraStyle
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashOverlay
 import com.satishkumardhule.apexrash.rash.RashPropKind
+import com.satishkumardhule.apexrash.rash.RashRegionPacks
 import com.satishkumardhule.apexrash.rash.RashViewModel
+import com.satishkumardhule.apexrash.rash.toPropKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,7 +93,11 @@ class RashWorldAuthenticityTest {
                 assertTrue("Desert track ${track.name} must spawn desert props", hasDesert)
             }
             if (track.isTropical) {
-                assertTrue("Tropical track ${track.name} must spawn palm trees", RashPropKind.PALM in allProps)
+                val pack = RashRegionPacks.forTrack(track)
+                val hasRegionalFlora = listOf(pack.floraLeft, pack.floraRight)
+                    .filter { it != FloraStyle.NONE }
+                    .any { it.toPropKind() in allProps }
+                assertTrue("Tropical track ${track.name} must spawn its regional pack flora", hasRegionalFlora)
             }
         }
         assertTrue(RashCatalog.tracks.first { it.country == "GERMANY" }.usesWhiteCenterline)
@@ -117,8 +124,12 @@ class RashWorldAuthenticityTest {
             RashCatalog.tracks.first { it.name == "AUTOBAHN UNBOUND" }       // RHT
         )
 
+        val prefs = app.getSharedPreferences("apex_rash_v1", android.content.Context.MODE_PRIVATE)
         for (track in samples) {
-            app.getSharedPreferences("apex_rash_v1", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            // Fresh profile records only unlock the first circuit in each region. Mark this
+            // sample as previously completed so startRace exercises the requested circuit,
+            // rather than correctly rejecting it and leaving the initial Manhattan state.
+            prefs.edit().clear().putInt("tr_place_${track.index}", 1).commit()
             val vm = RashViewModel(app)
             try {
                 vm.pauseLoopForTest()
@@ -126,6 +137,7 @@ class RashWorldAuthenticityTest {
                 vm.startRace(track.index)
                 val start = vm.state.value
                 assertEquals("Failed to start ${track.name}", track.name, start.trackName)
+                assertEquals("Failed to select index ${track.index} for ${track.name}", track.index, start.selectedTrackIndex)
                 if (track.isLeftHandTraffic) {
                     assertTrue("${track.name} (LHT) player must start in left lane (x < 0), got ${start.playerX}", start.playerX < 0f)
                     assertTrue("${track.name} (LHT) banner must mention LHT", start.eventBannerSub?.contains("LHT") == true)

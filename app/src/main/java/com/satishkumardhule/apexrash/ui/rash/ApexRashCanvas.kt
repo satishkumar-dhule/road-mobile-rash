@@ -54,6 +54,10 @@ import com.satishkumardhule.apexrash.rash.RouteBranchSpec
 import com.satishkumardhule.apexrash.rash.RouteForkZone
 import com.satishkumardhule.apexrash.rash.TrafficCar
 import com.satishkumardhule.apexrash.rash.TrafficKind
+import com.satishkumardhule.apexrash.rash.RashRegionPacks
+import com.satishkumardhule.apexrash.rash.toPropKind
+import com.satishkumardhule.apexrash.rash.ChevronStyle
+import com.satishkumardhule.apexrash.rash.GantrySignStyle
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.FrostOverlayCache
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashActionSprites
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics
@@ -420,6 +424,7 @@ fun ApexRashCanvas(
         else -> 0f
     }
     val isUrbanTrack = track.isUrban
+    val regionPack = remember(track.index) { RashRegionPacks.forTrack(track) }
     val envTint = remember(track.index) {
         RashAtmosphericOptics.computeEnvTint(track)
     }
@@ -1289,11 +1294,30 @@ fun ApexRashCanvas(
                     when (item.kind) {
                         DEPTH_CHEVRON -> {
                             val node = item.node ?: continue
-                            drawCornerChevron(node.roadCenterX, node.screenY, node.ppm, item.side, quadPath)
+                            val chevronColor = when (regionPack.chevronStyle) {
+                                com.satishkumardhule.apexrash.rash.ChevronStyle.US -> Color(0xFFFFD60A)
+                                com.satishkumardhule.apexrash.rash.ChevronStyle.EU -> Color(0xFFFFF2A8)
+                                com.satishkumardhule.apexrash.rash.ChevronStyle.INDIA -> Color(0xFFFFD54F)
+                                com.satishkumardhule.apexrash.rash.ChevronStyle.ASIA -> Color(0xFFFFE082)
+                                com.satishkumardhule.apexrash.rash.ChevronStyle.AU -> Color(0xFFFFF176)
+                            }
+                            drawCornerChevron(node.roadCenterX, node.screenY, node.ppm, item.side, tempPath = quadPath, accent = chevronColor)
                         }
                         DEPTH_PROP -> {
                             val node = item.node ?: continue
-                            val k = item.propKind
+                            var k = item.propKind
+                            // Preserve the side-specific pack identity if a generic tree placeholder reaches rendering.
+                            val sideFlora = if (item.side < 0) regionPack.floraLeft else regionPack.floraRight
+                            k = when (k) {
+                                RashPropKind.CACTUS, RashPropKind.PALM, RashPropKind.PINE -> sideFlora.toPropKind()
+                                RashPropKind.ROCK -> when (sideFlora) {
+                                    com.satishkumardhule.apexrash.rash.FloraStyle.KARST,
+                                    com.satishkumardhule.apexrash.rash.FloraStyle.BASALT,
+                                    com.satishkumardhule.apexrash.rash.FloraStyle.SALTBUSH -> sideFlora.toPropKind()
+                                    else -> k
+                                }
+                                else -> k
+                            }
                             if (k == RashPropKind.SKYSCRAPER_GLASS || k == RashPropKind.SKYSCRAPER_TOWER ||
                                 k == RashPropKind.BUILDING_COMMERCIAL || k == RashPropKind.BUILDING_NEON
                             ) {
@@ -1327,7 +1351,9 @@ fun ApexRashCanvas(
                                     highwayPoster = highwayPoster,
                                     tempPath = quadPath,
                                     fogColor = horizonFog,
-                                    fogAlpha = propFog
+                                    fogAlpha = propFog,
+                                    allowIndianPosters = regionPack.allowIndianAssets,
+                                    worldRegion = track.worldRegion
                                 )
                             }
                         }
@@ -1348,7 +1374,10 @@ fun ApexRashCanvas(
                                 landslideSprite = landslideSprite,
                                 tempPath = quadPath,
                                 envTint = envTint,
-                                fogAlpha = hzFog
+                                fogAlpha = hzFog,
+                                allowCattle = regionPack.wildlifeKinds.contains(com.satishkumardhule.apexrash.rash.RoadHazardKind.CATTLE),
+                                allowDog = regionPack.wildlifeKinds.contains(com.satishkumardhule.apexrash.rash.RoadHazardKind.DOG_PACK),
+                                barrierStyle = regionPack.barrierStyle
                             )
                         }
                         DEPTH_PICKUP -> {
@@ -1413,7 +1442,14 @@ fun ApexRashCanvas(
                         DEPTH_GANTRY -> {
                             val node = item.node ?: continue
                             drawHighwayGantryMetric(
-                                node.roadCenterX, node.screenY, node.ppm, item.accent, item.checkered
+                                roadCenterX = node.roadCenterX,
+                                screenY = node.screenY,
+                                ppm = node.ppm,
+                                accent = item.accent,
+                                checkered = item.checkered,
+                                routeCode = ((track.index * 7 + node.segIndex) % 999).toString(),
+                                gantryStyle = regionPack.gantryStyle,
+                                routeCodePrefix = regionPack.routeCodePrefix
                             )
                         }
                         DEPTH_CAR -> {
@@ -1602,6 +1638,33 @@ fun ApexRashCanvas(
                                 center = Offset(px, py)
                             )
                         }
+                    }
+                }
+
+                // Wet-asphalt / cold-surface sheen drawn UNDER the player bike for correct layering.
+                if (!state.inTunnel && !state.calmMode) {
+                    val sh = shimmerHandle.shader
+                    val br = shimmerHandle.brush
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && sh != null && br != null) {
+                        sh.setFloatUniform("uRes", w, h)
+                        sh.setFloatUniform("uTime", state.raceTimeSec)
+                        sh.setFloatUniform("uHorizonY", horizonRatio)
+                        sh.setFloatUniform("uPlayerX", state.playerX)
+                        sh.setFloatUniform("uPlayerZ", state.playerZ)
+                        sh.setFloatUniform("uStrength", if (biome.wetAsphalt) 1.0f else if (isSnowTrack) 0.78f else 0.34f)
+                        sh.setFloatUniform("uIsCold", if (isColdOrWet) 1.0f else 0.0f)
+                        sh.setFloatUniform("uSunColor", biome.sunColor.red, biome.sunColor.green, biome.sunColor.blue)
+                        sh.setFloatUniform("uHorizonColor", horizonFog.red, horizonFog.green, horizonFog.blue)
+                        sh.setFloatUniform("uSpeed", state.playerSpeed)
+                        drawRect(brush = br, size = size)
+                    } else {
+                        // API 24-32 / no-runtime-shader fallback.
+                        drawRect(
+                            brush = shimmerHandle.fallbackBrush(w, h, horizonRatio, isColdOrWet),
+                            topLeft = Offset(0f, h * horizonRatio),
+                            size = Size(w, h * (1f - horizonRatio) + 2f),
+                            alpha = if (biome.wetAsphalt) 0.55f else 0.30f
+                        )
                     }
                 }
 

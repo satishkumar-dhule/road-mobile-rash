@@ -42,7 +42,14 @@ enum class RashPropKind {
     SKYSCRAPER_TOWER,
     SKYSCRAPER_GLASS,
     BUILDING_COMMERCIAL,
-    BUILDING_NEON
+    BUILDING_NEON,
+    ACACIA,
+    EUCALYPTUS,
+    BAMBOO,
+    OLIVE_CYPRESS,
+    SALTBUSH,
+    KARST,
+    BASALT
 }
 
 enum class RashCameraView(val shortLabel: String) {
@@ -348,8 +355,7 @@ data class RashTrack(
 
     /** Major urban/metro expressways & skyline bridges across all 56 tracks. */
     val isUrban: Boolean
-        get() = index == 0 || index == 3 ||
-            URBAN_KEYWORDS.any { name.contains(it, ignoreCase = true) }
+        get() = URBAN_KEYWORDS.any { name.contains(it, ignoreCase = true) }
 
     /** Arid desert, canyon, dune, salt-flat & red-dirt tracks. */
     val isDesert: Boolean

@@ -597,6 +597,71 @@ def check_release_config(root: Path) -> CheckResult:
     )
 
 
+
+def check_test_source_presence(root: Path) -> CheckResult:
+    test_dir = root / "app" / "src" / "test" / "java" / "com" / "satishkumardhule" / "apexrash"
+    if not test_dir.is_dir():
+        return CheckResult(
+            name="Unit Test Source Presence",
+            status="FAIL",
+            summary="Missing app/src/test/java/com/satishkumardhule/apexrash",
+            details=[f"Expected: {rel(test_dir, root)}"],
+        )
+    kt_tests = [p for p in iter_files(test_dir) if p.suffix == ".kt"]
+    if not kt_tests:
+        return CheckResult(name="Unit Test Source Presence", status="FAIL", summary="No Kotlin unit tests found under app/src/test")
+    return CheckResult(name="Unit Test Source Presence", status="PASS", summary=f"{len(kt_tests)} Kotlin unit test file(s) present")
+
+
+def check_regional_skybox_hack(root: Path) -> CheckResult:
+    """Reject index-based regional asset selection wherever it appears in app source."""
+    main_dir = root / "app" / "src" / "main"
+    source_files = [p for p in iter_files(main_dir) if p.suffix.lower() in {".kt", ".java"}]
+    bad: list[str] = []
+    forbidden = [
+        # A track index must not select a sky resource directly.
+        re.compile(
+            r"(?:track\.index|selectedTrackIndex)\s*==\s*\d+"
+            r".{0,180}?R\.drawable\.img_sky_",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        re.compile(
+            r"(?:track\.index|selectedTrackIndex)\s*==\s*\d+"
+            r".{0,180}?(?:allowIndianAssets\s*=\s*true|INDIA_ONLY)",
+            re.IGNORECASE | re.DOTALL,
+        ),
+        # Catch when(index) mappings to sky assets, including whitespace/newlines.
+        re.compile(
+            r"when\s*\(\s*track\.index\s*\)\s*\{"
+            r".{0,400}?R\.drawable\.img_sky_",
+            re.IGNORECASE | re.DOTALL,
+        ),
+    ]
+    for path in source_files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            bad.append(f"{rel(path, root)}: could not inspect source ({exc})")
+            continue
+        for pattern in forbidden:
+            for match in pattern.finditer(text):
+                line_no = text.count("\n", 0, match.start()) + 1
+                bad.append(
+                    f"{rel(path, root)}:{line_no}: track index must not special-case regional/sky assets"
+                )
+    if bad:
+        return CheckResult(
+            name="Regional Skybox Hack Guard",
+            status="FAIL",
+            summary=f"Found {len(bad)} hardcoded track-index regional asset special-case(s)",
+            details=bad,
+        )
+    return CheckResult(
+        name="Regional Skybox Hack Guard",
+        status="PASS",
+        summary=f"No track-index regional asset special-cases across {len(source_files)} app source files",
+    )
+
 def check_stray_clutter(root: Path) -> CheckResult:
     findings: list[str] = []
     for entry in STRAY_ROOT_PATHS:
@@ -701,6 +766,8 @@ def main(argv: list[str] | None = None) -> int:
         check_forbidden_terms(root),
         check_kotlin_balance(root),
         check_release_config(root),
+        check_test_source_presence(root),
+        check_regional_skybox_hack(root),
         check_stray_clutter(root),
     ]
 

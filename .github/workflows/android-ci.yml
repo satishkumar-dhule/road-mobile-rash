@@ -283,6 +283,9 @@ jobs:
           --tests com.satishkumardhule.apexrash.RashAutoPlayTest
           --tests com.satishkumardhule.apexrash.RashSwarm20Test
           --tests com.satishkumardhule.apexrash.RashSwarmPlaytestTest
+          --tests com.satishkumardhule.apexrash.RashRegionalPackInvariantTest
+          --tests com.satishkumardhule.apexrash.RashRender3DTest
+          --tests com.satishkumardhule.apexrash.RashSimulationSafetyTest
           --stacktrace --build-cache --parallel
           -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
           -Drobolectric.dependency.repo.id=google-gcs-maven
@@ -291,9 +294,9 @@ jobs:
         if: always()
         shell: bash
         env:
-          SUITE_LABEL: "Simulation Suite (3 classes)"
+          SUITE_LABEL: "Simulation & Regional Suite (6 classes)"
           EXPECTED_MIN_TESTS: "3"
-          EXPECTED_CLASSES: "com.satishkumardhule.apexrash.RashAutoPlayTest,com.satishkumardhule.apexrash.RashSwarm20Test,com.satishkumardhule.apexrash.RashSwarmPlaytestTest"
+          EXPECTED_CLASSES: "com.satishkumardhule.apexrash.RashAutoPlayTest,com.satishkumardhule.apexrash.RashSwarm20Test,com.satishkumardhule.apexrash.RashSwarmPlaytestTest,com.satishkumardhule.apexrash.RashRegionalPackInvariantTest,com.satishkumardhule.apexrash.RashRender3DTest,com.satishkumardhule.apexrash.RashSimulationSafetyTest"
         run: |
           python3 - <<'PY'
           import glob

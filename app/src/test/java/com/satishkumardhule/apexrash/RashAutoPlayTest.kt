@@ -4,9 +4,17 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashOverlay
+import com.satishkumardhule.apexrash.rash.LaneObstacle
+import com.satishkumardhule.apexrash.rash.LaneObstacleSource
 import com.satishkumardhule.apexrash.rash.RashUiState
 import com.satishkumardhule.apexrash.rash.RashViewModel
 import com.satishkumardhule.apexrash.rash.RoadHazardKind
+import com.satishkumardhule.apexrash.rash.RouteBranch
+import com.satishkumardhule.apexrash.rash.hasNavigableLane
+import com.satishkumardhule.apexrash.rash.laneObstacleForHazard
+import com.satishkumardhule.apexrash.rash.laneObstacleForTraffic
+import com.satishkumardhule.apexrash.rash.laneRoutesForWindow
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +40,46 @@ import kotlin.random.Random
 class RashAutoPlayTest {
 
     private enum class BotProfile { SMART_RACER, BRAWLER, ERRATIC_HUMAN, CURVE_STRESS }
+
+    @Test
+    fun mixedTrafficAndHazardsCannotCreateAnUnavoidableFourLaneWall() {
+        val startZ = 1_000f
+        val endZ = 1_022f
+        val laneCenters = floatArrayOf(-0.75f, -0.25f, 0.25f, 0.75f)
+        val mixedWall = laneCenters.mapIndexed { index, x ->
+            LaneObstacle(
+                id = index,
+                source = if (index == 3) LaneObstacleSource.HAZARD else LaneObstacleSource.TRAFFIC,
+                x = x,
+                z = startZ + 8f,
+                branch = RouteBranch.MAIN,
+                clearance = if (index == 3) 0.36f else 0.21f
+            )
+        }
+        assertFalse(
+            "Four traffic/hazard occupants should leave no navigable lane",
+            hasNavigableLane(mixedWall, startZ, endZ, listOf(RouteBranch.MAIN))
+        )
+        assertTrue(
+            "Removing one blocker must reopen a lane",
+            hasNavigableLane(mixedWall.dropLast(1), startZ, endZ, listOf(RouteBranch.MAIN))
+        )
+
+        val forks = RashCatalog.buildForks(RashCatalog.tracks.first())
+        val fork = forks.first()
+        val forkStart = fork.startZ + 8f
+        val forkEnd = forkStart + 22f
+        val leftBranchWall = mixedWall.map { it.copy(branch = RouteBranch.LEFT, z = forkStart + 8f) }
+        val forkRoutes = laneRoutesForWindow(forkStart, forkEnd, forks, RouteBranch.MAIN)
+        assertTrue(
+            "An occupied LEFT branch must not make the open RIGHT branch look blocked",
+            hasNavigableLane(leftBranchWall, forkStart, forkEnd, forkRoutes)
+        )
+        assertFalse(
+            "A committed rider must not count the other branch as an escape",
+            hasNavigableLane(leftBranchWall, forkStart, forkEnd, listOf(RouteBranch.LEFT))
+        )
+    }
 
     @Test
     fun run100CycleRalphLoopAndValidateAllLayers() {
@@ -279,25 +327,21 @@ class RashAutoPlayTest {
                         lastCrashTime = n.raceTimeSec
                     }
 
-                    // 10. Impossible 4-lane traffic wall detector
+                    // 10. Impossible four-lane traffic/hazard wall detector, respecting route branches.
                     if (n.playerZ - wallCheckedZ > 15f) {
                         wallCheckedZ = n.playerZ
-                        var b0 = false; var b1 = false; var b2 = false; var b3 = false
-                        for (car in n.traffic) {
-                            val dz = car.z - n.playerZ
-                            if (dz in 12f..34f) {
-                                when {
-                                    car.x < -0.5f -> b0 = true
-                                    car.x < 0.0f -> b1 = true
-                                    car.x < 0.5f -> b2 = true
-                                    else -> b3 = true
-                                }
-                            }
-                        }
-                        if (b0 && b1 && b2 && b3) {
+                        val wallStartZ = n.playerZ + 12f
+                        val wallEndZ = n.playerZ + 34f
+                        val routes = laneRoutesForWindow(wallStartZ, wallEndZ, n.forks, n.activeBranch)
+                        val obstacles = n.traffic.map(::laneObstacleForTraffic) +
+                            n.hazards.filterNot { it.triggered }.mapNotNull(::laneObstacleForHazard)
+                        if (!hasNavigableLane(obstacles, wallStartZ, wallEndZ, routes)) {
                             impossibleTrafficWalls++
                             cycleAnomalies++
-                            recordAnomaly("cycle=$cycle iter=$iter ALL 4 LANES BLOCKED at z=${fmt(n.playerZ)}")
+                            recordAnomaly(
+                                "cycle=$cycle iter=$iter NO OPEN LANE/ROUTE at z=${fmt(n.playerZ)} " +
+                                    "routes=${routes.joinToString()} traffic=${n.traffic.size} hazards=${n.hazards.size}"
+                            )
                         }
                     }
 

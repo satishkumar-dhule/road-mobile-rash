@@ -27,6 +27,63 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.random.Random
 
+internal fun Float.safeClamp(minV: Float, maxV: Float): Float {
+    val v = if (isFinite()) this else minV
+    val lo = if (minV.isFinite()) minV else Float.NEGATIVE_INFINITY
+    val hi = if (maxV.isFinite()) maxV else Float.POSITIVE_INFINITY
+    return when {
+        lo > hi -> lo
+        v < lo -> lo
+        v > hi -> hi
+        else -> v
+    }
+}
+
+/** Returns true when the relative position segment intersects the collision rectangle. */
+internal fun sweptCollision(
+    prevPlayerX: Float,
+    nextPlayerX: Float,
+    prevObjectX: Float,
+    nextObjectX: Float,
+    prevRelativeZ: Float,
+    nextRelativeZ: Float,
+    halfWidth: Float,
+    halfDepth: Float
+): Boolean {
+    val x0 = (prevPlayerX - prevObjectX).safeClamp(-10_000f, 10_000f)
+    val x1 = (nextPlayerX - nextObjectX).safeClamp(-10_000f, 10_000f)
+    val z0 = prevRelativeZ.safeClamp(-10_000f, 10_000f)
+    val z1 = nextRelativeZ.safeClamp(-10_000f, 10_000f)
+    val width = halfWidth.safeClamp(0f, 10_000f)
+    val depth = halfDepth.safeClamp(0f, 10_000f)
+    var enter = 0f
+    var exit = 1f
+
+    fun clip(start: Float, delta: Float, minValue: Float, maxValue: Float): Boolean {
+        if (abs(delta) < 0.000001f) return start in minValue..maxValue
+        val t0 = (minValue - start) / delta
+        val t1 = (maxValue - start) / delta
+        enter = max(enter, min(t0, t1))
+        exit = min(exit, max(t0, t1))
+        return enter <= exit
+    }
+
+    return clip(x0, x1 - x0, -width, width) && clip(z0, z1 - z0, -depth, depth)
+}
+
+internal fun sweptMinAbsX(prevPlayerX: Float, nextPlayerX: Float, prevObjectX: Float, nextObjectX: Float): Float {
+    val start = (prevPlayerX - prevObjectX).safeClamp(-10_000f, 10_000f)
+    val end = (nextPlayerX - nextObjectX).safeClamp(-10_000f, 10_000f)
+    val t = if (abs(end - start) < 0.000001f) 0f else (-start / (end - start)).safeClamp(0f, 1f)
+    return abs(start + (end - start) * t)
+}
+
+internal fun isCurrentRaceSession(expectedEpoch: Long, currentEpoch: Long): Boolean =
+    expectedEpoch == currentEpoch
+
+internal fun raceTrafficSeed(raceEpoch: Long, trackIndex: Int): Int =
+    (raceEpoch xor (trackIndex.toLong() * 0x9E3779B9L)).toInt()
+
 class RashViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("apex_rash_v1", Context.MODE_PRIVATE)
     private val sfx = SoundEffects(application.applicationContext)
@@ -36,6 +93,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<RashUiState> = _state.asStateFlow()
     private val appPausedFlow = MutableStateFlow(false)
 
+    private val simulationLock = Any()
+    @Volatile private var raceEpoch = 0L
+    private var trafficRandom: Random = Random(0)
     private var loopJob: Job? = null
     private var nextFxId = 1L
     private var nextTrafficId = 1
@@ -47,9 +107,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var brakeHeld = false
     private var sirenChirpTimer = 0f
     private var trafficSpawnAccum = 0f
+    private var raceActorsDisabledForTest = false
     private var trafficOncomingStreak = 0
     private var trafficSameWayStreak = 0
     private var finishFlag = false
+    private var raceResultHandled = false
 
     private var simRivals = mutableListOf<RivalRider>()
     private var simTraffic = mutableListOf<TrafficCar>()
@@ -133,7 +195,25 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             Color(0xFF2F855A)
         )
         private val GEAR_TOP_FRAC = floatArrayOf(0.24f, 0.40f, 0.56f, 0.72f, 0.86f, 1.04f)
-        private val DOG_PACK_COUNTRIES = setOf("VIETNAM", "THAILAND", "INDONESIA")
+
+        // Traffic safety and flow caps
+        private const val MAX_TRAFFIC = 9
+        private const val MAX_ONCOMING_TRAFFIC = 4
+        private const val MAX_SAME_WAY_TRAFFIC = 5
+        private const val TRAFFIC_MIN_SPACING_M = 42f
+        private const val MIN_ONCOMING_AHEAD = 2
+
+        // Countries/regions where free-roaming livestock on roads is realistic
+        private val CATTLE_REGIONS = setOf("INDIA", "AFRICA")
+        private val CATTLE_COUNTRIES = setOf(
+            "INDIA", "TANZANIA", "KENYA", "S. AFRICA", "NAMIBIA", "ETHIOPIA", "NIGERIA",
+            "MOROCCO", "EGYPT", "JORDAN", "BOLIVIA", "PERU", "COLOMBIA"
+        )
+        // Street dog packs: South/SE Asia, parts of Africa, Eastern Europe
+        private val DOG_PACK_COUNTRIES = setOf(
+            "VIETNAM", "THAILAND", "INDONESIA", "INDIA", "ROMANIA", "TURKEY",
+            "NIGERIA", "EGYPT", "MOROCCO", "TANZANIA"
+        )
     }
 
     init {
@@ -448,6 +528,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun stepFrame(realDt: Float) {
+        val expectedEpoch = raceEpoch
+        synchronized(simulationLock) {
+            if (isCurrentRaceSession(expectedEpoch, raceEpoch)) {
+                stepFrameLocked(realDt.safeClamp(0.006f, 0.05f), expectedEpoch)
+            }
+        }
+    }
+
+    private fun stepFrameLocked(realDt: Float, expectedEpoch: Long) {
+        if (!isCurrentRaceSession(expectedEpoch, raceEpoch)) return
         val s = _state.value
         if (s.screen != RashScreen.RACE || s.overlay != RashOverlay.None) {
             sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
@@ -460,6 +550,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             updateFx(realDt * 0.35f)
             val sparksSnap = snapshotSparksIfDirty()
             val popupsSnap = snapshotPopupsIfDirty()
+            if (!isCurrentRaceSession(expectedEpoch, raceEpoch)) return
             _state.update {
                 it.copy(
                     sparks = sparksSnap ?: it.sparks,
@@ -488,9 +579,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val nitroDurFactor = bike.baseNitro + s.nitroLevel * 0.14f
         var driftCharge = s.driftCharge
 
-        var playerX = s.playerX
-        var playerZ = s.playerZ
-        var speed = s.playerSpeed
+        var playerX = s.playerX.safeClamp(-1.12f, 1.12f)
+        val prevPlayerX = playerX
+        var playerZ = s.playerZ.safeClamp(0f, curTrack.lengthMeters + 200f)
+        val prevPlayerZ = playerZ
+        var speed = s.playerSpeed.safeClamp(0f, 320f)
+        val countdownWasActive = countdownTimer > 0f
         var lean = s.playerLean
         var hp = s.playerHp
         var nitroFuel = s.nitroFuel
@@ -663,7 +757,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 invulnTimer = 1.65f
                 suspVel = -0.85f // subtle saddle-settle compression
                 if (hp <= 0) {
-                    finishFail("WRECKED", raceCash)
+                    finishFail("WRECKED", raceCash, expectedEpoch)
                     return
                 }
             }
@@ -886,7 +980,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val branchProgressMult = if (activeBranchSpec != null) {
             (1f / activeBranchSpec.lengthFactor.coerceIn(0.75f, 1.10f))
         } else 1.0f
-        playerZ += metersPerSec * branchProgressMult * rawDt
+        playerZ = (playerZ + metersPerSec * branchProgressMult * rawDt).safeClamp(0f, curTrack.lengthMeters + 200f)
         if (speed.toInt() > raceTopSpeedMph) raceTopSpeedMph = speed.toInt()
         if (speed.toInt() > topSpeedEver) topSpeedEver = speed.toInt()
         val skyOffset = s.skyOffset - seg.curve * (speed / 160f) * rawDt * 0.72f
@@ -897,7 +991,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (hornCooldown <= 0f && crashTimer <= 0f && speed > 65f) {
             val carDanger = simTraffic.any { t ->
                 val dz = t.z - playerZ
-                (t.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || t.branch == activeBranch) &&
+                (t.branch == RouteBranch.MAIN || t.branch == activeBranch) &&
                     t.oncoming && dz in 12f..46f && abs(t.x - playerX) < 0.28f
             }
             val cattleDanger = simHazards.any { hz ->
@@ -910,63 +1004,78 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Spawn & update Traffic cars (scaled by selected difficulty)
-        trafficSpawnAccum += metersPerSec * rawDt
-        val effTrafficDensity = (curTrack.trafficDensity * diff.trafficMult).coerceAtLeast(0.4f)
-        val spawnThreshold = (68f / effTrafficDensity).coerceIn(36f, 96f)
-        if (trafficSpawnAccum >= spawnThreshold) {
-            trafficSpawnAccum = if (spawnTraffic(playerZ, diff)) 0f else spawnThreshold * 0.65f
-        }
-        val trafficIt = simTraffic.listIterator()
-        while (trafficIt.hasNext()) {
-            val car = trafficIt.next()
-            val dz = car.z - playerZ
-            val newZ = car.z + car.speed * 0.44704f * rawDt
-            if (newZ < playerZ - 35f || newZ > playerZ + 540f) {
-                trafficIt.remove()
-                continue
+        // Spawn and update traffic with difficulty scaling, readable countdown hold, and bounded density.
+        val countdownActive = countdownWasActive
+        val maxCars = ((9f * diff.trafficMult).toInt().coerceIn(6, 13)).coerceAtMost(MAX_TRAFFIC)
+        val effectiveTrafficDensity = (curTrack.trafficDensity * diff.trafficMult).coerceAtLeast(0.4f)
+        val spawnThreshold = (68f / effectiveTrafficDensity).coerceIn(36f, 96f)
+        if (!countdownActive && !raceActorsDisabledForTest) {
+            trafficSpawnAccum += metersPerSec * rawDt
+            if (trafficSpawnAccum >= spawnThreshold) {
+                trafficSpawnAccum = if (spawnTraffic(playerZ, diff)) 0f else spawnThreshold * 0.65f
             }
-            val carOnSameBranch = car.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || car.branch == activeBranch
-            if (!carOnSameBranch) {
-                trafficIt.set(car.copy(z = newZ))
-                continue
+            // Maintain a readable oncoming stream without exceeding difficulty/global traffic caps.
+            val oncomingAhead = simTraffic.count { it.oncoming && it.z > playerZ + 20f && it.z < playerZ + 520f }
+            if (oncomingAhead < MIN_ONCOMING_AHEAD && simTraffic.size < maxCars) {
+                spawnTraffic(playerZ, diff, forceOncoming = true, forceAhead = true)
             }
-            var nearMissed = car.nearMissed
-            val dx = abs(playerX - car.x)
-            // Fair crash check with post-recovery grace window & ultra-high-speed hitbox forgiveness!
-            val hitWidth = if (speed > 215f) 0.19f else 0.21f
-            if (crashTimer <= 0f && invulnTimer <= 0f && dz in -3.8f..3.8f && dx < hitWidth) {
-                val tierExtra = ((curTrack.difficultyTier - 1) * 1.5f).toInt()
-                val rawDmg = (if (car.oncoming) 18 else 13) + tierExtra
-                val heavyMitigation = if (bike.massKg >= 300f) 0.82f else 1.0f
-                val dmg = (rawDmg * heavyMitigation * diff.damageMult).toInt().coerceAtLeast(6)
-                hp = (hp - dmg).coerceAtLeast(0)
-                crashTimer = 1.28f
-                shakeAmp = 0.78f
-                if (!s.calmMode) {
-                    hitStopTimer = 0.05f
-                    slowMoTimer = 0.65f
+
+            val trafficIt = simTraffic.listIterator()
+            while (trafficIt.hasNext()) {
+                val car = trafficIt.next()
+                val prevCarZ = car.z
+                val newZ = (car.z + car.speed * 0.44704f * rawDt).safeClamp(playerZ - 100f, playerZ + 650f)
+                if (newZ < playerZ - 35f || newZ > playerZ + 540f) {
+                    trafficIt.remove()
+                    continue
                 }
-                emitSparks(0.5f + (car.x - playerX) * 0.25f, 0.72f, 22, Color(0xFFFFAA33))
-                sfx.playRashCrash()
-                pushBanner(if (hp <= 0) "BIKE WRECKED!" else "IMPACT!", "-$dmg INTEGRITY", Color(0xFFFF4F42), 0.95f)
-                trafficIt.remove()
-                continue
-            }
-            // Near miss adrenaline reward + crisp bullet-time nudge at blistering speed!
-            if (!nearMissed && crashTimer <= 0f && dz < -1.5f && dz > -10f && dx in 0.24f..0.48f && speed > 85f) {
-                nearMissed = true
-                raceNearMisses++
-                val missCash = (25 * oddsMultiplier).toInt()
-                raceCash += missCash
-                if (speed > 125f && !s.calmMode && slowMoTimer < 0.12f) {
-                    slowMoTimer = 0.20f
-                    shakeAmp = max(shakeAmp, 0.12f)
+                val carOnSameBranch = car.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || car.branch == activeBranch
+                if (!carOnSameBranch) {
+                    trafficIt.set(car.copy(z = newZ))
+                    continue
                 }
-                sfx.playRashNearMiss()
-                emitPopup("NEAR MISS", "+$$missCash", Color(0xFF5EE8FF))
+                var nearMissed = car.nearMissed
+                val dx = abs(playerX - car.x)
+                val prevRelDz = prevCarZ - prevPlayerZ
+                val newRelDz = newZ - playerZ
+                val hitWidth = if (speed > 215f) 0.19f else 0.21f
+                val sweptHit = sweptCollision(
+                    prevPlayerX, playerX, car.x, car.x, prevRelDz, newRelDz, hitWidth, 3.8f
+                )
+                if (crashTimer <= 0f && invulnTimer <= 0f && sweptHit) {
+                    val tierExtra = ((curTrack.difficultyTier - 1) * 1.5f).toInt()
+                    val rawDmg = (if (car.oncoming) 18 else 13) + tierExtra
+                    val heavyMitigation = if (bike.massKg >= 300f) 0.82f else 1.0f
+                    val dmg = (rawDmg * heavyMitigation * diff.damageMult).toInt().coerceAtLeast(6)
+                    hp = (hp - dmg).coerceAtLeast(0)
+                    crashTimer = 1.28f
+                    shakeAmp = 0.78f
+                    if (!s.calmMode) {
+                        hitStopTimer = 0.05f
+                        slowMoTimer = 0.65f
+                    }
+                    emitSparks(0.5f + (car.x - playerX) * 0.25f, 0.72f, 22, Color(0xFFFFAA33))
+                    sfx.playRashCrash()
+                    pushBanner(if (hp <= 0) "BIKE WRECKED!" else "IMPACT!", "-$dmg INTEGRITY", Color(0xFFFF4F42), 0.95f)
+                    trafficIt.remove()
+                    continue
+                }
+                val nearMissBand = (newRelDz < -1.5f && newRelDz > -10f) || (prevRelDz < -1.5f && prevRelDz > -10f)
+                if (!nearMissed && crashTimer <= 0f && nearMissBand && dx in 0.24f..0.48f && speed > 85f) {
+                    nearMissed = true
+                    raceNearMisses++
+                    val missCash = (25 * oddsMultiplier).toInt()
+                    raceCash += missCash
+                    nitroFuel = (nitroFuel + 0.13f).coerceAtMost(1f)
+                    if (speed > 125f && !s.calmMode && slowMoTimer < 0.12f) {
+                        slowMoTimer = 0.20f
+                        shakeAmp = max(shakeAmp, 0.12f)
+                    }
+                    sfx.playRashNearMiss()
+                    emitPopup("NEAR MISS", "+$$missCash", Color(0xFF5EE8FF))
+                }
+                trafficIt.set(car.copy(z = newZ, nearMissed = nearMissed))
             }
-            trafficIt.set(car.copy(z = newZ, nearMissed = nearMissed))
         }
 
         // Update Real-World Road Hazards (Potholes, Cattle, Pedestrians, Landslides, Barricades, Traffic Signals)
@@ -976,12 +1085,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         var upcomingHazardColor = Color(0xFFFFB74D)
         while (hazIt.hasNext()) {
             val hz = hazIt.next()
+            val prevDz = hz.z - prevPlayerZ
             val dz = hz.z - playerZ
             if (dz < -40f) {
                 hazIt.remove()
                 continue
             }
-            val hzOnSameBranch = hz.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || hz.branch == activeBranch
+            val hzOnSameBranch = hz.branch == RouteBranch.MAIN || hz.branch == activeBranch
             if (!hzOnSameBranch) {
                 continue
             }
@@ -997,7 +1107,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
             val nextPhase = (hz.signalPhase + rawDt) % 9.5f
             var triggered = hz.triggered
-            val dx = abs(playerX - nx)
+            val dx = sweptMinAbsX(prevPlayerX, playerX, hz.x, nx)
+            val crossedHazard = sweptCollision(
+                prevPlayerX, playerX, hz.x, nx, prevDz, dz, 1.05f, 2.6f
+            )
 
             val warnRange = (145f + (speed - 120f).coerceAtLeast(0f) * 0.65f).coerceAtMost(240f)
             if (!triggered && dz in 28f..warnRange && dz < upcomingHazardDist) {
@@ -1023,7 +1136,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            if (!triggered && dz in -2.6f..2.6f) {
+            if (!triggered && crossedHazard) {
                 when (hz.kind) {
                     RoadHazardKind.POTHOLE -> {
                         if (dx < 0.15f && playerY < 0.08f && crashTimer <= 0f) {
@@ -1408,7 +1521,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
             // Rival slammed into traffic on same branch = instant TAKEDOWN!
             val hitTraffic = simTraffic.any { t ->
-                (t.branch == RouteBranch.MAIN || rBranch == RouteBranch.MAIN || t.branch == rBranch) &&
+                (t.branch == RouteBranch.MAIN || t.branch == rBranch) &&
                     abs(t.z - newZ) < 4.5f && abs(t.x - newX) < 0.24f
             }
             if (hitTraffic && abs(dz) < 80f) {
@@ -1452,7 +1565,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             var swingAnim = (r.swingAnim - rawDt * 4f).coerceAtLeast(0f)
             var swingSide = r.swingSide
 
-            if (rSameBranch && crashTimer <= 0f && abs(dz) < 13f && abs(newX - playerX) < 0.66f) {
+            val sweptRivalContact = sweptCollision(
+                prevPlayerX, playerX, r.x, newX, r.z - prevPlayerZ, newZ - playerZ, 0.66f, 13f
+            )
+            if (rSameBranch && crashTimer <= 0f && sweptRivalContact) {
                 if (telegraph > 0f) {
                     telegraph -= rawDt
                     if (telegraph <= 0f) {
@@ -1476,7 +1592,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             // Gentle bike-to-bike rubbing sparks (only on same branch!)
-            if (rSameBranch && crashTimer <= 0f && abs(dz) < 3.6f && abs(newX - playerX) < 0.30f) {
+            if (rSameBranch && crashTimer <= 0f && sweptCollision(
+                    prevPlayerX, playerX, r.x, newX, r.z - prevPlayerZ, newZ - playerZ, 0.30f, 3.6f
+                )) {
                 val pushDir = if (playerX >= newX) 1f else -1f
                 playerX = (playerX + pushDir * 0.08f).coerceIn(-1.12f, 1.12f)
                 newX = (newX - pushDir * 0.08f).coerceIn(-1.12f, 1.12f)
@@ -1559,7 +1677,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 sfx.playRashSiren()
             }
             if (bustMeter >= 1f) {
-                finishFail("BUSTED", raceCash)
+                finishFail("BUSTED", raceCash, expectedEpoch)
                 return
             }
         } else {
@@ -1630,7 +1748,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         // Check Finish Line!
         if (!finishFlag && playerZ >= curTrack.lengthMeters) {
             finishFlag = true
-            completeRace(raceTime, raceTakedowns, raceNearMisses, raceCash, totalTakedowns, topSpeedEver)
+            completeRace(raceTime, raceTakedowns, raceNearMisses, raceCash, totalTakedowns, topSpeedEver, expectedEpoch)
             return
         }
 
@@ -1681,6 +1799,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
         // Drive live procedural motorcycle engine note & adaptive track-wise music
         val engineRpm = if (countdownTimer > 0f) (0.34f + (kotlin.math.sin(raceTime * 12f) * 0.12f)).coerceIn(0.22f, 0.55f) else rpm
+        preserveNavigableLaneAhead(playerZ)
         sfx.updateEngine(active = true, rpm = engineRpm, gear = gear, nitro = isNitro, inTunnel = effInTunnel, chopper = curHeatStars >= 2)
         val raceProgress = (playerZ / curTrack.lengthMeters.coerceAtLeast(1f)).coerceIn(0f, 1f)
         music.intensity = when {
@@ -1693,12 +1812,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         updateFx(rawDt)
         val sparksSnap = snapshotSparksIfDirty()
         val popupsSnap = snapshotPopupsIfDirty()
+        if (!isCurrentRaceSession(expectedEpoch, raceEpoch)) return
 
         _state.update {
             it.copy(
-                playerX = playerX,
-                playerZ = playerZ,
-                playerSpeed = speed,
+                playerX = playerX.safeClamp(-1.12f, 1.12f),
+                playerZ = playerZ.safeClamp(0f, curTrack.lengthMeters + 200f),
+                playerSpeed = speed.safeClamp(0f, 320f),
                 playerLean = lean,
                 leanDeg = lean * 46f,
                 playerY = playerY,
@@ -1926,30 +2046,35 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun spawnTraffic(playerZ: Float, diff: RashDifficulty = _state.value.difficulty): Boolean {
-        val maxCars = (9f * diff.trafficMult).toInt().coerceIn(6, 13)
-        if (simTraffic.size > maxCars) return false
-        val spawnZ = playerZ + 300f + Random.nextFloat() * 140f
+    private fun spawnTraffic(
+        playerZ: Float,
+        diff: RashDifficulty = _state.value.difficulty,
+        forceOncoming: Boolean = false,
+        forceAhead: Boolean = false
+    ): Boolean {
+        val maxCars = min(MAX_TRAFFIC, (9f * diff.trafficMult).toInt().coerceIn(6, 13))
+        if (simTraffic.size >= maxCars) return false
+        val oncomingCount = simTraffic.count { it.oncoming }
+        val sameWayCount = simTraffic.size - oncomingCount
+        if (oncomingCount >= MAX_ONCOMING_TRAFFIC && sameWayCount >= MAX_SAME_WAY_TRAFFIC) return false
+        if (forceOncoming && oncomingCount >= MAX_ONCOMING_TRAFFIC) return false
+        val spawnZ = if (forceAhead) {
+            playerZ + 320f + trafficRandom.nextFloat() * 140f
+        } else {
+            playerZ + 300f + trafficRandom.nextFloat() * 140f
+        }
         val spawnFork = simForks.firstOrNull { spawnZ >= (it.commitZ + 14f) && spawnZ <= (it.endZ - 24f) }
         val spawnBranch = if (spawnFork != null) {
-            if (activeBranch != RouteBranch.MAIN && Random.nextFloat() < 0.72f) activeBranch
-            else if (Random.nextBoolean()) RouteBranch.LEFT else RouteBranch.RIGHT
+            if (activeBranch != RouteBranch.MAIN && trafficRandom.nextFloat() < 0.72f) activeBranch
+            else if (trafficRandom.nextBoolean()) RouteBranch.LEFT else RouteBranch.RIGHT
         } else {
             RouteBranch.MAIN
         }
         // Never spawn an unavoidable traffic wall directly across a hazard on the same branch!
         if (simHazards.any { hz ->
-                (hz.branch == RouteBranch.MAIN || spawnBranch == RouteBranch.MAIN || hz.branch == spawnBranch) &&
+                (hz.branch == RouteBranch.MAIN || hz.branch == spawnBranch) &&
                     abs(hz.z - spawnZ) < 34f &&
                     hz.kind in BLOCKING_HAZARDS
-            }
-        ) {
-            return false
-        }
-        // Keep generous spacing from neighboring cars on the same branch so at least one clean lane is always open
-        if (simTraffic.any { t ->
-                (t.branch == RouteBranch.MAIN || spawnBranch == RouteBranch.MAIN || t.branch == spawnBranch) &&
-                    abs(t.z - spawnZ) < 42f
             }
         ) {
             return false
@@ -1957,37 +2082,60 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val maxSameWayStreak = 2
         val maxOncomingStreak = 3
         val oncoming = when {
+            forceOncoming -> true
+            sameWayCount >= MAX_SAME_WAY_TRAFFIC -> true
+            oncomingCount >= MAX_ONCOMING_TRAFFIC -> false
             trafficSameWayStreak >= maxSameWayStreak -> true
             trafficOncomingStreak >= maxOncomingStreak -> false
-            else -> Random.nextFloat() < 0.50f
+            else -> trafficRandom.nextFloat() < 0.50f
+        }
+        // Keep generous spacing from neighboring cars on the same branch and direction.
+        if (simTraffic.any { t ->
+                t.oncoming == oncoming &&
+                    (t.branch == RouteBranch.MAIN || t.branch == spawnBranch) &&
+                    abs(t.z - spawnZ) < TRAFFIC_MIN_SPACING_M
+            }
+        ) {
+            return false
         }
         val isLht = curTrack.isLeftHandTraffic
         // LHT (India, Japan, UK, Australia, HK, etc.): drive LEFT (-x), oncoming approaches RIGHT (+x).
         // RHT (USA, Europe, Mainland China, S. America, etc.): drive RIGHT (+x), oncoming approaches LEFT (-x).
         val laneX = if (oncoming) {
             if (isLht) {
-                if (Random.nextBoolean()) 0.24f else 0.64f
+                if (trafficRandom.nextBoolean()) 0.24f else 0.64f
             } else {
-                if (Random.nextBoolean()) -0.64f else -0.24f
+                if (trafficRandom.nextBoolean()) -0.64f else -0.24f
             }
         } else {
             if (isLht) {
-                if (Random.nextBoolean()) -0.64f else -0.24f
+                if (trafficRandom.nextBoolean()) -0.64f else -0.24f
             } else {
-                if (Random.nextBoolean()) 0.24f else 0.64f
+                if (trafficRandom.nextBoolean()) 0.24f else 0.64f
             }
         }
         val isUrbanTrack = curTrack.isUrban
-        val kind = if (isUrbanTrack && Random.nextFloat() < 0.48f) {
-            if (Random.nextBoolean()) TrafficKind.TAXI else TrafficKind.POLICE
+        val kind = if (isUrbanTrack && trafficRandom.nextFloat() < 0.48f) {
+            if (trafficRandom.nextBoolean()) TrafficKind.TAXI else TrafficKind.POLICE
         } else {
-            TrafficKind.entries[Random.nextInt(TrafficKind.entries.size)]
+            TrafficKind.entries[trafficRandom.nextInt(TrafficKind.entries.size)]
         }
         val carColor = when (kind) {
             TrafficKind.TAXI -> Color(0xFFF7B71D) // NYC Taxi Yellow
             TrafficKind.POLICE -> Color(0xFF14171E) // Police Cruiser Jet Black
-            else -> TRAFFIC_PALETTE[Random.nextInt(TRAFFIC_PALETTE.size)]
+            else -> TRAFFIC_PALETTE[trafficRandom.nextInt(TRAFFIC_PALETTE.size)]
         }
+        val candidate = TrafficCar(
+            id = nextTrafficId,
+            x = laneX,
+            z = spawnZ,
+            speed = if (oncoming) -(44f + trafficRandom.nextFloat() * 18f) else (48f + trafficRandom.nextFloat() * 22f),
+            oncoming = oncoming,
+            kind = kind,
+            color = carColor,
+            branch = spawnBranch
+        )
+        if (!canAddLaneObstacle(laneObstacleForTraffic(candidate))) return false
         if (oncoming) {
             trafficOncomingStreak++
             trafficSameWayStreak = 0
@@ -1995,19 +2143,47 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             trafficSameWayStreak++
             trafficOncomingStreak = 0
         }
-        simTraffic.add(
-            TrafficCar(
-                id = nextTrafficId++,
-                x = laneX,
-                z = spawnZ,
-                speed = if (oncoming) -(44f + Random.nextFloat() * 18f) else (48f + Random.nextFloat() * 22f),
-                oncoming = oncoming,
-                kind = kind,
-                color = carColor,
-                branch = spawnBranch
-            )
-        )
+        nextTrafficId++
+        simTraffic.add(candidate)
         return true
+    }
+
+    private fun currentLaneObstacles(): List<LaneObstacle> = buildList {
+        simTraffic.forEach { add(laneObstacleForTraffic(it)) }
+        simHazards.asSequence().filterNot { it.triggered }.mapNotNullTo(this, ::laneObstacleForHazard)
+    }
+
+    private fun canAddLaneObstacle(candidate: LaneObstacle): Boolean {
+        val startZ = candidate.z - 11f
+        val endZ = candidate.z + 11f
+        val routes = laneRoutesForWindow(startZ, endZ, simForks, RouteBranch.MAIN)
+        return hasNavigableLane(currentLaneObstacles() + candidate, startZ, endZ, routes)
+    }
+
+    /** Repairs a temporarily converged obstacle wall before the frame becomes visible. */
+    private fun preserveNavigableLaneAhead(playerZ: Float) {
+        val startZ = playerZ + 12f
+        val endZ = playerZ + 34f
+        val routes = laneRoutesForWindow(startZ, endZ, simForks, activeBranch)
+        while (true) {
+            val obstacles = currentLaneObstacles()
+            if (hasNavigableLane(obstacles, startZ, endZ, routes)) return
+
+            val leastBlockedLane = routes.flatMap { route ->
+                RASH_LANE_CENTERS.map { lane ->
+                    route to obstacles.filter { obstacle ->
+                        obstacle.z in startZ..endZ &&
+                            (obstacle.branch == RouteBranch.MAIN || obstacle.branch == route) &&
+                            abs(obstacle.x - lane) <= obstacle.clearance + 0.04f
+                    }
+                }
+            }.minByOrNull { it.second.size } ?: return
+            val obstacleToRemove = leastBlockedLane.second.firstOrNull() ?: return
+            when (obstacleToRemove.source) {
+                LaneObstacleSource.TRAFFIC -> simTraffic.removeAll { it.id == obstacleToRemove.id }
+                LaneObstacleSource.HAZARD -> simHazards.removeAll { it.id == obstacleToRemove.id }
+            }
+        }
     }
 
     private fun completeRace(
@@ -2016,8 +2192,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         nearMisses: Int,
         combatCash: Int,
         totalTakedowns: Int,
-        topSpeedEver: Int
+        topSpeedEver: Int,
+        expectedEpoch: Long = raceEpoch
     ) {
+        if (!isCurrentRaceSession(expectedEpoch, raceEpoch) || raceResultHandled) return
+        raceResultHandled = true
         val racersAhead = simRivals.count { !it.isCop && it.z > curTrack.lengthMeters }
         val place = (racersAhead + 1).coerceIn(1, curTrack.rivalCount + 1)
         val op = RashCatalog.operatorById(_state.value.selectedOperatorId)
@@ -2170,7 +2349,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         persistEconomy()
     }
 
-    private fun finishFail(reason: String, combatCash: Int) {
+    private fun finishFail(reason: String, combatCash: Int, expectedEpoch: Long = raceEpoch) {
+        if (!isCurrentRaceSession(expectedEpoch, raceEpoch) || raceResultHandled) return
+        raceResultHandled = true
         val curS = _state.value
         val prevProfile = curS.riderProfile
         val isBusted = reason == "BUSTED"
@@ -2349,7 +2530,15 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun performStrike() = performAttack(isKick = false)
 
     private fun performAttack(isKick: Boolean) {
+        val attackEpoch = raceEpoch
+        synchronized(simulationLock) {
+            performAttackLocked(isKick, attackEpoch)
+        }
+    }
+
+    private fun performAttackLocked(isKick: Boolean, attackEpoch: Long) {
         val s = _state.value
+        if (!isCurrentRaceSession(attackEpoch, raceEpoch)) return
         // Gate rapid mashing so every kick/punch plays a complete crisp extension & recoil arc!
         if (s.screen != RashScreen.RACE || s.overlay != RashOverlay.None || s.crashTimer > 0f || s.attackAnim > 0.28f) return
 
@@ -2484,10 +2673,21 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Navigation & Garage Actions ---
 
-    fun startRace(trackIndex: Int = _state.value.selectedTrackIndex) {
+    fun startRace(trackIndex: Int = _state.value.selectedTrackIndex) = synchronized(simulationLock) {
+        startRaceLocked(trackIndex)
+    }
+
+    private fun startRaceLocked(trackIndex: Int) {
         val safeIdx = trackIndex.coerceIn(0, RashCatalog.tracks.lastIndex)
         val targetTrack = RashCatalog.tracks[safeIdx]
         val curS = _state.value
+        val record = curS.trackRecords[safeIdx]
+        val unlocked = record?.unlocked == true || safeIdx == 0
+        if (!unlocked) {
+            sfx.playErrorSoft()
+            _state.update { it.copy(entryErrorMessage = "TRACK LOCKED: PLACE TOP 3 TO UNLOCK THE NEXT ROUTE") }
+            return
+        }
         val illegal = curS.riderProfile.licenseStatus == RashLicenseStatus.CONFISCATED
         val entryFee = RashStoryline.entryFeeCash(targetTrack, curS.riderProfile.licenseStatus, curS.cash)
         if (entryFee > 0 && curS.cash < entryFee) {
@@ -2497,6 +2697,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        raceEpoch += 1L
+        raceActorsDisabledForTest = false
+        trafficRandom = Random(raceTrafficSeed(raceEpoch, safeIdx))
+        raceResultHandled = false
         val postEntryCash = (curS.cash - entryFee).coerceAtLeast(0)
         if (entryFee > 0) {
             prefs.edit().putInt("cash", postEntryCash).apply()
@@ -2684,7 +2888,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             )
         )
 
-        // Generate authentic regional highway hazards across ALL 56 world circuits!
+        // Generate authentic regional highway hazards across ALL 56 world circuits (data-driven by RegionVisualPack)!
+        val pack = RashRegionPacks.forTrack(curTrack)
+        fun sanitizeHazard(kind: RoadHazardKind): RoadHazardKind {
+            if (kind == RoadHazardKind.CATTLE || kind == RoadHazardKind.DOG_PACK) {
+                if (!pack.allowIndianAssets && kind == RoadHazardKind.CATTLE) return RoadHazardKind.PEDESTRIAN
+                if (!pack.wildlifeKinds.contains(kind)) return RoadHazardKind.PEDESTRIAN
+            }
+            if (kind == RoadHazardKind.TRAFFIC_SIGNAL && !pack.allowRedTrafficSignals) return RoadHazardKind.ROADWORK_ZONE
+            return kind
+        }
         var hzId = 1
         var hzZ = 130f
         val endZ = curTrack.lengthMeters - 150f
@@ -2699,7 +2912,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val hasSpeedTrap = curTrack.traits.any {
                 it.label.contains("SPEED TRAP", true) || it.label.contains("NO LIMIT", true) || it.label.contains("SIGNALS", true)
             }
-            val kind = when {
+            val canHaveCattle = curTrack.worldRegion in setOf("INDIA", "AFRICA") ||
+                curTrack.country in setOf("INDIA", "TANZANIA", "KENYA", "S. AFRICA", "NAMIBIA", "ETHIOPIA", "NIGERIA", "MOROCCO", "EGYPT", "JORDAN", "BOLIVIA", "PERU", "COLOMBIA")
+            val canHaveDogPack = curTrack.country in setOf("VIETNAM", "THAILAND", "INDONESIA", "INDIA", "ROMANIA", "TURKEY", "NIGERIA", "EGYPT", "MOROCCO", "TANZANIA") || curTrack.worldRegion == "INDIA"
+            val kind = sanitizeHazard(when {
                 curTrack.worldRegion == "INDIA" -> when {
                     (hzId % 7 == 0) -> RoadHazardKind.SPEED_BREAKER
                     curTrack.biome.wetAsphalt && roll < 0.28f -> RoadHazardKind.WATER_PUDDLE
@@ -2712,15 +2928,20 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     else -> RoadHazardKind.BARRICADE
                 }
                 hasSpeedTrap && hzId % 5 == 0 -> RoadHazardKind.TRAFFIC_SIGNAL
-                hasWildlife && roll < 0.34f -> if (Random.nextBoolean()) RoadHazardKind.CATTLE else RoadHazardKind.DOG_PACK
+                hasWildlife && roll < 0.34f -> {
+                    val wildlife = pack.wildlifeKinds.filter { it != RoadHazardKind.PEDESTRIAN &&
+                        (it != RoadHazardKind.CATTLE || canHaveCattle) &&
+                        (it != RoadHazardKind.DOG_PACK || canHaveDogPack) }
+                    if (wildlife.isNotEmpty()) wildlife[Random.nextInt(wildlife.size)] else RoadHazardKind.PEDESTRIAN
+                }
                 curTrack.worldRegion == "AFRICA" -> when {
                     curTrack.isUrban && roll < 0.30f -> RoadHazardKind.TRAFFIC_SIGNAL
                     curTrack.isUrban && roll < 0.56f -> RoadHazardKind.BARRICADE
                     curTrack.isDesert && roll < 0.34f -> RoadHazardKind.LANDSLIDE
                     roll < 0.30f -> RoadHazardKind.POTHOLE
-                    roll < 0.56f -> RoadHazardKind.CATTLE
-                    roll < 0.74f -> RoadHazardKind.DOG_PACK
-                    roll < 0.88f -> RoadHazardKind.BARRICADE
+                    !curTrack.isUrban && !curTrack.isDesert && roll < 0.56f && canHaveCattle -> RoadHazardKind.CATTLE
+                    canHaveDogPack && roll < 0.68f -> RoadHazardKind.DOG_PACK
+                    roll < 0.82f -> RoadHazardKind.BARRICADE
                     else -> RoadHazardKind.STUNT_RAMP
                 }
                 curTrack.worldRegion == "S.AMER" -> when {
@@ -2728,14 +2949,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     curTrack.biome.weather == RashWeather.SNOW && roll < 0.38f -> RoadHazardKind.LANDSLIDE
                     curTrack.biome.wetAsphalt && roll < 0.32f -> RoadHazardKind.WATER_PUDDLE
                     roll < 0.32f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.58f -> RoadHazardKind.POTHOLE
-                    roll < 0.76f -> RoadHazardKind.CATTLE
-                    roll < 0.90f -> RoadHazardKind.SPEED_BREAKER
+                    roll < 0.52f -> RoadHazardKind.POTHOLE
+                    canHaveCattle && !curTrack.isUrban && roll < 0.70f -> RoadHazardKind.CATTLE
+                    roll < 0.84f -> RoadHazardKind.SPEED_BREAKER
                     else -> RoadHazardKind.ROADWORK_ZONE
                 }
                 curTrack.worldRegion == "OCEANIA" -> when {
                     (hzId % 7 == 0) -> RoadHazardKind.STUNT_RAMP
-                    curTrack.country in DOG_PACK_COUNTRIES && roll < 0.28f -> RoadHazardKind.DOG_PACK
                     curTrack.biome.wetAsphalt && roll < 0.32f -> RoadHazardKind.WATER_PUDDLE
                     roll < 0.30f -> RoadHazardKind.POTHOLE
                     roll < 0.56f -> RoadHazardKind.LANDSLIDE
@@ -2744,12 +2964,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     else -> RoadHazardKind.BARRICADE
                 }
                 curTrack.biome.weather == RashWeather.SNOW -> when {
+                    // No cattle on snow/blizzard tracks anywhere — replaced with landslide/ice hazards
                     (hzId % 8 == 0) -> RoadHazardKind.STUNT_RAMP
                     roll < 0.32f -> RoadHazardKind.LANDSLIDE
                     roll < 0.56f -> RoadHazardKind.POTHOLE
                     roll < 0.74f -> RoadHazardKind.OIL_SLICK
                     roll < 0.88f -> RoadHazardKind.BARRICADE
-                    else -> RoadHazardKind.CATTLE
+                    else -> RoadHazardKind.WATER_PUDDLE
                 }
                 curTrack.biome.isNight -> when {
                     (hzId % 5 == 0) -> RoadHazardKind.TRAFFIC_SIGNAL
@@ -2763,8 +2984,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     (hzId % 7 == 0) -> RoadHazardKind.STUNT_RAMP
                     roll < 0.32f -> RoadHazardKind.POTHOLE
                     roll < 0.56f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.74f -> RoadHazardKind.CATTLE
-                    roll < 0.88f -> RoadHazardKind.BARRICADE
+                    canHaveCattle && roll < 0.72f -> RoadHazardKind.CATTLE
+                    roll < 0.86f -> RoadHazardKind.BARRICADE
                     else -> RoadHazardKind.SPEED_BREAKER
                 }
                 curTrack.biome.wetAsphalt -> when {
@@ -2773,7 +2994,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     roll < 0.56f -> RoadHazardKind.OIL_SLICK
                     roll < 0.76f -> RoadHazardKind.POTHOLE
                     roll < 0.90f -> RoadHazardKind.ROADWORK_ZONE
-                    else -> RoadHazardKind.DOG_PACK
+                    else -> RoadHazardKind.PEDESTRIAN
                 }
                 else -> when {
                     (hzId % 6 == 0) -> RoadHazardKind.TRAFFIC_SIGNAL
@@ -2784,7 +3005,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     roll < 0.85f -> RoadHazardKind.OIL_SLICK
                     else -> RoadHazardKind.PEDESTRIAN
                 }
-            }
+            })
             fun addBranchHazard(branch: RouteBranch, hKind: RoadHazardKind) {
                 val hLaneX = when (hKind) {
                     RoadHazardKind.TRAFFIC_SIGNAL -> 0f
@@ -2806,24 +3027,27 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     RoadHazardKind.DOG_PACK -> (if (hLaneX < 0f) 0.55f else -0.55f)
                     else -> 0f
                 }
-                simHazards.add(
-                    RoadHazard(
-                        id = hzId++,
-                        kind = hKind,
-                        x = hLaneX,
-                        z = hzZ,
-                        vx = hVx,
-                        signalPhase = if (hKind == RoadHazardKind.TRAFFIC_SIGNAL) 1.0f else Random.nextFloat() * 9.5f,
-                        branch = branch
-                    )
+                val candidate = RoadHazard(
+                    id = hzId,
+                    kind = hKind,
+                    x = hLaneX,
+                    z = hzZ,
+                    vx = hVx,
+                    signalPhase = if (hKind == RoadHazardKind.TRAFFIC_SIGNAL) 1.0f else Random.nextFloat() * 9.5f,
+                    branch = branch
                 )
+                val obstacle = laneObstacleForHazard(candidate)
+                if (obstacle == null || canAddLaneObstacle(obstacle)) {
+                    simHazards.add(candidate)
+                    hzId++
+                }
             }
 
-            fun archHazard(arch: BranchArchetype): RoadHazardKind = when (arch) {
+            fun archHazard(arch: BranchArchetype): RoadHazardKind = sanitizeHazard(when (arch) {
                 BranchArchetype.DIRT_SHORTCUT -> when (hzId % 4) {
                     0 -> RoadHazardKind.STUNT_RAMP
                     1 -> RoadHazardKind.POTHOLE
-                    2 -> RoadHazardKind.CATTLE
+                    2 -> if (canHaveCattle) RoadHazardKind.CATTLE else RoadHazardKind.LANDSLIDE
                     else -> RoadHazardKind.LANDSLIDE
                 }
                 BranchArchetype.EXPRESS_TUNNEL -> when (hzId % 3) {
@@ -2847,7 +3071,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     else -> RoadHazardKind.STUNT_RAMP
                 }
                 BranchArchetype.MAIN_ARTERY -> kind
-            }
+            })
 
             val splitMouth = simForks.any { hzZ in (it.startZ - 20f)..(it.commitZ + 18f) }
             val insideFork = simForks.firstOrNull { hzZ in (it.commitZ + 18f)..(it.endZ - 32f) }
@@ -3553,6 +3777,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun stepSimulationForTest(dt: Float) {
         stepFrame(dt.coerceIn(0.006f, 0.032f))
+    }
+
+    internal fun disableRaceActorsForTest() = synchronized(simulationLock) {
+        raceActorsDisabledForTest = true
+        simRivals.clear()
+        simTraffic.clear()
+        simHazards.clear()
+        _state.update { it.copy(rivals = emptyList(), traffic = emptyList(), hazards = emptyList()) }
     }
 
     internal fun equipForTest(

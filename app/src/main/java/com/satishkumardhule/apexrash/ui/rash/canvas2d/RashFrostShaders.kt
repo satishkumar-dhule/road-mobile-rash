@@ -155,6 +155,20 @@ internal object RashFrostShaders {
         } else {
             null
         }
+
+        /**
+         * API 24-32 / shader-unavailable fallback: lightweight vertical sheen gradient.
+         * Keeps wet-asphalt readability without AGSL/runtime-shader dependency.
+         */
+        fun fallbackBrush(w: Float, h: Float, horizonY: Float, cold: Boolean): androidx.compose.ui.graphics.Brush {
+            val top = (h * horizonY).coerceIn(0f, h)
+            val tint = if (cold) Color(0x66AEEBFF) else Color(0x55D8E7F5)
+            return androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(Color.Transparent, tint.copy(alpha = 0.06f), tint, Color.Transparent),
+                startY = top,
+                endY = h
+            )
+        }
     }
 }
 

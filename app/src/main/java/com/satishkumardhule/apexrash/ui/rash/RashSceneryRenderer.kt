@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.satishkumardhule.apexrash.rash.GantrySignStyle
 import com.satishkumardhule.apexrash.rash.RashBiome
 import com.satishkumardhule.apexrash.rash.RashPropKind
 import com.satishkumardhule.apexrash.rash.RashTrack
@@ -43,11 +44,11 @@ private object SceneryDrawCache {
         startY = 0f,
         endY = 1f
     )
-    val rainCol0 = Color(0xFFC8D6E6).copy(alpha = 0.16f)
-    val rainCol1 = Color(0xFFDCE6F2).copy(alpha = 0.22f)
-    val rainCol2 = Color(0xFFEAF0F6).copy(alpha = 0.28f)
-    val snowCol = Color(0xFFEAF2F8).copy(alpha = 0.52f)
-    val dustCol = Color(0xFFD4B48C).copy(alpha = 0.22f)
+    val rainCol0 = Color(0xFFCAE9FF).copy(alpha = 0.24f)
+    val rainCol1 = Color(0xFFCAE9FF).copy(alpha = 0.32f)
+    val rainCol2 = Color(0xFFCAE9FF).copy(alpha = 0.40f)
+    val snowCol = Color(0xFFEAF6FF).copy(alpha = 0.55f)
+    val dustCol = Color(0xFFFFCF86).copy(alpha = 0.22f)
 
     private var lastSunColor: Color = Color.Unspecified
     private var lastSunAlpha: Float = -1f
@@ -77,6 +78,8 @@ internal fun DrawScope.drawParallaxVista(
     biome: RashBiome,
     tempPath: Path
 ) {
+    // Coastal/urban photo skyboxes already contain a real horizon; avoid drawing a second skyline.
+    if (track.isUrban && track.biome.hasOceanLeft) return
     val isSnow = biome.weather == RashWeather.SNOW
     val isDesert = track.isDesert
     val isUrban = track.isUrban
@@ -306,7 +309,8 @@ internal fun DrawScope.drawCornerChevron(
     screenY: Float,
     ppm: Float,
     side: Int,
-    tempPath: Path? = null
+    tempPath: Path? = null,
+    accent: Color = Color(0xFFFFD60A)
 ) {
     if (ppm < 1.2f) return
     val baseX = roadCenterX + side * 9.0f * ppm
@@ -333,7 +337,7 @@ internal fun DrawScope.drawCornerChevron(
     arrow.lineTo(baseX - dir * boardW * 0.28f, by - boardH * 0.15f)
     arrow.lineTo(baseX - dir * boardW * 0.04f, midY)
     arrow.close()
-    drawPath(arrow, Color(0xFFFFD60A))
+    drawPath(arrow, accent)
 }
 
 internal fun DrawScope.drawRoadsidePropMetric(
@@ -350,7 +354,9 @@ internal fun DrawScope.drawRoadsidePropMetric(
     highwayPoster: ImageBitmap? = null,
     tempPath: Path? = null,
     fogColor: Color = Color(0xFF5D6A80),
-    fogAlpha: Float = 0f
+    fogAlpha: Float = 0f,
+    allowIndianPosters: Boolean = false,
+    worldRegion: String = "USA"
 ) {
     val ppm = ppmBase * propScale
     if (ppm < 0.7f) return
@@ -484,6 +490,95 @@ internal fun DrawScope.drawRoadsidePropMetric(
             drawLine(darkG, Offset(baseX, baseY - h * 0.34f), Offset(baseX - armSide * 0.78f * ppm, baseY - h * 0.40f), aw * 0.88f, cap = StrokeCap.Round)
             drawLine(darkG, Offset(baseX - armSide * 0.78f * ppm, baseY - h * 0.40f), Offset(baseX - armSide * 0.78f * ppm, baseY - h * 0.64f), aw * 0.88f, cap = StrokeCap.Round)
         }
+        RashPropKind.ACACIA,
+        RashPropKind.EUCALYPTUS,
+        RashPropKind.BAMBOO,
+        RashPropKind.OLIVE_CYPRESS,
+        RashPropKind.SALTBUSH,
+        RashPropKind.KARST,
+        RashPropKind.BASALT -> {
+            val path = tempPath ?: SceneryDrawCache.fallbackPath
+            when (kind) {
+                RashPropKind.ACACIA -> {
+                    val h = 9.2f * ppm
+                    val trunk = mixFog(Color(0xFF6D4528))
+                    val leaves = mixFog(Color(0xFF526B32))
+                    drawLine(trunk, Offset(baseX, baseY), Offset(baseX - side * 0.35f * ppm, baseY - h), (0.42f * ppm).coerceAtLeast(1f))
+                    drawLine(trunk, Offset(baseX - side * 0.15f * ppm, baseY - h * 0.55f), Offset(baseX - side * 1.25f * ppm, baseY - h * 0.82f), (0.22f * ppm).coerceAtLeast(1f))
+                    drawLine(trunk, Offset(baseX - side * 0.18f * ppm, baseY - h * 0.72f), Offset(baseX + side * 1.0f * ppm, baseY - h * 0.92f), (0.20f * ppm).coerceAtLeast(1f))
+                    drawOval(leaves, Offset(baseX - 3.0f * ppm, baseY - h - 1.2f * ppm), Size(6.0f * ppm, 2.5f * ppm))
+                    drawOval(leaves.copy(alpha = 0.88f), Offset(baseX - 2.3f * ppm, baseY - h * 0.88f), Size(4.8f * ppm, 2.0f * ppm))
+                }
+                RashPropKind.EUCALYPTUS -> {
+                    val h = 12.8f * ppm
+                    drawLine(mixFog(Color(0xFF8A806C)), Offset(baseX, baseY), Offset(baseX + side * 0.25f * ppm, baseY - h), (0.52f * ppm).coerceAtLeast(1f))
+                    val leaf = mixFog(if (isNight) Color(0xFF31554B) else Color(0xFF668477))
+                    for (tier in 0..4) {
+                        val y = baseY - h * (0.38f + tier * 0.13f)
+                        val spread = (1.0f + tier * 0.22f) * ppm
+                        drawOval(leaf, Offset(baseX - spread * 1.6f, y - 0.75f * ppm), Size(spread * 1.5f, 1.45f * ppm))
+                        drawOval(leaf.copy(alpha = 0.86f), Offset(baseX + spread * 0.15f, y - 0.55f * ppm), Size(spread * 1.45f, 1.2f * ppm))
+                    }
+                }
+                RashPropKind.BAMBOO -> {
+                    val stalk = mixFog(Color(0xFF557A3A))
+                    for (stalkIdx in -2..2) {
+                        val x = baseX + stalkIdx * 0.68f * ppm
+                        val h = (8.0f + (stalkIdx + 2) % 3 * 1.2f) * ppm
+                        drawLine(stalk, Offset(x, baseY), Offset(x + side * 0.12f * ppm, baseY - h), (0.26f * ppm).coerceAtLeast(1f))
+                        for (joint in 1..3) {
+                            val y = baseY - h * joint / 4f
+                            drawLine(mixFog(Color(0xFFB9C77A)), Offset(x - 0.20f * ppm, y), Offset(x + 0.20f * ppm, y), (0.10f * ppm).coerceAtLeast(1f))
+                        }
+                    }
+                    drawLine(mixFog(Color(0xFF819B45)), Offset(baseX, baseY - 7.0f * ppm), Offset(baseX - side * 1.25f * ppm, baseY - 8.4f * ppm), (0.16f * ppm).coerceAtLeast(1f))
+                    drawLine(mixFog(Color(0xFF819B45)), Offset(baseX, baseY - 7.5f * ppm), Offset(baseX + side * 1.35f * ppm, baseY - 8.6f * ppm), (0.16f * ppm).coerceAtLeast(1f))
+                }
+                RashPropKind.OLIVE_CYPRESS -> {
+                    val h = 13.2f * ppm
+                    path.reset()
+                    path.moveTo(baseX, baseY - h)
+                    path.lineTo(baseX - 1.65f * ppm, baseY - h * 0.70f)
+                    path.lineTo(baseX - 1.05f * ppm, baseY - h * 0.68f)
+                    path.lineTo(baseX - 2.0f * ppm, baseY - h * 0.38f)
+                    path.lineTo(baseX - 1.15f * ppm, baseY - h * 0.40f)
+                    path.lineTo(baseX - 2.4f * ppm, baseY)
+                    path.lineTo(baseX + 2.4f * ppm, baseY)
+                    path.lineTo(baseX + 1.15f * ppm, baseY - h * 0.40f)
+                    path.lineTo(baseX + 2.0f * ppm, baseY - h * 0.38f)
+                    path.lineTo(baseX + 1.05f * ppm, baseY - h * 0.68f)
+                    path.lineTo(baseX + 1.65f * ppm, baseY - h * 0.70f)
+                    path.close()
+                    drawPath(path, mixFog(if (isNight) Color(0xFF17382C) else Color(0xFF315D3E)))
+                }
+                RashPropKind.SALTBUSH -> {
+                    val stem = mixFog(Color(0xFF756348))
+                    val leaf = mixFog(if (isNight) Color(0xFF62654A) else Color(0xFF9A9A68))
+                    for (branch in -2..2) {
+                        val x = baseX + branch * 0.52f * ppm
+                        val h = (2.2f + (2 - kotlin.math.abs(branch)) * 0.55f) * ppm
+                        drawLine(stem, Offset(baseX, baseY), Offset(x, baseY - h), (0.14f * ppm).coerceAtLeast(1f))
+                        drawCircle(leaf, (0.58f * ppm).coerceAtLeast(1f), Offset(x, baseY - h))
+                    }
+                }
+                RashPropKind.KARST, RashPropKind.BASALT -> {
+                    val rh = (if (kind == RashPropKind.KARST) 6.8f else 5.2f) * ppm
+                    val rw = rh * (if (kind == RashPropKind.KARST) 0.88f else 1.45f)
+                    path.reset()
+                    path.moveTo(baseX - rw * 0.52f, baseY)
+                    path.lineTo(baseX - rw * 0.28f, baseY - rh * 0.66f)
+                    path.lineTo(baseX - rw * 0.04f, baseY - rh)
+                    path.lineTo(baseX + rw * 0.16f, baseY - rh * 0.54f)
+                    path.lineTo(baseX + rw * 0.43f, baseY - rh * 0.84f)
+                    path.lineTo(baseX + rw * 0.55f, baseY)
+                    path.close()
+                    val rock = if (kind == RashPropKind.KARST) Color(0xFF9A8770) else Color(0xFF454C55)
+                    drawPath(path, mixFog(rock))
+                    drawLine(mixFog(if (kind == RashPropKind.KARST) Color(0xFFD0B99A) else Color(0xFF7B8794)), Offset(baseX - rw * 0.04f, baseY - rh), Offset(baseX + rw * 0.16f, baseY - rh * 0.54f), (0.15f * ppm).coerceAtLeast(1f))
+                }
+                else -> Unit
+            }
+        }
         RashPropKind.ROCK -> {
             val rh = MetricDims.ROCK_H * ppm
             val rw = rh * 1.65f
@@ -577,16 +672,32 @@ internal fun DrawScope.drawRoadsidePropMetric(
             val bx = baseX - bw * 0.5f
             val byTop = baseY - elev - bh
             drawRoundRect(mixFog(Color(0xFF14181F)), Offset(bx - 0.18f * ppmBase, byTop - 0.18f * ppmBase), Size(bw + 0.36f * ppmBase, bh + 0.36f * ppmBase), CornerRadius(0.22f * ppmBase, 0.22f * ppmBase))
-            val poster = if ((segIndex / 2) % 2 == 0) rallyPoster else highwayPoster
-            if (poster != null && bw >= 6f && bh >= 4f) {
-                drawImage(
-                    image = poster,
-                    dstOffset = IntOffset(bx.toInt(), byTop.toInt()),
-                    dstSize = IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1))
-                )
+            if (allowIndianPosters && worldRegion == "INDIA") {
+                val poster = if ((segIndex / 2) % 2 == 0) rallyPoster else highwayPoster
+                if (poster != null && bw >= 6f && bh >= 4f) {
+                    drawImage(
+                        image = poster,
+                        dstOffset = IntOffset(bx.toInt(), byTop.toInt()),
+                        dstSize = IntSize(bw.toInt().coerceAtLeast(1), bh.toInt().coerceAtLeast(1))
+                    )
+                } else {
+                    drawRect(mixFog(bbColor), Offset(bx, byTop), Size(bw, bh))
+                    drawRect(Color.White.copy(alpha = 0.78f * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.62f), Size(bw * 0.60f, bh * 0.16f))
+                }
             } else {
-                drawRect(mixFog(bbColor), Offset(bx, byTop), Size(bw, bh))
-                drawRect(Color.White.copy(alpha = 0.78f * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.62f), Size(bw * 0.60f, bh * 0.16f))
+                val (bgCol, accentCol, labelAlpha) = when (worldRegion.uppercase()) {
+                    "EUROPE" -> Triple(Color(0xFF1A2238), Color(0xFF2563EB), 0.90f)
+                    "ASIA" -> Triple(Color(0xFF1C1322), Color(0xFFE63946), 0.88f)
+                    "S.AMER" -> Triple(Color(0xFF1E2A14), Color(0xFF16A34A), 0.86f)
+                    "AFRICA" -> Triple(Color(0xFF261C10), Color(0xFFF59E0B), 0.88f)
+                    "OCEANIA" -> Triple(Color(0xFF0E2130), Color(0xFF06B6D4), 0.86f)
+                    else -> Triple(Color(0xFF171C26), Color(0xFF60A5FA), 0.84f)
+                }
+                drawRect(mixFog(bgCol), Offset(bx, byTop), Size(bw, bh))
+                drawRect(mixFog(accentCol).copy(alpha = 0.86f * (1f - fog)), Offset(bx, byTop), Size(bw, bh * 0.30f))
+                drawRect(Color.White.copy(alpha = labelAlpha * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.42f), Size(bw * 0.65f, bh * 0.14f))
+                drawRect(Color.White.copy(alpha = labelAlpha * 0.46f * (1f - fog)), Offset(bx + bw * 0.08f, byTop + bh * 0.62f), Size(bw * 0.44f, bh * 0.09f))
+                drawCircle(mixFog(accentCol).copy(alpha = 0.72f * (1f - fog)), bh * 0.22f, Offset(bx + bw * 0.84f, byTop + bh * 0.55f))
             }
             if (fog > 0.04f) {
                 drawRect(fogColor.copy(alpha = fog * 0.85f), Offset(bx, byTop), Size(bw, bh))
@@ -718,7 +829,10 @@ internal fun DrawScope.drawHighwayGantryMetric(
     screenY: Float,
     ppm: Float,
     accent: Color,
-    checkered: Boolean
+    checkered: Boolean,
+    routeCode: String? = null,
+    gantryStyle: GantrySignStyle = GantrySignStyle.GENERIC,
+    routeCodePrefix: String? = null
 ) {
     if (ppm < 0.7f) return
     val leftX = roadCenterX - 9.2f * ppm
@@ -777,13 +891,25 @@ internal fun DrawScope.drawHighwayGantryMetric(
         val panelH = (beamH * 0.64f).coerceAtLeast(1f)
         val panelY = beamBottomY - beamH * 0.66f
         val cornerR = 0.16f * ppm
-        // Beveled reflective highway sign panel with silver border & lane arrows
+        val (signTop, signBottom) = when (gantryStyle) {
+            GantrySignStyle.INTERSTATE -> Color(0xFF17643E) to Color(0xFF0D3B2B)
+            GantrySignStyle.US_ROUTE -> Color(0xFF245A8D) to Color(0xFF173856)
+            GantrySignStyle.NHAI, GantrySignStyle.SE_ASIA_TOLL -> Color(0xFF18744D) to Color(0xFF10452F)
+            GantrySignStyle.AUTOBAHN, GantrySignStyle.UK_A -> Color(0xFF17634B) to Color(0xFF0E3B30)
+            GantrySignStyle.SHUTO -> Color(0xFF215F80) to Color(0xFF123C56)
+            GantrySignStyle.SALIK -> Color(0xFF168C8C) to Color(0xFF075A61)
+            GantrySignStyle.AU_SHIELD -> Color(0xFF234F88) to Color(0xFF15315B)
+            GantrySignStyle.MERCOSUR -> Color(0xFF16704C) to Color(0xFF0F4934)
+            GantrySignStyle.GENERIC -> Color(0xFF1D7A52) to Color(0xFF0E442D)
+        }
+        val signBrush = Brush.verticalGradient(listOf(signTop, signBottom), panelY, panelY + panelH)
+        // Beveled reflective highway sign panel with pack-specific sign color and lane arrows
         withTransform({
             translate(left = midX - panelW * 0.5f, top = panelY)
             scale(scaleX = 1f, scaleY = panelH, pivot = Offset.Zero)
         }) {
             drawRoundRect(
-                SceneryDrawCache.gantrySignBrush,
+                signBrush,
                 Offset.Zero,
                 Size(panelW, 1f),
                 CornerRadius(cornerR, cornerR / panelH)
@@ -798,6 +924,21 @@ internal fun DrawScope.drawHighwayGantryMetric(
         )
         drawRect(Color.White.copy(alpha = 0.88f), Offset(midX - panelW * 0.34f, panelY + panelH * 0.30f), Size(panelW * 0.68f, panelH * 0.18f))
         drawRect(Color.White.copy(alpha = 0.65f), Offset(midX - panelW * 0.22f, panelY + panelH * 0.58f), Size(panelW * 0.44f, panelH * 0.14f))
+        val fullRouteCode = listOf(routeCodePrefix, routeCode)
+            .filterNot { it.isNullOrBlank() }
+            .joinToString("-")
+        if (fullRouteCode.isNotBlank()) {
+            // Compact route-code marker blocks preserve the prefix's regional identity without text rasterization.
+            val codeHash = fullRouteCode.fold(0) { acc, c -> acc + c.code }
+            val blocks = 3 + (codeHash % 3)
+            val bW = panelW * 0.10f
+            val gap = panelW * 0.03f
+            val startX = midX - ((blocks * bW + (blocks - 1) * gap) * 0.5f)
+            for (i in 0 until blocks) {
+                val bx = startX + i * (bW + gap)
+                drawRect(Color.White.copy(alpha = 0.78f), Offset(bx, panelY + panelH * 0.36f), Size(bW, panelH * 0.10f))
+            }
+        }
         drawCircle(accent, (0.24f * ppm).coerceAtLeast(1.2f), Offset(leftX + 0.8f * ppm, beamBottomY - beamH * 0.88f))
         drawCircle(accent, (0.24f * ppm).coerceAtLeast(1.2f), Offset(rightX - 0.8f * ppm, beamBottomY - beamH * 0.88f))
     }
