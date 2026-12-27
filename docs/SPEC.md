@@ -10,19 +10,19 @@
 
 ## 1. Product Vision & Visual Direction
 
-**Apex Rash** is a high-speed arcade-sim motorcycle combat racer set across 56 global circuits with a **radical Obsidian & Neon Cyberpunk** aesthetic.
+**Apex Rash** is a high-speed arcade-sim motorcycle combat racer set across 56 global circuits with a **gritty, grounded Realistic Motorsport** aesthetic (weathered wet asphalt, galvanized steel guardrails, sodium-vapor lamps, blue-hour dusk skies, concrete jersey barriers, and authentic tactical gear).
 
-- **Zero-scroll UI philosophy:** All primary screens (`HOME`, `TRACKS`, `GARAGE`, `PROFILE`, `RACE`) and overlays fit cleanly inside the viewport without vertical sprawl.
-- **UI grammar:** Chamfered `CutCornerShape` neon blades, floating micro-telemetry, crisp high-contrast inks, minimum `48.dp` interactive touch targets, and `>= 11.sp` readable label sizing where updated.
-- **Theme Palette (`ui/theme/Color.kt`):**
-  - Void / Surfaces: `RashVoid #04050B`, `RashSurface #090C18`, `RashSurfaceElevated #0F1426`, `RashSurfaceHighlight #161E38`
-  - Primary Accent: `RashMagenta #FF2A85` (`RashAmber` / `RashHotOrange` aliased to magenta)
-  - Speed / Nitro / Telemetry: `RashCyan #00F0FF`
-  - Secondary Holo Glow: `RashViolet #9D4EDD`
-  - Economy / Overdrive / Bosses: `RashGold #FFD23F`
-  - Safe / Owned / GO!: `RashGreen #28FF9E`
-  - Danger / Police / Apex Tier: `RashCrimson #FF1E42`
-  - Typography Ink: `TextPrimary #F5FAFF`, `TextSecondary #C4D6EE`, `TextMuted #8EA3C2`
+- **Zero-scroll UI philosophy:** All primary screens (`HOME`, `TRACKS`, `GARAGE`, `PROFILE`, `RACE`, `STUDIO_3D`) and overlays fit cleanly inside the viewport without vertical sprawl.
+- **UI grammar:** Chamfered `CutCornerShape` brushed-steel/carbon panels, high-contrast telemetry inks, minimum `48.dp` interactive touch targets, and `>= 11.sp` readable label sizing where updated.
+- **Theme Palette (`ui/theme/Color.kt` — legacy symbol names preserved for zero-break compatibility):**
+  - Void / Surfaces: `RashVoid #0B0D10`, `RashSurface #12161C`, `RashSurfaceElevated #191F28`, `RashSurfaceHighlight #232B36`, `RashBorder #364252`
+  - Primary Racing Amber / Burnt Orange: `RashMagenta #E8741E` (`RashAmber` / `RashHotOrange` / `RashEmber` aliased)
+  - Tactical Steel Blue / Xenon Telemetry: `RashCyan #53A9DB`
+  - Brushed Gunmetal / Slate: `RashViolet #6E7F94`
+  - Road-Line Amber / Championship Brass: `RashGold #E5B23A`
+  - Signal Emerald / Ready: `RashGreen #2FB377`
+  - Brake-Light / Siren Red: `RashCrimson #D9303E`
+  - Typography Ink: `TextPrimary #F2F5F9`, `TextSecondary #C5CFD9`, `TextMuted #8E9CAD`
 
 ---
 
@@ -32,12 +32,12 @@ Navigation is managed via `RashScreen` enum state in `RashViewModel` (with `Back
 
 | Screen | Purpose & Key Elements |
 |---|---|
-| `HOME` | Full-bleed animated cyberpunk highway title screen with scrolling 3D cyan/magenta synth grid, colossal sliced synth-sun, sweeping sky lasers, skyscraper canyons, diagonal cyber rain, hovering hero bike with wet-floor reflection, chromatic-glitch `APEX RASH` wordmark, floating micro-stats, **5-tier chamfered difficulty selector**, angled `RACE` CTA blade, and 4 icon navigation docks. |
+| `HOME` | Full-bleed animated blue-hour dusk wet-asphalt highway screen with misty ridge & city silhouettes, warm sodium streetlamps, double-amber center divider, dashed white lanes, galvanized steel guardrails, fine natural rain, grounded hero bike shadow & damp reflection, clean metallic `APEX RASH` wordmark, floating micro-stats, **5-tier difficulty selector**, primary `RACE` launch button, and 5 quick-dock actions (`3D`, `GARAGE`, `TRACKS`, `PROFILE`, `SETTINGS`). |
 | `TRACKS` | Interactive global world map & circuit selector across 56 circuits in 7 regions (`USA`, `INDIA`, `EUROPE`, `ASIA`, `S.AMER`, `AFRICA`, `OCEANIA`), showing difficulty badge (`tracks_difficulty_badge`), LHT/RHT driving side, speed unit (`MPH` / `KM/H`), surface/weather traits, boss indicators, and illegal-race entry fees when license is confiscated. |
-| `GARAGE` | Zero-scroll loadout showroom for **10 vehicles**, **5 operators**, **3 melee weapons**, and **3 upgrade tracks** (`Engine`, `Armor`, `Nitro`, levels `0..5`). Uses `SHOWROOM_STAGE_AGSL` on API 33+. |
+| `GARAGE` | Zero-scroll loadout showroom for **10 vehicles**, **5 operators**, **3 melee weapons**, and **3 upgrade tracks** (`Engine`, `Armor`, `Nitro`, levels `0..5`). Uses concrete-bay `SHOWROOM_STAGE_AGSL` on API 33+. |
 | `PROFILE` | Career dossier, editable rider name, story chapter progression (Acts I–V), license status (`ACTIVE` / `PROBATION` / `CONFISCATED`), penalty points, license reinstatement, win streak, daily bounty, and recent race log. |
-| `RACE` | Live perspective highway renderer (`ApexRashCanvas`) with cyber-visor HUD, viewport corner L-brackets, priority event pill strip, live `DRIFT`/`BURST!` charge bar, customizable mobile controls, optional minimap, and overlays (`Paused`, `Settings`, `Controls`, plus interactive spherical-orbit 3D end-race showcases on `RaceFinish` (`victory_3d_scene`) and `RaceFail` (`busted_illustration` / `wrecked_3d_scene`)). |
-| `STUDIO_3D` | Full-screen **3D Arena & All-Angles Inspector** (1-tap from Home `3D` dock & Garage `3D` button): live rigged `cyber_rider.glb` with crossfaded skeletal animations, **360° spherical orbit + pinch-to-zoom camera** with 6 presets (`360°`, `FRONT`, `SIDE`, `BACK`, `TOP`, `LOW`), camera-relative virtual joystick, real-world rigid-body physics, OBB cop-car collisions, explosive nitro drums, autonomous patrol ram drone, ballistic raycast gunfire, and 7 playable combat/emote actions (`PUNCH`, `KICK`, `SLASH`, `SHOOT`, `ROLL`, `JUMP`, `WAVE`) plus `HIT TEST` & `RESET`. |
+| `RACE` | Live perspective highway renderer (`ApexRashCanvas`) with subtle brushed-steel corner sightlines, priority event pill strip, live `DRIFT`/`BURST!` charge bar, customizable mobile controls, optional minimap, and overlays (`Paused`, `Settings`, `Controls`, plus interactive spherical-orbit 3D end-race showcases on `RaceFinish` (`victory_3d_scene`) and `RaceFail` (`busted_illustration` / `wrecked_3d_scene`)). |
+| `STUDIO_3D` | Full-screen **3D Tactical Test-Pad Arena & All-Angles Inspector** (1-tap from Home `3D` dock & Garage `3D` button): live rigged `cyber_rider.glb` on a weathered asphalt courtyard with concrete jersey barriers, **360° spherical orbit + pinch-to-zoom camera** with 6 presets (`360°`, `FRONT`, `SIDE`, `BACK`, `TOP`, `LOW`), camera-relative virtual joystick, **Earth gravity (`g = -9.81 m/s²`)** rigid-body physics, OBB cop-car collisions, industrial crimson fuel drums, olive/steel cargo crates, road barricades, warm brass raycast gunfire, and 7 playable combat/emote actions (`PUNCH`, `KICK`, `SLASH`, `SHOOT`, `ROLL`, `JUMP`, `WAVE`) plus `HIT TEST` & `RESET`. |
 
 ---
 
@@ -47,11 +47,11 @@ Navigation is managed via `RashScreen` enum state in `RashViewModel` (with `Back
 
 | Tier Key | UI Label | AI Speed | Damage | Traffic | Cop Heat | Payout | Accent |
 |---|---|---|---|---|---|---|---|
-| `CHILL` | `CHILL` | `0.80×` | `0.68×` | `0.78×` | `0.65×` | `0.85×` | `#28FF9E` |
-| `STREET` | `PRO` | `1.00×` | `1.00×` | `1.00×` | `1.00×` | `1.00×` | `#00F0FF` |
-| `OVERDRIVE` | `HARD` | `1.11×` | `1.24×` | `1.18×` | `1.28×` | `1.35×` | `#FFD23F` |
-| `CYBER` | `ELITE` | `1.21×` | `1.50×` | `1.30×` | `1.55×` | `1.75×` | `#FF2A85` |
-| `NIGHTMARE` | `APEX` | `1.31×` | `1.85×` | `1.45×` | `1.85×` | `2.35×` | `#FF1E42` |
+| `CHILL` | `CHILL` | `0.80×` | `0.68×` | `0.78×` | `0.65×` | `0.85×` | `#2FB377` |
+| `STREET` | `PRO` | `1.00×` | `1.00×` | `1.00×` | `1.00×` | `1.00×` | `#53A9DB` |
+| `OVERDRIVE` | `HARD` | `1.11×` | `1.24×` | `1.18×` | `1.28×` | `1.35×` | `#E5B23A` |
+| `CYBER` | `ELITE` | `1.21×` | `1.50×` | `1.30×` | `1.55×` | `1.75×` | `#E8741E` |
+| `NIGHTMARE` | `APEX` | `1.31×` | `1.85×` | `1.45×` | `1.85×` | `2.35×` | `#D9303E` |
 
 ### 3.2 Vehicle Physics & Handling (`RashViewModel.kt`)
 
@@ -71,24 +71,20 @@ Navigation is managed via `RashScreen` enum state in `RashViewModel` (with `Back
   - Dynamic spawning ahead capped at 8 active canisters; spacing scales with difficulty (`CHILL 125m`, `PRO 150m`, `HARD 175m`, `ELITE 195m`, `APEX 215m`).
   - Fuel restored per pickup: `CHILL +42%`, `PRO +36%`, `HARD +32%`, `ELITE +28%`, `APEX +25%`, plus `+$20 × oddsMultiplier` bonus cash.
   - Generous collection envelope (`dz ∈ [-5.5, 6.5]m`, `dx < 0.34`) with subtle magnetic pull inside `16m`.
-  - Rendered depth-sorted (`DEPTH_PICKUP = 6`) as floating bobbing metallic capsules with a cyan vertical hologram beacon shaft, pulsing ground halo ring, plasma core stripe, and magenta end-caps.
-  - Low-fuel cue: `RashNitroBoostButton` switches label from `NITRO` to **`FIND N₂O`** in magenta when fuel `< 10%`.
+  - Rendered depth-sorted (`DEPTH_PICKUP = 6`) as floating bobbing anodized steel & blue N₂O bottles with brass valve caps, gunmetal base collars, grounded contact shadows, and subtle pulsing ground target rings.
+  - Low-fuel cue: `RashNitroBoostButton` switches label from `NITRO` to **`FIND N₂O`** in racing amber when fuel `< 10%`.
 
-### 3.4 Coincidences & Weighted Odds System (`CoincidenceKind`)
+### 3.4 Dynamic Highway Dispatch Events (`CoincidenceKind`)
 
-Every `8.5–18.5s` during live racing (difficulty-weighted), the simulation performs a weighted random roll across 7 highway coincidences, displaying real odds and payout multiplier on both the event banner and the live `coincidence_odds_pill` HUD badge:
+Every `10.5–23s` during live racing (difficulty-weighted), the simulation dispatches one of 3 grounded highway events (casino odds percentages, jackpots, cash spills, and stray gunfire raids were dropped to preserve realistic motorsport immersion):
 
-| Event | Advertised Odds | Cash Mult | Duration | Live Gameplay Effect |
+| Event | Weight | Cash Mult | Duration | Live Gameplay Effect |
 |---|---|---|---|---|
-| `TRAFFIC_SURGE` | `20%` | `1.25×` | `8.0s` | Spawns 3 staggered traffic cars immediately ahead. |
-| `NITRO_CACHE` | `18%` | `1.15×` | `7.5s` | Drops a cluster of 4 glowing nitro canisters ahead. |
-| `COP_AMBUSH` | `15%` | `1.50×` | `10.5s` (`+2s` tier ≥ 3) | Raises `copHeat ≥ 0.68`, dispatches radio warning, repositions interceptors flanking the player. |
-| `SLIP_WAVE` | `14%` | `1.35×` | `7.5s` | Grants an immediate `+14 mph` green-wave boost. |
-| `GUNFIRE_RAID` | `12%` | `1.65×` | `9.0s` (`+2s` tier ≥ 3) | Raises `copHeat ≥ 0.45`, triggers rapid highway gunfire cadence (`1.8–3.7s`). |
-| `CASH_CONVOY` | `11%` | `1.40×` | `7.0s` | Armored convoy spill awards instant `$85–$164` bonus cash. |
-| `JACKPOT_ODDS` | `10%` | `2.00×` | `11.0s` | Doubles eligible cash rewards and drops 2 bonus nitro cells. |
+| `TRAFFIC_SURGE` (`RUSH TRAFFIC`) | `40%` | `1.25×` | `8.5s` | Spawns 3 staggered traffic cars immediately ahead. |
+| `COP_AMBUSH` (`PURSUIT UNIT`) | `35%` | `1.50×` | `10.5s` (`+2s` tier ≥ 3) | Raises `copHeat ≥ 0.68`, dispatches radio warning, repositions interceptors flanking the player. |
+| `NITRO_CACHE` (`FUEL DROP`) | `25%` | `1.15×` | `7.5s` | Drops 3 blue steel N₂O canisters ahead along the active route. |
 
-> **Note:** `oddsMultiplier` currently scales live race payouts from drift bursts, slingshots, near misses, hazard dodges, stunt ramps, pickup bonuses, takedowns, and bullet-whiz evades.
+> **Note:** Active payout multipliers scale drift bursts, slingshots, near misses, hazard dodges, stunt ramps, pickup bonuses, takedowns, and close-call evades.
 
 ### 3.5 Adaptive AI (Slow-Player Speed Matching)
 
@@ -100,10 +96,10 @@ Every `8.5–18.5s` during live racing (difficulty-weighted), the simulation per
 
 - **2 active interceptors** (`INTERCEPTOR-1`, `INTERCEPTOR-2`) spawn on every race and flank both sides of the player; wrecked cops respawn back into the chase while `copHeat >= 0.22f`.
 - **Heat escalation:** 3-star heat (`>= 0.22` ★, `>= 0.48` ★★, `>= 0.80` ★★★) with dispatch radio callouts, red/blue siren pulses, `bustMeter` pressure when boxed in, helicopter volumetric searchlight at 2+ stars, and **`PURSUIT EVADED! +$140`** bonus when escaping.
-- **Periodic Gunshots (`BulletTracer`):**
-  - Triggered during active pursuit (`copHeat >= 0.22f` or `COP_AMBUSH`: every `3.6–7.4s`), `GUNFIRE_RAID` (`1.8–3.7s`), or occasional stray encounters near patrolling cops (`8.0–14.5s`).
-  - Fires from left/right flank toward the player lane with neon outer bloom + white-hot ballistic tracer line, radial muzzle-flash flare, `gunfire_alert_pill` (`INCOMING FIRE!`), and edge flash (softened/suppressed in `calmMode`).
-  - Hit chance scales by mode/difficulty (`12%` in Calm Mode, `16%` stray, `24%×` pursuit, `30%×` raid). Hits deal `5–16 HP` (mitigated for heavy bikes ≥ 300 kg, never directly killing to 0 HP) with shake/sparks; evaded shots award `BULLET WHIZ!` bonus cash (`+$35 × oddsMultiplier`).
+- **Rare Pursuit Warning Shots (`BulletTracer`):**
+  - Triggered strictly during active high-heat police chases (`copHeat >= 0.45f` or `COP_AMBUSH`: every `5.8–10.6s`). Random non-pursuit gunfire raids have been removed.
+  - Fires from left/right flank toward the player lane with warm brass ballistic tracer streak, muzzle-flash flare, `gunfire_alert_pill` (`WARNING SHOTS!`), and subtle edge flash (softened/suppressed in `calmMode`).
+  - Hit chance scales by mode/difficulty (`10%` in Calm Mode, `22%×` pursuit). Hits deal `5–15 HP` (mitigated for heavy bikes ≥ 300 kg, never directly killing to 0 HP); evaded shots award `CLOSE CALL!` bonus cash (`+$35 × oddsMultiplier`).
 
 ### 3.7 Combat & Multi-Path Circuits
 
@@ -151,27 +147,27 @@ Every `8.5–18.5s` during live racing (difficulty-weighted), the simulation per
 
 ### 5.2 Visual Modules (`ui/rash/` & `ui/rash/canvas2d/`)
 
-- **`ApexRashCanvas.kt`:** Zero-allocation `DepthQueue` (`DEPTH_PROP=0, DEPTH_CHEVRON=1, DEPTH_GANTRY=2, DEPTH_CAR=3, DEPTH_RIVAL=4, DEPTH_HAZARD=5, DEPTH_PICKUP=6`) with inverse-perspective road projection, obsidian-indigo tarmac, glowing cyan (left) & magenta (right) LED edge rails with bloom halos, synth-grid pulse lines, neon-capped guardrails, bullet tracer renderer, and muzzle flashes.
-- **`RashRenderShaders.kt` (API 33+ AGSL):** `ROAD_PBR_AGSL` (wet-mirror neon reflections & traveling grid pulse), `FILMIC_POST_AGSL` (chromatic halation, subtle scanlines, shadow crush), `SHOWROOM_STAGE_AGSL` (studio glass showroom).
+- **`ApexRashCanvas.kt`:** Zero-allocation `DepthQueue` (`DEPTH_PROP=0, DEPTH_CHEVRON=1, DEPTH_GANTRY=2, DEPTH_CAR=3, DEPTH_RIVAL=4, DEPTH_HAZARD=5, DEPTH_PICKUP=6`) with inverse-perspective road projection, natural biome skybox presentation (subtle neutral horizon vignette only — purple/magenta wash removed), weathered asphalt tones, painted white shoulder & dashed lane dividers, double solid centerlines (amber/white per region), galvanized steel guardrails with amber/white reflectors, tar expansion seams, warm brass bullet tracers, and muzzle flashes.
+- **`RashRenderShaders.kt` (API 33+ AGSL):** `ROAD_PBR_AGSL` (aggregate asphalt micro-grain, tar crack seams, rubbered tire tracks, Schlick Fresnel rain puddle sky/sun/sodium-lamp reflections), `FILMIC_POST_AGSL` (subtle natural vignette, optical nitro/redline edge glow, photographic dither), `SHOWROOM_STAGE_AGSL` (dark sealed concrete bay with warm/cool overhead softboxes).
 - **`RashFrostShaders.kt`:** Native GPU blur (API 31+) & wet/frost shimmer shader (API 33+).
-- **`RashAtmosphericOptics.kt`:** Neon twilight aerial haze and dual-tone speed optic-flow streaks (starting above `78 mph`, intensified on nitro).
-- **`RashTrailBuffer.kt`:** Triple-layer electric cyan/magenta/violet ribbon trails.
-- **`RashSceneryRenderer.kt` & `RashCityFacade2D.kt`:** Colossal sliced synth-sun, diagonal neon sky lasers, skyline silhouettes, glowing windows, cyan/magenta parallax rain across tracks.
-- **`RashVisorImpactFX.kt` & `RashCockpitOverlay.kt`:** Chopper searchlight, debris bursts, visor rain droplets, progressive shattered visor cracks, crash chromatic split, slow-mo cinema bars, cyan/magenta minimap frame.
+- **`RashAtmosphericOptics.kt`:** Natural twilight/daylight aerial haze and subtle neutral aerodynamic speed streaks (starting above `78 mph`, intensified on nitro).
+- **`RashTrailBuffer.kt`:** Realistic brake-red taillight, amber exhaust, and cool airflow ribbon trails.
+- **`RashSceneryRenderer.kt` & `RashCityFacade2D.kt`:** Natural atmospheric low sun/moon disc with Mie haze, mountain/mesa/city silhouettes, authentic glass & art-deco limestone high-rise photography (`img_facade_cyber.webp` removed), warm tungsten & cool office windows, and cool-white translucent parallax rain.
+- **`RashVisorImpactFX.kt` & `RashCockpitOverlay.kt`:** Chopper searchlight, debris bursts, translucent visor rain droplets, progressive shattered visor cracks, crash split, slow-mo cinema bars, carbon/steel TFT race dash with green/amber/red MotoGP shift lights, and brushed-steel minimap frame.
 
 ### 5.3 Interactive 3D Engine, Physics Arena & End-Race Scenes (`ui/rash/scene3d/` & `assets/models/`)
 
-- **`RashPlayer3DView.kt` (`RashScreen.STUDIO_3D`):** Full-screen OpenGL ES 2.0 interactive 3D Arena using separate static (`staticBuf`) and zero-allocation dynamic (`dynamicBuf`) vertex buffers for smooth 60 FPS playback:
+- **`RashPlayer3DView.kt` (`RashScreen.STUDIO_3D`):** Full-screen OpenGL ES 2.0 interactive 3D tactical courtyard using separate static (`staticBuf`) and zero-allocation dynamic (`dynamicBuf`) vertex buffers for smooth 60 FPS playback:
+  - Weathered damp asphalt deck with concrete expansion joints, painted amber bay markings, concrete jersey perimeter barriers, olive/steel cargo crates, industrial crimson steel fuel drums, road barricades, and overhead floodlight poles.
   - Spherical 360° drag orbit (yaw unlimited, pitch `-6°..+82°`) + two-finger pinch-to-zoom (`1.85m..9.6m`) + 6 spring-damped angle presets (`360°`, `FRONT`, `SIDE`, `BACK`, `TOP`, `LOW`).
   - Camera-relative left-thumb joystick, right-thumb combat action deck (`PUNCH`, `KICK`, `SLASH`, `SHOOT`, `ROLL`, `JUMP`, `WAVE`), `HIT TEST`, `RESET`, and live telemetry (`ACT`, `m/s`, `YAW°/PITCH°`, `COL`, `HIT`).
-  - Dynamic point-light bursts for muzzle flash, melee impacts, hit reactions, explosive nitro barrels, and red/blue cop strobes.
-- **`RashPlayer3DPhysics.kt`:** Real-world rigid-body physics & collision world (`g = -15.5 m/s²`, ground/wall restitution, friction, hit-stop, camera trauma shake):
+  - Grounded lighting: warm overhead floodlight key + cool night sky fill + authentic police cruiser red/blue strobes + fiery muzzle/blast flash bursts.
+- **`RashPlayer3DPhysics.kt`:** Real-world Earth rigid-body physics & collision world (**`g = -9.81 m/s²`**, athletic jump `4.9 m/s`, sprint `4.8 m/s`, roll `6.4 m/s`, restitution, friction, hit-stop, camera trauma shake):
   - Solid **OBB collision & hood/roof parkour support** against both real `patrol_cop.glb` interceptors.
-  - **9 dynamic props:** 4 armored steel crates, 3 explosive nitro barrels (chain-reaction radial shockwave blasts!), 2 road barricades with linear bounce, tumbling angular spin, prop-to-prop elastic collisions, and player pushing.
-  - **Autonomous patrol ram drone** that weaves/charges the player and reacts to punches, kicks, slashes, shots, and blasts.
-  - **Ballistic raycast gunfire** (`Tracer3D`) + **96 pooled 3D spark particles** (`Spark3D`).
+  - **9 dynamic props:** 4 olive/steel cargo crates, 3 explosive crimson fuel drums (chain-reaction radial shockwave blasts), 2 road barricades with linear bounce, tumbling angular spin, prop-to-prop elastic collisions, and player pushing (sci-fi floating drone removed).
+  - **Warm brass ballistic raycast gunfire** (`Tracer3D`) + **96 pooled metallic spark & concrete dust particles** (`Spark3D`).
   - **13-state action machine** crossfading `cyber_rider.glb`'s embedded clips (`Idle_Sword`, `Run`, `Roll`, `Punch_Left/Right`, `Kick_Left/Right`, `Sword_Slash`, `Gun_Shoot`, `HitRecieve`, `Death`, `Wave`).
-- **`RashScene3DView.kt`:** Hardware-accelerated OpenGL ES 2.0 `GLSurfaceView` embedded in **`BUSTED`** (`174.dp`, `testTag("busted_illustration")`), **`WRECKED`** (`174.dp`, `testTag("wrecked_3d_scene")`), and **`VICTORY`** (`126.dp`, `testTag("victory_3d_scene")`) modals with **full spherical orbit (yaw + pitch `4°..78°` + pinch-to-zoom)**, Blinn-Phong + Fresnel rim lighting, dual dynamic point lights, `calmMode` softening, preview fallback, and safe `DisposableEffect` pause.
+- **`RashScene3DView.kt`:** Hardware-accelerated OpenGL ES 2.0 `GLSurfaceView` embedded in **`BUSTED`** (`174.dp`, `testTag("busted_illustration")`), **`WRECKED`** (`174.dp`, `testTag("wrecked_3d_scene")`), and **`VICTORY`** (`126.dp`, `testTag("victory_3d_scene")`) modals with **full spherical orbit (yaw + pitch `4°..78°` + pinch-to-zoom)**, Blinn-Phong + Fresnel rim lighting, warm tungsten/cool-moonlight lighting on `VICTORY`, authentic red/blue strobe on `BUSTED`, flickering fire on `WRECKED`, `calmMode` softening, preview fallback, and safe `DisposableEffect` pause.
 - **`RashGlbLoader.kt`:** Pure-Kotlin, zero-dependency glTF 2.0 `.glb` parser & real-time skeletal animation engine (`SkinnedGlbAsset` + binary-searched keyframes + `slerp` crossfade blending + 4-joint linear blend skinning + interleaved `byteStride` + linear→sRGB + material overrides + `minY → 0` grounding).
 - **Bundled CC0-1.0 Public-Domain Assets (`app/src/main/assets/models/`, see `ATTRIBUTION.md` — zero copyrighted/ripped third-party game assets):**
   - `cyber_rider.glb` (~708 KB, Quaternius Cyberpunk Game Kit `Character`, 7,520 tris, 25-joint rig, 22 embedded clips, scaled `1.24×`).
@@ -190,7 +186,7 @@ Every `8.5–18.5s` during live racing (difficulty-weighted), the simulation per
 ### 6.2 Mobile Controls & Accessibility
 
 - **Steering modes:** `JOYSTICK` (`FLOATING` / `FIXED`, optional pull-down brake), `BUTTONS` (dual left/right pads), `TILT` (hardware `SensorManager` remapped exclusively via `DisplayManager` rotation, zero-calibration tap button, invert toggle).
-- **Presets:** `PRO STICK`, `ARCADE PADS`, `GYRO TILT`, `LEFTY PRO` (handedness mirror).
+- **Presets:** `PRO STICK`, `THUMB PADS`, `GYRO TILT`, `LEFTY PRO` (handedness mirror).
 - **Fine tuning:** Sensitivity (`0.60–1.65`), deadzone (`0.00–0.22`), control scale (`0.80–1.25`), HUD opacity (`0.45–1.00`), vertical offsets for steer/action decks, road drag toggle.
 - **Comfort & Accessibility:** `calmMode` (reduces flashes, shake, lightning, visor cracks, chromatic split, gunfire hit odds), separate toggles/sliders for SFX, Engine, Music, and Haptics, `testTag` annotations on interactive controls, and `contentDescription` on icons.
 
@@ -225,7 +221,7 @@ app/src/main/
     │   ├── RashViewModel.kt         # Simulation loop, physics, AI, pickups, odds, police, gunfire
     │   └── RashWorldTracks.kt       # 50 additional global circuits
     └── ui/
-        ├── theme/                   # Color.kt, Theme.kt (Obsidian Cyberpunk M3)
+        ├── theme/                   # Color.kt, Theme.kt (Realistic Motorsport M3)
         └── rash/                    # Screens, HUD, controls, end-race modals, world map, renderers
             ├── canvas2d/            # AGSL shaders, optics, trail buffer, visor FX, facades
             └── scene3d/             # RashGlbLoader, RashPlayer3DPhysics, RashPlayer3DView, RashScene3DView, RashTacticalRider3D, RashMesh3D

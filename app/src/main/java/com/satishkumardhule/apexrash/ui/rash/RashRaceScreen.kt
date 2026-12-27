@@ -163,7 +163,7 @@ private val OncomingEdgeRightBrush = Brush.horizontalGradient(
     1.0f to Color(0xB8FF1E42)
 )
 private val ModalSurfaceBrush = Brush.verticalGradient(
-    listOf(Color(0xF50F1426), Color(0xFA04050B))
+    listOf(Color(0xF5191F28), Color(0xFA0B0D10))
 )
 private val RpmArcStroke = Stroke(width = 4.6f, cap = StrokeCap.Round)
 
@@ -262,14 +262,14 @@ fun RashRaceScreen(
             )
         }
 
-        // Cyberpunk visor corner L-brackets framing the live highway feed
+        // Subtle brushed-steel corner sightline brackets framing the live race view
         if (!overlayActive) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val cw = 24.dp.toPx()
+                val cw = 20.dp.toPx()
                 val pad = 10.dp.toPx()
-                val sw = 2.dp.toPx()
-                val leftCol = if (state.isNitroActive) Color(0xFF00F0FF) else Color(0x8800F0FF)
-                val rightCol = if (state.canStrikeLeft || state.canStrikeRight) Color(0xFFFF2A85) else Color(0x88FF2A85)
+                val sw = 1.4.dp.toPx()
+                val leftCol = if (state.isNitroActive) Color(0xFF53A9DB).copy(alpha = 0.72f) else Color(0x44C5CFD9)
+                val rightCol = if (state.canStrikeLeft || state.canStrikeRight) Color(0xFFE8741E).copy(alpha = 0.80f) else Color(0x44C5CFD9)
                 // Top-left
                 drawLine(leftCol, Offset(pad, pad), Offset(pad + cw, pad), sw)
                 drawLine(leftCol, Offset(pad, pad), Offset(pad, pad + cw), sw)
@@ -330,15 +330,15 @@ fun RashRaceScreen(
 
                 Surface(
                     shape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 3.dp, bottomStart = 3.dp),
-                    color = Color(0xD8050714),
+                    color = Color(0xD810141A),
                     border = BorderStroke(
-                        if (redline || hpPct < 35 || state.isNitroActive) 1.5.dp else 1.1.dp,
+                        if (redline || hpPct < 35 || state.isNitroActive) 1.5.dp else 1.0.dp,
                         when {
                             state.isNitroActive -> RashCyan
                             hpPct < 35 -> RashCrimson
                             redline -> RashCrimsonSoft
-                            state.driftCharge > 0.2f -> Color(0xFFFF2A85)
-                            else -> Color(0x8800F0FF)
+                            state.driftCharge > 0.2f -> Color(0xFFE8741E)
+                            else -> Color(0x6664748B)
                         }
                     ),
                     modifier = Modifier.weight(1f)
@@ -544,8 +544,8 @@ fun RashRaceScreen(
                                 .weight(1f)
                                 .height(4.dp)
                                 .clip(CircleShape),
-                            color = if (state.isNitroActive) RashCyan else Color(0xFFFF2A85),
-                            trackColor = Color(0xFF141836)
+                            color = if (state.isNitroActive) RashCyan else Color(0xFFE8741E),
+                            trackColor = Color(0xFF232B36)
                         )
                         Icon(
                             imageVector = Icons.Rounded.Flag,
@@ -611,8 +611,8 @@ fun RashRaceScreen(
             if (state.driftCharge > 0.05f) {
                 Surface(
                     shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
-                    color = Color(0xCC0D0418),
-                    border = BorderStroke(1.dp, Color(0xFFFF2A85).copy(alpha = 0.85f)),
+                    color = Color(0xCC12161C),
+                    border = BorderStroke(1.dp, Color(0xFFE8741E).copy(alpha = 0.85f)),
                     modifier = Modifier
                         .align(Alignment.CenterHorizontally)
                         .testTag("drift_charge_bar")
@@ -629,7 +629,7 @@ fun RashRaceScreen(
                                 fontSize = 11.sp,
                                 letterSpacing = 1.sp
                             ),
-                            color = if (state.driftCharge >= 0.85f) RashCyan else Color(0xFFFF2A85),
+                            color = if (state.driftCharge >= 0.85f) RashCyan else Color(0xFFE8741E),
                             maxLines = 1
                         )
                         LinearProgressIndicator(
@@ -638,8 +638,8 @@ fun RashRaceScreen(
                                 .width(84.dp)
                                 .height(5.dp)
                                 .clip(CircleShape),
-                            color = if (state.driftCharge >= 0.85f) RashCyan else Color(0xFFFF2A85),
-                            trackColor = Color(0xFF280B2C)
+                            color = if (state.driftCharge >= 0.85f) RashCyan else Color(0xFFE8741E),
+                            trackColor = Color(0xFF2B2318)
                         )
                     }
                 }
@@ -799,8 +799,8 @@ fun RashRaceScreen(
                 state.gunfireAlertTimer > 0.05f -> {
                     Surface(
                         shape = CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp),
-                        color = Color(0xE6260612),
-                        border = BorderStroke(1.3.dp, Color(0xFFFF1E42)),
+                        color = RashDangerSurface,
+                        border = BorderStroke(1.3.dp, RashCrimson),
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .testTag("gunfire_alert_pill")
@@ -814,16 +814,16 @@ fun RashRaceScreen(
                                 modifier = Modifier
                                     .size(7.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFFFD23F))
+                                    .background(RashGold)
                             )
                             Text(
-                                text = "INCOMING FIRE!",
+                                text = "WARNING SHOTS!",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = DisplayFontFamily,
                                     fontSize = 11.sp,
                                     letterSpacing = 1.sp
                                 ),
-                                color = Color(0xFFFFD23F),
+                                color = RashGold,
                                 maxLines = 1
                             )
                         }
@@ -861,8 +861,8 @@ fun RashRaceScreen(
                     val remFrac = (ev.timeLeft / ev.maxTime.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
                     Surface(
                         shape = CutCornerShape(topStart = 6.dp, bottomEnd = 6.dp, topEnd = 2.dp, bottomStart = 2.dp),
-                        color = Color(0xDC080A18),
-                        border = BorderStroke(1.1.dp, ev.accent.copy(alpha = 0.92f)),
+                        color = Color(0xDC10141A),
+                        border = BorderStroke(1.1.dp, ev.accent.copy(alpha = 0.88f)),
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
                             .testTag("coincidence_odds_pill")
@@ -873,7 +873,7 @@ fun RashRaceScreen(
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Text(
-                                text = "${ev.oddsPct}% • ${ev.label} • ×${String.format(Locale.US, "%.1f", ev.cashMult)}",
+                                text = "${ev.label} • ×${String.format(Locale.US, "%.1f", ev.cashMult)}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = DisplayFontFamily,
                                     fontSize = 11.sp,
@@ -890,7 +890,7 @@ fun RashRaceScreen(
                                     .height(4.dp)
                                     .clip(CircleShape),
                                 color = ev.accent,
-                                trackColor = Color(0xFF1F2235)
+                                trackColor = Color(0xFF232B36)
                             )
                         }
                     }

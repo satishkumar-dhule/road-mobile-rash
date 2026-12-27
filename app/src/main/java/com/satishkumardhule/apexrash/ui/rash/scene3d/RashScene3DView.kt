@@ -112,13 +112,13 @@ fun RashScene3DView(
 @Composable
 private fun Scene3DFallbackBackdrop(mode: Scene3DMode, modifier: Modifier) {
     val accent = when (mode) {
-        Scene3DMode.BUSTED -> Color(0xFFFF1E42)
-        Scene3DMode.WRECKED -> Color(0xFFFF6B35)
-        Scene3DMode.VICTORY -> Color(0xFF00F0FF)
+        Scene3DMode.BUSTED -> Color(0xFFD9303E)
+        Scene3DMode.WRECKED -> Color(0xFFD97724)
+        Scene3DMode.VICTORY -> Color(0xFFE5B23A)
     }
     Canvas(
         modifier = modifier.background(
-            Brush.verticalGradient(listOf(Color(0xFF090B1A), Color(0xFF04050B)))
+            Brush.verticalGradient(listOf(Color(0xFF14181F), Color(0xFF0B0D10)))
         )
     ) {
         drawCircle(
@@ -166,9 +166,9 @@ private class RashScene3DRenderer(
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
         GLES20.glClearColor(
-            if (mode == Scene3DMode.BUSTED) 0.03f else if (mode == Scene3DMode.WRECKED) 0.05f else 0.02f,
-            0.03f,
-            if (mode == Scene3DMode.VICTORY) 0.09f else 0.07f,
+            if (mode == Scene3DMode.WRECKED) 0.06f else 0.05f,
+            0.06f,
+            if (mode == Scene3DMode.VICTORY) 0.08f else 0.07f,
             1f
         )
 
@@ -233,32 +233,32 @@ private class RashScene3DRenderer(
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvpMatrix, 0)
         GLES20.glUniform3f(uEyePos, eyeX, eyeY, eyeZ)
 
-        // Dynamic dramatic dual point lighting per cinematic mode
+        // Grounded realistic lighting per mode
         when (mode) {
             Scene3DMode.BUSTED -> {
                 val strobe = if (calmMode) 0.5f else if (sin(t * 9.5f) > 0f) 1.0f else 0.22f
                 val blueStrobe = if (calmMode) 0.5f else if (sin(t * 9.5f) <= 0f) 1.0f else 0.22f
                 GLES20.glUniform3f(uLight1Pos, -2.1f, 1.9f, -1.8f)
-                GLES20.glUniform3f(uLight1Col, 1.0f * strobe, 0.14f * strobe, 0.26f * strobe)
+                GLES20.glUniform3f(uLight1Col, 1.0f * strobe, 0.16f * strobe, 0.18f * strobe)
                 GLES20.glUniform3f(uLight2Pos, 2.1f, 1.9f, -1.9f)
-                GLES20.glUniform3f(uLight2Col, 0.12f * blueStrobe, 0.72f * blueStrobe, 1.0f * blueStrobe)
-                GLES20.glUniform3f(uFogCol, 0.04f, 0.03f, 0.09f)
+                GLES20.glUniform3f(uLight2Col, 0.18f * blueStrobe, 0.56f * blueStrobe, 1.0f * blueStrobe)
+                GLES20.glUniform3f(uFogCol, 0.055f, 0.060f, 0.075f)
             }
             Scene3DMode.WRECKED -> {
                 val flicker = if (calmMode) 0.85f else 0.72f + 0.28f * sin(t * 14f) * cos(t * 6.5f)
                 GLES20.glUniform3f(uLight1Pos, 0.7f, 1.1f, 0.3f)
-                GLES20.glUniform3f(uLight1Col, 1.0f * flicker, 0.42f * flicker, 0.14f * flicker)
+                GLES20.glUniform3f(uLight1Col, 1.0f * flicker, 0.46f * flicker, 0.14f * flicker)
                 GLES20.glUniform3f(uLight2Pos, -2.0f, 2.4f, 2.0f)
-                GLES20.glUniform3f(uLight2Col, 0.35f, 0.62f, 0.95f)
-                GLES20.glUniform3f(uFogCol, 0.06f, 0.03f, 0.05f)
+                GLES20.glUniform3f(uLight2Col, 0.55f, 0.68f, 0.84f)
+                GLES20.glUniform3f(uFogCol, 0.065f, 0.055f, 0.050f)
             }
             Scene3DMode.VICTORY -> {
-                val sweep = sin(t * 1.4f) * 2.2f
-                GLES20.glUniform3f(uLight1Pos, sweep, 2.6f, 2.0f)
-                GLES20.glUniform3f(uLight1Col, 0.10f, 0.95f, 1.0f)
-                GLES20.glUniform3f(uLight2Pos, -sweep, 2.2f, 1.6f)
-                GLES20.glUniform3f(uLight2Col, 1.0f, 0.24f, 0.58f)
-                GLES20.glUniform3f(uFogCol, 0.02f, 0.04f, 0.10f)
+                // Warm overhead tungsten stadium key + cool moonlight rim
+                GLES20.glUniform3f(uLight1Pos, 1.6f, 3.2f, 2.2f)
+                GLES20.glUniform3f(uLight1Col, 0.98f, 0.84f, 0.64f)
+                GLES20.glUniform3f(uLight2Pos, -2.4f, 2.4f, -1.4f)
+                GLES20.glUniform3f(uLight2Col, 0.52f, 0.68f, 0.88f)
+                GLES20.glUniform3f(uFogCol, 0.055f, 0.062f, 0.074f)
             }
         }
 

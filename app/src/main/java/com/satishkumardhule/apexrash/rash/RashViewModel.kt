@@ -836,16 +836,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     raceCash += driftBonus
                     speed = (speed + 8.5f).coerceAtMost(effectiveTop + 20f)
                     sfx.playSlipstreamPass()
-                    emitSparks(0.5f + (if (lean > 0f) 0.06f else -0.06f), 0.78f, 6, Color(0xFF00F0FF))
-                    emitPopup("DRIFT BURST!", "+$$driftBonus", Color(0xFF00F0FF))
+                    emitSparks(0.5f + (if (lean > 0f) 0.06f else -0.06f), 0.78f, 6, Color(0xFFE8741E))
+                    emitPopup("DRIFT BURST!", "+$$driftBonus", Color(0xFFE5B23A))
                 }
             } else {
                 driftCharge = (driftCharge - rawDt * 0.52f).coerceAtLeast(0f)
             }
 
-            // Knee-slider / footpeg metallic & cyber-cyan sparks when dragging hard past full lean
+            // Knee-slider / footpeg metallic sparks when dragging hard past full lean
             if (playerY <= 0.05f && abs(lean) > 0.84f && speed > 92f && Random.nextFloat() < 0.40f) {
-                val leanSpark = if (driftCharge > 0.45f) Color(0xFF00F0FF) else Color(0xFFFF2A85)
+                val leanSpark = if (driftCharge > 0.45f) Color(0xFFFFC966) else Color(0xFFFF9A4A)
                 emitSparks(0.5f + (if (lean > 0f) 0.045f else -0.045f), 0.78f, 1, leanSpark)
             }
 
@@ -876,8 +876,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             raceCash += slingBonus
             speed = (speed + 7.5f).coerceAtMost(topSpeed + 46f)
             sfx.playSlipstreamPass()
-            emitSparks(0.5f, 0.76f, 5, Color(0xFF00F0FF))
-            emitPopup("SLINGSHOT!", "+$$slingBonus", Color(0xFF28FF9E))
+            emitSparks(0.5f, 0.76f, 5, Color(0xFF53A9DB))
+            emitPopup("SLINGSHOT!", "+$$slingBonus", Color(0xFF2FB377))
         }
         prevDrafting = drafting
 
@@ -1243,15 +1243,15 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 val bonusCash = (20 * oddsMultiplier).toInt()
                 raceCash += bonusCash
                 sfx.playNitroPickup()
-                emitSparks(0.5f + (px - playerX) * 0.25f, 0.72f, 12, Color(0xFF00F0FF))
-                emitPopup("N₂O +$pct%", "+$$bonusCash", Color(0xFF00F0FF))
+                emitSparks(0.5f + (px - playerX) * 0.25f, 0.72f, 12, Color(0xFF53A9DB))
+                emitPopup("N₂O +$pct%", "+$$bonusCash", Color(0xFF53A9DB))
                 pickupIt.remove()
                 continue
             }
             if (px != pk.x) pickupIt.set(pk.copy(x = px))
         }
 
-        // --- 2. Coincidences & Weighted Odds Event Engine ---
+        // --- 2. Dynamic Highway Dispatch Events (grounded traffic, pursuit & N2O supply) ---
         if (activeCoincidence != null) {
             val ev = activeCoincidence!!
             val left = ev.timeLeft - rawDt
@@ -1265,34 +1265,32 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         } else if (countdownTimer <= 0f) {
             coincidenceCooldown -= rawDt
             if (coincidenceCooldown <= 0f) {
-                coincidenceCooldown = (11f + Random.nextFloat() * 7.5f - diff.tier * 0.5f).coerceAtLeast(8.5f)
+                coincidenceCooldown = (14f + Random.nextFloat() * 9.0f - diff.tier * 0.6f).coerceAtLeast(10.5f)
                 val ev = rollCoincidenceEvent(diff)
                 activeCoincidence = ev
                 oddsMultiplier = ev.cashMult
-                sfx.playCoincidenceRoll()
                 pushBanner(
-                    "${ev.oddsPct}% ${ev.label}",
-                    "ODDS ×${String.format(java.util.Locale.US, "%.1f", ev.cashMult)}",
+                    ev.label,
+                    "×${String.format(java.util.Locale.US, "%.1f", ev.cashMult)} PAYOUT",
                     ev.accent,
                     1.65f
                 )
                 when (ev.kind) {
                     CoincidenceKind.TRAFFIC_SURGE -> {
                         repeat(3) { spawnTraffic(playerZ - 140f + it * 70f, diff) }
-                        emitPopup("SURGE!", "DODGE TRAFFIC", ev.accent)
+                        emitPopup("CONGESTION", "WEAVE TRAFFIC", ev.accent)
                     }
                     CoincidenceKind.NITRO_CACHE -> {
-                        for (k in 0..3) {
-                            spawnNitroPickup(playerZ + 110f + k * 58f, diff)
+                        for (k in 0..2) {
+                            spawnNitroPickup(playerZ + 115f + k * 64f, diff)
                         }
-                        emitPopup("NITRO DROP!", "4 CELLS AHEAD", ev.accent)
+                        emitPopup("N₂O SUPPLY", "CANISTERS AHEAD", ev.accent)
                     }
                     CoincidenceKind.COP_AMBUSH -> {
                         copHeat = max(copHeat, 0.68f)
-                        radioCallout = "AMBUSH! INTERCEPTORS INBOUND!"
+                        radioCallout = "DISPATCH: INTERCEPTORS INBOUND"
                         radioTimer = 3.2f
                         sfx.playRashSiren()
-                        // Pull cops onto flanking positions behind & beside player
                         for (ci in simRivals.indices) {
                             val cr = simRivals[ci]
                             if (cr.isCop) {
@@ -1306,26 +1304,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                                 )
                             }
                         }
-                    }
-                    CoincidenceKind.GUNFIRE_RAID -> {
-                        copHeat = max(copHeat, 0.45f)
-                        gunshotCooldown = 0.65f
-                        radioCallout = "ALERT: SHOTS FIRED ON HIGHWAY!"
-                        radioTimer = 3.0f
-                    }
-                    CoincidenceKind.SLIP_WAVE -> {
-                        speed = (speed + 14f).coerceAtMost(topSpeed + 28f)
-                        emitPopup("GREEN WAVE!", "SPEED +×${String.format(java.util.Locale.US, "%.1f", ev.cashMult)}", ev.accent)
-                    }
-                    CoincidenceKind.CASH_CONVOY -> {
-                        val spill = (85 + Random.nextInt(80))
-                        raceCash += spill
-                        emitPopup("CASH SPILL!", "+$$spill", ev.accent)
-                    }
-                    CoincidenceKind.JACKPOT_ODDS -> {
-                        spawnNitroPickup(playerZ + 135f, diff)
-                        spawnNitroPickup(playerZ + 220f, diff)
-                        emitPopup("JACKPOT!", "×2.0 CASH + N₂O", ev.accent)
                     }
                 }
             }
@@ -1522,30 +1500,23 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // --- 3. Occasional Gunshots from pursuing cops / gunfire raids / stray highway ambushes ---
-        val gunfireActive = activeCoincidence?.kind == CoincidenceKind.GUNFIRE_RAID
-        val copPursuit = copHeat >= 0.22f || activeCoincidence?.kind == CoincidenceKind.COP_AMBUSH
-        if (countdownTimer <= 0f && crashTimer <= 0f && (copPursuit || gunfireActive || copShootingCandidate != null)) {
+        // --- 3. Rare warning shots strictly during active high-heat police pursuits ---
+        val copPursuit = copHeat >= 0.45f || activeCoincidence?.kind == CoincidenceKind.COP_AMBUSH
+        if (countdownTimer <= 0f && crashTimer <= 0f && (copPursuit || copShootingCandidate != null)) {
             gunshotCooldown -= rawDt
             if (gunshotCooldown <= 0f) {
-                gunshotCooldown = when {
-                    gunfireActive -> 1.8f + Random.nextFloat() * 1.9f
-                    copPursuit -> (3.6f + Random.nextFloat() * 3.8f) / diff.copHeatMult.coerceIn(0.8f, 1.35f)
-                    else -> 8.0f + Random.nextFloat() * 6.5f
-                }
+                gunshotCooldown = (5.8f + Random.nextFloat() * 4.8f) / diff.copHeatMult.coerceIn(0.85f, 1.35f)
                 val fromLeft = if (copShootingCandidate != null) copShootingCandidate.x < playerX else Random.nextBoolean()
                 val startX = if (fromLeft) 0.14f + Random.nextFloat() * 0.16f else 0.70f + Random.nextFloat() * 0.16f
                 val startY = 0.56f + Random.nextFloat() * 0.14f
                 val hitChance = when {
-                    s.calmMode -> 0.12f
-                    gunfireActive -> 0.30f * diff.damageMult.coerceAtMost(1.4f)
-                    copPursuit -> 0.24f * diff.damageMult.coerceAtMost(1.35f)
-                    else -> 0.16f
+                    s.calmMode -> 0.10f
+                    else -> 0.22f * diff.damageMult.coerceAtMost(1.30f)
                 }
                 val isHit = invulnTimer <= 0f && Random.nextFloat() < hitChance
                 val endX = if (isHit) 0.48f + (Random.nextFloat() - 0.5f) * 0.06f else 0.30f + Random.nextFloat() * 0.40f
                 val endY = if (isHit) 0.72f + (Random.nextFloat() - 0.5f) * 0.06f else 0.62f + Random.nextFloat() * 0.24f
-                val tracerColor = if (copPursuit && Random.nextBoolean()) Color(0xFFFF1E42) else Color(0xFFFFD23F)
+                val tracerColor = if (Random.nextBoolean()) Color(0xFFFFB84D) else Color(0xFFD9303E)
                 simTracers.add(
                     BulletTracer(
                         id = nextFxId++,
@@ -1553,28 +1524,28 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         fromY = startY,
                         toX = endX,
                         toY = endY,
-                        life = 0.26f,
-                        maxLife = 0.26f,
+                        life = 0.24f,
+                        maxLife = 0.24f,
                         color = tracerColor,
                         isHit = isHit
                     )
                 )
-                muzzleFlashAlpha = if (s.calmMode) 0.35f else 1.0f
+                muzzleFlashAlpha = if (s.calmMode) 0.32f else 0.90f
                 muzzleFlashX = startX
                 muzzleFlashY = startY
-                gunfireAlertTimer = 0.85f
+                gunfireAlertTimer = 0.80f
                 sfx.playGunshot(isHit)
                 if (isHit) {
-                    val bulletDmg = ((6 + diff.tier * 2) * (if (bike.massKg >= 300f) 0.8f else 1f)).toInt().coerceIn(5, 16)
+                    val bulletDmg = ((6 + diff.tier * 2) * (if (bike.massKg >= 300f) 0.8f else 1f)).toInt().coerceIn(5, 15)
                     hp = (hp - bulletDmg).coerceAtLeast(1)
-                    shakeAmp = max(shakeAmp, if (s.calmMode) 0.08f else 0.24f)
-                    emitSparks(endX, endY, 10, Color(0xFFFFD23F))
-                    emitPopup("SHOT HIT!", "-$bulletDmg HP", Color(0xFFFF1E42))
+                    shakeAmp = max(shakeAmp, if (s.calmMode) 0.08f else 0.22f)
+                    emitSparks(endX, endY, 10, Color(0xFFFFC966))
+                    emitPopup("GRAZED!", "-$bulletDmg HP", Color(0xFFD9303E))
                 } else {
                     val evadeCash = (35 * oddsMultiplier).toInt()
                     raceCash += evadeCash
                     emitSparks(endX, endY, 5, tracerColor)
-                    emitPopup("BULLET WHIZ!", "+$$evadeCash", Color(0xFFFFD23F))
+                    emitPopup("CLOSE CALL!", "+$$evadeCash", Color(0xFFE5B23A))
                 }
             }
         }
@@ -1910,7 +1881,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 break
             }
         }
-        val dur = picked.durationSec + (if (diff.tier >= 3 && (picked == CoincidenceKind.COP_AMBUSH || picked == CoincidenceKind.GUNFIRE_RAID)) 2.0f else 0f)
+        val dur = picked.durationSec + (if (diff.tier >= 3 && picked == CoincidenceKind.COP_AMBUSH) 2.0f else 0f)
         return CoincidenceEvent(
             id = nextFxId++,
             kind = picked,

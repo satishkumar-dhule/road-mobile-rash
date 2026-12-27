@@ -257,9 +257,9 @@ internal object RashAtmosphericOptics {
         val intensity = (if (isNitro) 0.92f else ((speed - 78f) / 100f).coerceIn(0f, 0.62f)) * calmMult
         if (intensity <= 0.02f) return
 
-        val cyanStreak = Color(0xFF00F0FF)
-        val magentaStreak = Color(0xFFFF2A85)
-        val violetStreak = Color(0xFFB56BFF)
+        val cyanStreak = Color(0xFFDDE6F0)
+        val magentaStreak = Color(0xFFFFD8A6)
+        val violetStreak = Color(0xFF9FB0C4)
         val cx = w * 0.5f
         val cy = horizonBaseY
         val minDim = min(w, h)

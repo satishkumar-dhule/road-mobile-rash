@@ -28,7 +28,7 @@
     <string name="about_placeholder_badge">PLACEHOLDER</string>
     <string name="about_version_format">v%1$s (%2$d)</string>
     <string name="about_privacy_body">Placeholder: A hosted Privacy Policy URL will be linked before Play Store launch. Apex Rash currently stores career progress, bikes, and settings locally on your device only, with no ads or third-party tracking SDKs.</string>
-    <string name="about_terms_body">Placeholder: A hosted Terms of Service URL will be linked before release. Apex Rash is a fictional arcade motorsport game; always ride safely in the real world.</string>
+    <string name="about_terms_body">Placeholder: A hosted Terms of Service URL will be linked before release. Apex Rash is a fictional street motorsport game; always ride safely in the real world.</string>
     <string name="about_support_body">Placeholder support address: support@apexrash.example. Replace with a live monitored support inbox prior to release.</string>
     <string name="about_oss_body">Built with AndroidX, Jetpack Compose, Material 3, Kotlin Coroutines, and bundled open-source fonts (SIL Open Font License). Full generated license notices will be linked before launch.</string>
 </resources>

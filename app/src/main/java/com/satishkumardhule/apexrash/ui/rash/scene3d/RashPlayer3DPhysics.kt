@@ -61,21 +61,6 @@ internal class Prop3D(
     var hitFlash: Float = 0f
 )
 
-internal class Drone3D(
-    var x: Float = 0f,
-    var y: Float = 1.05f,
-    var z: Float = -3.4f,
-    var vx: Float = 0f,
-    var vy: Float = 0f,
-    var vz: Float = 0f,
-    var spinDeg: Float = 0f,
-    var orbitPhase: Float = 0f,
-    var stunTimer: Float = 0f,
-    var chargeCooldown: Float = 3.2f,
-    var charging: Boolean = false,
-    var hitFlash: Float = 0f
-)
-
 internal class CopCarCollider(
     val x: Float,
     val z: Float,
@@ -131,7 +116,7 @@ data class Arena3DTelemetry(
 internal class RashPlayer3DWorld {
 
     val arenaHalf = 6.0f
-    private val gravity = -15.5f
+    private val gravity = -9.81f
     private val playerRadius = 0.36f
     private val playerMass = 82f
 
@@ -185,7 +170,6 @@ internal class RashPlayer3DWorld {
         CopCarCollider(x = 3.25f, z = -2.60f, yawDeg = -34f)
     )
     val props = ArrayList<Prop3D>(12)
-    val drone = Drone3D()
     val sparks = Array(96) { Spark3D() }
     val tracers = Array(8) { Tracer3D() }
     private var sparkCursor = 0
@@ -226,10 +210,6 @@ internal class RashPlayer3DWorld {
         props.add(Prop3D(id++, Prop3DKind.BARRICADE, -3.55f, 0.32f, 2.55f, ry = 28f, radius = 0.44f, halfH = 0.32f, mass = 28f))
         props.add(Prop3D(id++, Prop3DKind.BARRICADE, 3.65f, 0.32f, 2.25f, ry = -25f, radius = 0.44f, halfH = 0.32f, mass = 28f))
 
-        drone.x = 0f; drone.y = 1.15f; drone.z = -3.35f
-        drone.vx = 0f; drone.vy = 0f; drone.vz = 0f
-        drone.stunTimer = 0f; drone.chargeCooldown = 3.5f; drone.charging = false; drone.hitFlash = 0f
-
         for (s in sparks) s.active = false
         for (tr in tracers) tr.active = false
     }
@@ -238,21 +218,21 @@ internal class RashPlayer3DWorld {
         when (kind) {
             "JUMP" -> {
                 if (playerGrounded && action != Player3DAction.KNOCKDOWN) {
-                    pvy = 7.1f
+                    pvy = 4.9f
                     playerGrounded = false
-                    squashY = 1.16f
+                    squashY = 1.14f
                     transitionTo(Player3DAction.JUMP)
-                    spawnSparks(px, 0.05f, pz, 10, Color(0xFF00F0FF), speed = 3.2f)
+                    spawnSparks(px, 0.05f, pz, 8, Color(0xFF9AA3B0), speed = 2.4f)
                 }
             }
             "ROLL" -> {
                 if (action != Player3DAction.KNOCKDOWN) {
                     val fx = sin(playerYawRad); val fz = cos(playerYawRad)
-                    pvx = fx * 8.2f; pvz = fz * 8.2f
-                    if (playerGrounded) pvy = 1.6f
+                    pvx = fx * 6.4f; pvz = fz * 6.4f
+                    if (playerGrounded) pvy = 1.0f
                     playerGrounded = false
                     transitionTo(Player3DAction.ROLL)
-                    spawnSparks(px, 0.12f, pz, 8, Color(0xFFFF2A85), speed = 2.8f)
+                    spawnSparks(px, 0.10f, pz, 7, Color(0xFF9AA3B0), speed = 2.2f)
                 }
             }
             "PUNCH" -> {
@@ -355,8 +335,8 @@ internal class RashPlayer3DWorld {
             val wishZ = rightZ * inX + fwdZ * inY
             val wLen = sqrt(wishX * wishX + wishZ * wishZ).coerceAtLeast(1e-4f)
             val nx = wishX / wLen; val nz = wishZ / wLen
-            val targetSpeed = 5.4f * inputMag
-            val accel = if (playerGrounded) 24f else 10f
+            val targetSpeed = 4.8f * inputMag
+            val accel = if (playerGrounded) 22f else 8f
             pvx += (nx * targetSpeed - pvx) * min(1f, accel * dt)
             pvz += (nz * targetSpeed - pvz) * min(1f, accel * dt)
             val targetYaw = atan2(nx, nz)
@@ -386,7 +366,7 @@ internal class RashPlayer3DWorld {
                 }
                 Player3DAction.SLASH -> if (actionTimer >= 0.18f) {
                     strikeApplied = true
-                    applyMeleeHit(range = 1.95f, arcRadius = 1.35f, impulse = 18.5f, lift = 3.8f, color = Color(0xFF00F0FF), wideArc = true)
+                    applyMeleeHit(range = 1.95f, arcRadius = 1.35f, impulse = 16.5f, lift = 3.2f, color = Color(0xFFFFB84D), wideArc = true)
                 }
                 else -> Unit
             }
@@ -425,7 +405,7 @@ internal class RashPlayer3DWorld {
                 squashY = 0.80f
                 val impact = abs(pvy)
                 collisionCount++
-                spawnSparks(px, floorY + 0.04f, pz, 9, Color(0xFF00F0FF), speed = impact * 0.45f)
+                spawnSparks(px, floorY + 0.04f, pz, 8, Color(0xFF9AA3B0), speed = impact * 0.42f)
                 if (action == Player3DAction.KNOCKDOWN && impact > 2.2f) {
                     // Bounce ragdoll slightly!
                     pvy = impact * 0.30f
@@ -457,10 +437,7 @@ internal class RashPlayer3DWorld {
         // 3. Step Dynamic Rigid-Body Props
         stepProps(dt)
 
-        // 4. Step Autonomous Patrol Drone
-        stepDrone(dt)
-
-        // 5. Update Sparks & Bullet Tracers
+        // 4. Update Sparks & Bullet Tracers
         updateParticles(dt)
     }
 
@@ -473,7 +450,6 @@ internal class RashPlayer3DWorld {
 
         var bestT = maxDist
         var hitProp: Prop3D? = null
-        var hitDrone = false
         var hitCop = false
 
         // Ray-sphere against props
@@ -488,22 +464,7 @@ internal class RashPlayer3DWorld {
             if (perpSq <= r * r && dy <= p.halfH + 0.72f) {
                 bestT = proj
                 hitProp = p
-                hitDrone = false
                 hitCop = false
-            }
-        }
-        // Ray-sphere against drone
-        run {
-            val dx = drone.x - ox; val dz = drone.z - oz
-            val proj = dx * fx + dz * fz
-            if (proj in 0.1f..bestT) {
-                val perpSq = (dx * dx + dz * dz) - proj * proj
-                if (perpSq <= 0.56f * 0.56f && abs(drone.y - oy) < 0.9f) {
-                    bestT = proj
-                    hitProp = null
-                    hitDrone = true
-                    hitCop = false
-                }
             }
         }
         // Ray-circle approx against cop cars
@@ -515,7 +476,6 @@ internal class RashPlayer3DWorld {
                 if (perpSq <= 1.25f * 1.25f) {
                     bestT = proj
                     hitProp = null
-                    hitDrone = false
                     hitCop = true
                 }
             }
@@ -527,7 +487,7 @@ internal class RashPlayer3DWorld {
         pvx -= fx * 2.2f; pvz -= fz * 2.2f
         setFlash(ox, oy, oz, 1f, 0.85f, 0.25f, 2.2f)
         cameraShake = max(cameraShake, 0.22f)
-        spawnTracer(ox, oy, oz, hx, oy - 0.06f, hz, 0f, 0.94f, 1f)
+        spawnTracer(ox, oy, oz, hx, oy - 0.06f, hz, 1.0f, 0.78f, 0.30f)
 
         when {
             hitProp != null -> {
@@ -536,32 +496,21 @@ internal class RashPlayer3DWorld {
                 val p = hitProp
                 p.vx += fx * (150f / p.mass)
                 p.vz += fz * (150f / p.mass)
-                p.vy += 2.8f
+                p.vy += 2.6f
                 p.avx += (rng.nextFloat() - 0.5f) * 14f
                 p.avz += (rng.nextFloat() - 0.5f) * 14f
                 p.hitFlash = 1f
                 p.hp -= 55f
-                spawnSparks(hx, p.y + 0.1f, hz, 14, Color(0xFFFFD23F), speed = 5.6f)
+                spawnSparks(hx, p.y + 0.1f, hz, 14, Color(0xFFFFB84D), speed = 5.4f)
                 if (p.kind == Prop3DKind.NITRO_DRUM && p.hp <= 0f) {
                     detonateNitroDrum(p)
                 }
             }
-            hitDrone -> {
-                hitCountSinceReset++
-                collisionCount++
-                drone.vx += fx * 11.5f
-                drone.vz += fz * 11.5f
-                drone.vy = 2.8f
-                drone.stunTimer = 1.6f
-                drone.charging = false
-                drone.hitFlash = 1f
-                spawnSparks(hx, drone.y, hz, 16, Color(0xFFFF2A85), speed = 6.2f)
-            }
             hitCop -> {
                 collisionCount++
-                spawnSparks(hx, oy - 0.1f, hz, 12, Color(0xFF00F0FF), speed = 5.0f)
+                spawnSparks(hx, oy - 0.1f, hz, 12, Color(0xFFFFC966), speed = 4.8f)
             }
-            else -> spawnSparks(hx, oy - 0.05f, hz, 6, Color(0xFF00F0FF), speed = 3.2f)
+            else -> spawnSparks(hx, oy - 0.05f, hz, 6, Color(0xFF9AA3B0), speed = 2.8f)
         }
     }
 
@@ -601,24 +550,6 @@ internal class RashPlayer3DWorld {
                 if (p.kind == Prop3DKind.NITRO_DRUM && p.hp <= 0f) {
                     detonateNitroDrum(p)
                 }
-            }
-        }
-
-        // Check Patrol Drone
-        run {
-            val dx = drone.x - cx; val dz = drone.z - cz
-            val dist = hypot2(dx, dz)
-            if (dist <= arcRadius + 0.60f) {
-                connected = true
-                hitCountSinceReset++
-                collisionCount++
-                drone.vx += fx * (impulse * 0.9f)
-                drone.vz += fz * (impulse * 0.9f)
-                drone.vy += lift * 0.7f
-                drone.stunTimer = 1.9f
-                drone.charging = false
-                drone.hitFlash = 1f
-                spawnSparks(drone.x, drone.y, drone.z, 18, Color(0xFFFF2A85), speed = 6.5f)
             }
         }
 
@@ -665,19 +596,6 @@ internal class RashPlayer3DWorld {
                 }
             }
         }
-        // Blast drone
-        run {
-            val dx = drone.x - drum.x; val dz = drone.z - drum.z
-            val d = hypot2(dx, dz).coerceAtLeast(0.15f)
-            if (d < blastR) {
-                val falloff = 1f - d / blastR
-                drone.vx += (dx / d) * 15f * falloff
-                drone.vz += (dz / d) * 15f * falloff
-                drone.vy += 5.0f * falloff
-                drone.stunTimer = 2.4f
-                drone.hitFlash = 1f
-            }
-        }
     }
 
     private fun applyPlayerImpact(ix: Float, iy: Float, iz: Float, knockdown: Boolean) {
@@ -690,7 +608,7 @@ internal class RashPlayer3DWorld {
         hitStopTimer = if (knockdown) 0.055f else 0.032f
         collisionCount++
         setFlash(px, py + 1.1f, pz, 1f, 0.14f, 0.28f, 2.2f)
-        spawnSparks(px, py + 0.9f, pz, if (knockdown) 22 else 12, Color(0xFFFF1E42), speed = 5.4f)
+        spawnSparks(px, py + 0.9f, pz, if (knockdown) 20 else 12, Color(0xFFD9303E), speed = 5.0f)
         transitionTo(if (knockdown) Player3DAction.KNOCKDOWN else Player3DAction.HIT)
     }
 
@@ -747,10 +665,10 @@ internal class RashPlayer3DWorld {
 
             // Arena walls bounce
             val lim = arenaHalf - p.radius
-            if (p.x < -lim) { p.x = -lim; p.vx = abs(p.vx) * 0.55f; spawnSparks(p.x - p.radius, p.y, p.z, 5, Color(0xFF00F0FF), 3f) }
-            if (p.x > lim) { p.x = lim; p.vx = -abs(p.vx) * 0.55f; spawnSparks(p.x + p.radius, p.y, p.z, 5, Color(0xFFFF2A85), 3f) }
-            if (p.z < -lim) { p.z = -lim; p.vz = abs(p.vz) * 0.55f; spawnSparks(p.x, p.y, p.z - p.radius, 5, Color(0xFF00F0FF), 3f) }
-            if (p.z > lim) { p.z = lim; p.vz = -abs(p.vz) * 0.55f; spawnSparks(p.x, p.y, p.z + p.radius, 5, Color(0xFFFF2A85), 3f) }
+            if (p.x < -lim) { p.x = -lim; p.vx = abs(p.vx) * 0.50f; spawnSparks(p.x - p.radius, p.y, p.z, 5, Color(0xFF9AA3B0), 2.8f) }
+            if (p.x > lim) { p.x = lim; p.vx = -abs(p.vx) * 0.50f; spawnSparks(p.x + p.radius, p.y, p.z, 5, Color(0xFF9AA3B0), 2.8f) }
+            if (p.z < -lim) { p.z = -lim; p.vz = abs(p.vz) * 0.50f; spawnSparks(p.x, p.y, p.z - p.radius, 5, Color(0xFF9AA3B0), 2.8f) }
+            if (p.z > lim) { p.z = lim; p.vz = -abs(p.vz) * 0.50f; spawnSparks(p.x, p.y, p.z + p.radius, 5, Color(0xFF9AA3B0), 2.8f) }
 
             // Prop vs Cop cars (OBB bounce)
             for (car in copCars) {
@@ -818,74 +736,12 @@ internal class RashPlayer3DWorld {
         }
     }
 
-    private fun stepDrone(dt: Float) {
-        drone.spinDeg = (drone.spinDeg + dt * (if (drone.stunTimer > 0f) 420f else 135f)) % 360f
-        if (drone.hitFlash > 0f) drone.hitFlash = max(0f, drone.hitFlash - dt * 4.5f)
-        if (drone.stunTimer > 0f) {
-            drone.stunTimer = max(0f, drone.stunTimer - dt)
-            drone.vy += gravity * 0.65f * dt
-            drone.x += drone.vx * dt; drone.y += drone.vy * dt; drone.z += drone.vz * dt
-            if (drone.y < 0.45f) {
-                drone.y = 0.45f
-                drone.vy = abs(drone.vy) * 0.55f
-                drone.vx *= 0.8f; drone.vz *= 0.8f
-                spawnSparks(drone.x, 0.25f, drone.z, 6, Color(0xFFFF2A85), 3.6f)
-            }
-        } else {
-            drone.orbitPhase += dt * 0.9f
-            drone.chargeCooldown -= dt
-            val targetY = 1.15f + sin(drone.orbitPhase * 2.4f) * 0.16f
-            if (!drone.charging && drone.chargeCooldown <= 0f) {
-                drone.charging = true
-                drone.chargeCooldown = 4.6f
-                val dx = px - drone.x; val dz = pz - drone.z
-                val d = hypot2(dx, dz).coerceAtLeast(0.1f)
-                drone.vx = (dx / d) * 6.2f
-                drone.vz = (dz / d) * 6.2f
-            } else if (drone.charging) {
-                drone.vx *= (1f - min(1f, dt * 1.1f))
-                drone.vz *= (1f - min(1f, dt * 1.1f))
-                if (hypot2(drone.vx, drone.vz) < 1.2f) drone.charging = false
-            } else {
-                val tx = sin(drone.orbitPhase) * 2.6f
-                val tz = -2.8f + cos(drone.orbitPhase * 0.7f) * 1.4f
-                drone.vx += (tx - drone.x) * 2.2f * dt
-                drone.vz += (tz - drone.z) * 2.2f * dt
-                drone.vx *= (1f - min(1f, dt * 1.6f))
-                drone.vz *= (1f - min(1f, dt * 1.6f))
-            }
-            drone.vy += (targetY - drone.y) * 6f * dt
-            drone.vy *= (1f - min(1f, dt * 4f))
-            drone.x += drone.vx * dt; drone.y += drone.vy * dt; drone.z += drone.vz * dt
-        }
-
-        val lim = arenaHalf - 0.55f
-        if (drone.x < -lim) { drone.x = -lim; drone.vx = abs(drone.vx) * 0.7f }
-        if (drone.x > lim) { drone.x = lim; drone.vx = -abs(drone.vx) * 0.7f }
-        if (drone.z < -lim) { drone.z = -lim; drone.vz = abs(drone.vz) * 0.7f }
-        if (drone.z > lim) { drone.z = lim; drone.vz = -abs(drone.vz) * 0.7f }
-
-        // Drone vs Player collision!
-        val dx = px - drone.x; val dz = pz - drone.z
-        val d = hypot2(dx, dz)
-        if (d < 0.76f && abs((py + 0.9f) - drone.y) < 1.05f && drone.stunTimer <= 0f) {
-            val nx = if (d > 1e-4f) dx / d else 0f
-            val nz = if (d > 1e-4f) dz / d else 1f
-            px += nx * (0.78f - d)
-            pz += nz * (0.78f - d)
-            drone.vx = -nx * 4.5f; drone.vz = -nz * 4.5f
-            drone.charging = false
-            drone.stunTimer = 0.85f
-            applyPlayerImpact(nx * 6.8f, 3.2f, nz * 6.8f, knockdown = hypot2(drone.vx, drone.vz) > 4.2f)
-        }
-    }
-
     private fun resolveWallBouncePlayer() {
         val lim = arenaHalf - playerRadius
-        if (px < -lim) { px = -lim; if (pvx < -1.5f) { pvx = -pvx * 0.45f; collisionCount++; spawnSparks(px - playerRadius, py + 0.8f, pz, 6, Color(0xFF00F0FF), 3.4f) } else pvx = max(0f, pvx) }
-        if (px > lim) { px = lim; if (pvx > 1.5f) { pvx = -pvx * 0.45f; collisionCount++; spawnSparks(px + playerRadius, py + 0.8f, pz, 6, Color(0xFFFF2A85), 3.4f) } else pvx = min(0f, pvx) }
-        if (pz < -lim) { pz = -lim; if (pvz < -1.5f) { pvz = -pvz * 0.45f; collisionCount++; spawnSparks(px, py + 0.8f, pz - playerRadius, 6, Color(0xFF00F0FF), 3.4f) } else pvz = max(0f, pvz) }
-        if (pz > lim) { pz = lim; if (pvz > 1.5f) { pvz = -pvz * 0.45f; collisionCount++; spawnSparks(px, py + 0.8f, pz + playerRadius, 6, Color(0xFFFF2A85), 3.4f) } else pvz = min(0f, pvz) }
+        if (px < -lim) { px = -lim; if (pvx < -1.5f) { pvx = -pvx * 0.42f; collisionCount++; spawnSparks(px - playerRadius, py + 0.8f, pz, 6, Color(0xFF9AA3B0), 3.0f) } else pvx = max(0f, pvx) }
+        if (px > lim) { px = lim; if (pvx > 1.5f) { pvx = -pvx * 0.42f; collisionCount++; spawnSparks(px + playerRadius, py + 0.8f, pz, 6, Color(0xFF9AA3B0), 3.0f) } else pvx = min(0f, pvx) }
+        if (pz < -lim) { pz = -lim; if (pvz < -1.5f) { pvz = -pvz * 0.42f; collisionCount++; spawnSparks(px, py + 0.8f, pz - playerRadius, 6, Color(0xFF9AA3B0), 3.0f) } else pvz = max(0f, pvz) }
+        if (pz > lim) { pz = lim; if (pvz > 1.5f) { pvz = -pvz * 0.42f; collisionCount++; spawnSparks(px, py + 0.8f, pz + playerRadius, 6, Color(0xFF9AA3B0), 3.0f) } else pvz = min(0f, pvz) }
     }
 
     private fun copHoodHeightAt(car: CopCarCollider, wx: Float, wz: Float): Float {
@@ -927,7 +783,7 @@ internal class RashPlayer3DWorld {
                 pvz -= 1.32f * vn * wnz
                 if (abs(vn) > 2.4f) {
                     collisionCount++
-                    spawnSparks(px - wnx * playerRadius, py + 0.65f, pz - wnz * playerRadius, 8, Color(0xFF00F0FF), 4f)
+                    spawnSparks(px - wnx * playerRadius, py + 0.65f, pz - wnz * playerRadius, 8, Color(0xFFE2E8F0), 3.6f)
                 }
             }
         }

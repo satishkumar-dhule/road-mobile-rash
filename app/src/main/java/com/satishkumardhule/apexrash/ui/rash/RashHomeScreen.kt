@@ -97,8 +97,8 @@ import java.util.Locale
 import kotlin.math.sin
 
 /**
- * Full-bleed live animated Cyberpunk Highway Title Screen.
- * Zero bulky menu cards, zero scrolling, pure atmospheric kinetic UI.
+ * Full-bleed live animated Dusk Highway Title Screen.
+ * Zero bulky menu cards, zero scrolling, grounded motorsport presentation.
  */
 @Composable
 fun RashHomeScreen(
@@ -126,7 +126,7 @@ fun RashHomeScreen(
     val profile = state.riderProfile
     val isConfiscated = profile.licenseStatus == RashLicenseStatus.CONFISCATED
 
-    val inf = rememberInfiniteTransition(label = "cyber_home")
+    val inf = rememberInfiniteTransition(label = "home_stage")
     val gridPhase by inf.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
@@ -145,14 +145,14 @@ fun RashHomeScreen(
         ),
         label = "pulse"
     )
-    val glitchPhase by inf.animateFloat(
+    val idleSway by inf.animateFloat(
         initialValue = -1f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 3200, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "glitchPhase"
+        label = "idleSway"
     )
 
     val bountyFrac = remember(state.dailyBountyDone, state.dailyBountyProgress, state.dailyBountyTarget) {
@@ -169,7 +169,7 @@ fun RashHomeScreen(
             .background(RashVoid)
             .testTag("home_3d_stage")
     ) {
-        // 1. FULL-BLEED LIVE ANIMATED CYBERPUNK HIGHWAY & MEGACITY CANVAS
+        // 1. FULL-BLEED REALISTIC BLUE-HOUR WET ASPHALT HIGHWAY CANVAS
         val tempPath = remember { Path() }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -177,173 +177,258 @@ fun RashHomeScreen(
             val horizonY = h * 0.44f
             val cx = w * 0.5f
 
-            // Sky gradient (deep obsidian -> electric violet -> hot magenta horizon)
+            // Realistic dusk/blue-hour sky gradient with subtle warm horizon haze
             drawRect(
                 brush = Brush.verticalGradient(
-                    0.0f to Color(0xFF03020D),
-                    0.26f to Color(0xFF0B0628),
-                    0.41f to Color(0xFF3E0A58),
-                    0.46f to Color(0xFFFF1F7A).copy(alpha = 0.72f),
-                    1.0f to Color(0xFF03040B)
+                    0.0f to Color(0xFF0A1018),
+                    0.24f to Color(0xFF172436),
+                    0.38f to Color(0xFF34485E),
+                    0.44f to Color(0xFF6B5C54),
+                    0.46f to Color(0xFF9C7654).copy(alpha = 0.65f),
+                    1.0f to Color(0xFF0D1014)
                 ),
                 size = Size(w, h)
             )
 
-            // Colossal sliced synthwave sun disk
-            val sunR = (w * 0.31f).coerceIn(88f, 210f)
-            val sunCy = horizonY - sunR * 0.24f
+            // Soft low atmospheric dusk sun glow behind distant haze (no synth slices)
+            val sunR = (w * 0.22f).coerceIn(72f, 165f)
+            val sunCy = horizonY - sunR * 0.14f
             drawCircle(
-                brush = Brush.verticalGradient(
-                    listOf(Color(0xFFFFE566), Color(0xFFFF2A85), Color(0xFF7B2CBF)),
-                    startY = sunCy - sunR,
-                    endY = sunCy + sunR
+                brush = Brush.radialGradient(
+                    listOf(
+                        Color(0xFFFFE5C2).copy(alpha = 0.42f),
+                        Color(0xFFE09A60).copy(alpha = 0.22f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, sunCy),
+                    radius = sunR * 1.45f
                 ),
-                radius = sunR,
+                radius = sunR * 1.45f,
                 center = Offset(cx, sunCy)
             )
-            // Horizontal scan slices across sun lower hemisphere
-            val sliceBg = Color(0xFF090420)
-            for (s in 0..5) {
-                val sy = sunCy + sunR * (0.02f + s * 0.145f)
-                val sh = 3.5f + s * 2.2f
-                drawRect(sliceBg, Offset(cx - sunR, sy), Size(sunR * 2f, sh))
-            }
+            drawCircle(
+                color = Color(0xFFFFEBD2).copy(alpha = 0.32f),
+                radius = sunR * 0.36f,
+                center = Offset(cx, sunCy)
+            )
 
-            // Sweeping sky searchlight lasers
-            for (k in 0..3) {
-                val angShift = sin(gridPhase * Math.PI.toFloat() * 2f + k * 1.4f) * w * 0.14f
-                val bx = w * (0.14f + k * 0.24f)
-                val col = if (k % 2 == 0) Color(0xFF00F0FF) else Color(0xFFFF2A85)
-                tempPath.reset()
-                tempPath.moveTo(bx - 4f, horizonY)
-                tempPath.lineTo(bx + 4f, horizonY)
-                tempPath.lineTo(bx + angShift + 56f, 0f)
-                tempPath.lineTo(bx + angShift - 56f, 0f)
-                tempPath.close()
-                drawPath(tempPath, Brush.verticalGradient(listOf(Color.Transparent, col.copy(alpha = 0.20f))))
-            }
+            // Subtle misty atmospheric mountain ridges behind the skyline
+            tempPath.reset()
+            tempPath.moveTo(0f, horizonY + 4f)
+            tempPath.lineTo(w * 0.18f, horizonY - h * 0.055f)
+            tempPath.lineTo(w * 0.38f, horizonY - h * 0.025f)
+            tempPath.lineTo(w * 0.58f, horizonY - h * 0.048f)
+            tempPath.lineTo(w * 0.82f, horizonY - h * 0.072f)
+            tempPath.lineTo(w, horizonY - h * 0.032f)
+            tempPath.lineTo(w, horizonY + 4f)
+            tempPath.close()
+            drawPath(tempPath, Color(0xFF1A222E).copy(alpha = 0.72f))
 
-            // Twin megacity skyscraper canyons flanking horizon
-            val towerCols = 14
+            // Grounded distant city skyline silhouette with warm tungsten/sodium windows
+            val towerCols = 16
             val tw = w / towerCols
             for (i in 0..towerCols) {
                 val distFromCenter = kotlin.math.abs(i - towerCols * 0.5f) / (towerCols * 0.5f)
-                val th = h * (0.06f + distFromCenter * 0.22f + ((i * 7) % 4) * 0.028f)
-                val tx = i * tw - tw * 0.1f
+                val th = h * (0.028f + distFromCenter * 0.145f + ((i * 7) % 4) * 0.018f)
+                val tx = i * tw - tw * 0.08f
                 drawRect(
-                    color = Color(0xFF050412),
+                    color = Color(0xFF12161C),
                     topLeft = Offset(tx, horizonY - th),
-                    size = Size(tw * 0.92f, th + 4f)
+                    size = Size(tw * 0.90f, th + 6f)
                 )
-                val edgeCol = if (i % 2 == 0) Color(0xFF00F0FF) else Color(0xFFFF2A85)
-                drawLine(edgeCol.copy(alpha = 0.65f), Offset(tx, horizonY - th), Offset(tx + tw * 0.92f, horizonY - th), 2f)
-                if (i % 2 == 0 && th > h * 0.10f) {
-                    for (r in 0..3) {
-                        val wy = horizonY - th + 12f + r * 14f
-                        if (wy < horizonY - 8f) {
-                            drawRect(edgeCol.copy(alpha = 0.45f), Offset(tx + 5f, wy), Size(tw * 0.55f, 3f))
+                if (th > h * 0.065f) {
+                    val rows = ((th / 16f).toInt()).coerceIn(1, 5)
+                    for (r in 0 until rows) {
+                        val wy = horizonY - th + 10f + r * 14f
+                        if (wy < horizonY - 6f && (i + r) % 2 == 0) {
+                            val wCol = if ((i + r) % 3 == 0) Color(0xFFFFD8A6) else Color(0xFFDDE6F0)
+                            drawRect(wCol.copy(alpha = 0.28f), Offset(tx + 5f, wy), Size(tw * 0.24f, 2.5f))
+                            drawRect(wCol.copy(alpha = 0.20f), Offset(tx + tw * 0.44f, wy), Size(tw * 0.20f, 2.5f))
                         }
                     }
                 }
             }
 
-            // Deep obsidian floor below horizon
+            // Soft horizon mist separating skyline and wet highway
             drawRect(
                 brush = Brush.verticalGradient(
-                    0f to Color(0xFF14072E),
-                    0.22f to Color(0xFF050612),
-                    1f to Color(0xFF020308)
+                    listOf(Color.Transparent, Color(0xFF282D36).copy(alpha = 0.55f), Color.Transparent),
+                    startY = horizonY - 22f,
+                    endY = horizonY + 18f
+                ),
+                topLeft = Offset(0f, horizonY - 22f),
+                size = Size(w, 40f)
+            )
+
+            // Realistic damp gravel shoulder / embankment outside the asphalt slab
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color(0xFF171A1F),
+                    0.35f to Color(0xFF111419),
+                    1f to Color(0xFF0A0C10)
                 ),
                 topLeft = Offset(0f, horizonY),
                 size = Size(w, h - horizonY)
             )
 
-            // Perspective 3D glowing synth-grid highway converging to horizon vanishing point
+            // Perspective 4-lane wet asphalt highway slab
             val floorH = h - horizonY
-            // Longitudinal rails (Cyan left, Magenta right, violet outer)
-            for (rail in -6..6) {
-                val spreadBottom = cx + rail * (w * 0.18f)
-                val railCol = when {
-                    rail == -2 -> Color(0xFF00F0FF)
-                    rail == 2 -> Color(0xFFFF2A85)
-                    rail == 0 -> Color(0xFF00F0FF).copy(alpha = 0.55f)
-                    else -> Color(0xFF9D4EDD).copy(alpha = 0.36f)
-                }
-                val sw = if (kotlin.math.abs(rail) == 2) 3.4f else 1.5f
-                drawLine(railCol, Offset(cx + rail * 2f, horizonY), Offset(spreadBottom, h), strokeWidth = sw)
-                if (kotlin.math.abs(rail) == 2) {
-                    drawLine(railCol.copy(alpha = 0.25f), Offset(cx + rail * 2f, horizonY), Offset(spreadBottom, h), strokeWidth = 10f)
-                }
-            }
-            // Animated scrolling transverse depth bars accelerating exponentially toward camera
-            val barCount = 14
-            for (b in 0 until barCount) {
-                val t = ((b.toFloat() / barCount) + gridPhase / barCount) % 1f
-                val persp = t * t * t
-                val y = horizonY + floorH * persp
-                val barCol = if (b % 2 == 0) Color(0xFF00F0FF) else Color(0xFFFF2A85)
+            val roadHalfTop = w * 0.032f
+            val roadHalfBot = w * 0.68f
+            tempPath.reset()
+            tempPath.moveTo(cx - roadHalfTop, horizonY)
+            tempPath.lineTo(cx + roadHalfTop, horizonY)
+            tempPath.lineTo(cx + roadHalfBot, h)
+            tempPath.lineTo(cx - roadHalfBot, h)
+            tempPath.close()
+            drawPath(
+                tempPath,
+                Brush.verticalGradient(
+                    0f to Color(0xFF2B313B),
+                    0.32f to Color(0xFF1D222A),
+                    1f to Color(0xFF12151A)
+                )
+            )
+
+            // Subtle headlight/dusk specular corridor down the center of wet asphalt
+            tempPath.reset()
+            tempPath.moveTo(cx - roadHalfTop * 0.5f, horizonY)
+            tempPath.lineTo(cx + roadHalfTop * 0.5f, horizonY)
+            tempPath.lineTo(cx + roadHalfBot * 0.34f, h)
+            tempPath.lineTo(cx - roadHalfBot * 0.34f, h)
+            tempPath.close()
+            drawPath(
+                tempPath,
+                Brush.verticalGradient(
+                    0f to Color(0xFFFFD8A6).copy(alpha = 0.14f),
+                    0.5f to Color(0xFFCBD5E1).copy(alpha = 0.05f),
+                    1f to Color.Transparent
+                )
+            )
+
+            // Solid painted white edge shoulder lines
+            for (side in -1..1 step 2) {
                 drawLine(
-                    barCol.copy(alpha = (0.14f + persp * 0.68f).coerceIn(0f, 0.85f)),
-                    Offset(0f, y),
-                    Offset(w, y),
-                    strokeWidth = 1.2f + persp * 2.8f
+                    color = Color(0xFFE6ECF2).copy(alpha = 0.62f),
+                    start = Offset(cx + side * roadHalfTop * 0.90f, horizonY),
+                    end = Offset(cx + side * roadHalfBot * 0.90f, h),
+                    strokeWidth = 2.6f
+                )
+                // Galvanized steel W-beam guardrail + support posts
+                val railTopX = cx + side * (roadHalfTop + w * 0.012f)
+                val railBotX = cx + side * (roadHalfBot + w * 0.08f)
+                drawLine(
+                    color = Color(0xFF475569).copy(alpha = 0.85f),
+                    start = Offset(railTopX, horizonY - 2f),
+                    end = Offset(railBotX, h - h * 0.06f),
+                    strokeWidth = 4.2f
+                )
+                drawLine(
+                    color = Color(0xFFCBD5E1).copy(alpha = 0.55f),
+                    start = Offset(railTopX, horizonY - 3.5f),
+                    end = Offset(railBotX, h - h * 0.065f),
+                    strokeWidth = 1.4f
                 )
             }
 
-            // Diagonal cyber rain streaks across full viewport
-            for (r in 0..24) {
-                val rx = ((r * 83f + gridPhase * 280f) % w)
-                val ry = ((r * 131f + gridPhase * 920f) % h)
-                val rc = if (r % 2 == 0) Color(0xFF00F0FF) else Color(0xFFFF6FB0)
+            // Double solid road-amber center divider
+            for (cs in -1..1 step 2) {
                 drawLine(
-                    rc.copy(alpha = 0.22f),
+                    color = Color(0xFFE5B23A).copy(alpha = 0.82f),
+                    start = Offset(cx + cs * 1.4f, horizonY),
+                    end = Offset(cx + cs * 10.5f, h),
+                    strokeWidth = 2.8f
+                )
+            }
+
+            // Scrolling dashed white lane dividers + receding sodium-vapor streetlamps
+            val dashCount = 12
+            for (b in 0 until dashCount) {
+                val t0 = ((b.toFloat() / dashCount) + gridPhase / dashCount) % 1f
+                val t1 = (t0 + 0.036f).coerceAtMost(1f)
+                val p0 = t0 * t0 * t0
+                val p1 = t1 * t1 * t1
+                val y0 = horizonY + floorH * p0
+                val y1 = horizonY + floorH * p1
+                if (y1 > y0) {
+                    val half0 = roadHalfTop + (roadHalfBot - roadHalfTop) * p0
+                    val half1 = roadHalfTop + (roadHalfBot - roadHalfTop) * p1
+                    for (side in -1..1 step 2) {
+                        val ln = side * 0.45f
+                        drawLine(
+                            color = Color(0xFFE2E8F0).copy(alpha = (0.18f + p0 * 0.65f).coerceIn(0f, 0.82f)),
+                            start = Offset(cx + half0 * ln, y0),
+                            end = Offset(cx + half1 * ln, y1),
+                            strokeWidth = 1.2f + p0 * 3.8f
+                        )
+                    }
+                    // Alternating warm sodium streetlamp glow pools on wet shoulders
+                    if (b % 2 == 0) {
+                        val lx = cx + half0 * 1.06f
+                        val lrx = cx - half0 * 1.06f
+                        val poleH = (12f + p0 * 150f)
+                        val lampGlowR = (8f + p0 * 52f)
+                        val alphaL = (0.08f + p0 * 0.28f).coerceIn(0f, 0.36f)
+                        drawLine(Color(0xFF2B3442), Offset(lx, y0), Offset(lx, y0 - poleH), 1.2f + p0 * 3.0f)
+                        drawLine(Color(0xFF2B3442), Offset(lrx, y0), Offset(lrx, y0 - poleH), 1.2f + p0 * 3.0f)
+                        drawCircle(Color(0xFFFFCA80).copy(alpha = alphaL), lampGlowR, Offset(lx - p0 * 16f, y0 - poleH))
+                        drawCircle(Color(0xFFFFCA80).copy(alpha = alphaL), lampGlowR, Offset(lrx + p0 * 16f, y0 - poleH))
+                        drawCircle(Color(0xFFFFF1D6).copy(alpha = (alphaL * 2.1f).coerceAtMost(0.85f)), 2f + p0 * 4.5f, Offset(lx - p0 * 16f, y0 - poleH))
+                        drawCircle(Color(0xFFFFF1D6).copy(alpha = (alphaL * 2.1f).coerceAtMost(0.85f)), 2f + p0 * 4.5f, Offset(lrx + p0 * 16f, y0 - poleH))
+                    }
+                }
+            }
+
+            // Realistic fine translucent diagonal rain streaks
+            for (r in 0..22) {
+                val rx = ((r * 89f + gridPhase * 220f) % w)
+                val ry = ((r * 137f + gridPhase * 980f) % h)
+                drawLine(
+                    Color(0xFFD6E2F0).copy(alpha = 0.16f),
                     Offset(rx, ry),
-                    Offset(rx - 9f, ry + 34f),
-                    strokeWidth = 1.2f,
+                    Offset(rx - 8f, ry + 32f),
+                    strokeWidth = 1.0f,
                     cap = StrokeCap.Round
                 )
             }
 
-            // Pulsing holographic turntable ring beneath floating hero bike
-            val bikeFloorY = h * 0.565f
-            val ringW = w * 0.72f
-            val ringH = h * 0.085f
+            // Grounded tire contact shadow oval on wet asphalt beneath hero superbike
+            val bikeFloorY = h * 0.578f
+            val shadowW = w * 0.64f
+            val shadowH = h * 0.068f
             drawOval(
-                color = RashCyan.copy(alpha = 0.30f + pulse * 0.30f),
-                topLeft = Offset(cx - ringW * 0.5f, bikeFloorY - ringH * 0.5f),
-                size = Size(ringW, ringH),
-                style = Stroke(width = 3f)
-            )
-            drawOval(
-                color = RashMagenta.copy(alpha = 0.24f + (1f - pulse) * 0.24f),
-                topLeft = Offset(cx - ringW * 0.62f, bikeFloorY - ringH * 0.65f),
-                size = Size(ringW * 1.24f, ringH * 1.3f),
-                style = Stroke(width = 1.8f)
+                brush = Brush.radialGradient(
+                    listOf(Color.Black.copy(alpha = 0.68f), Color.Black.copy(alpha = 0.25f), Color.Transparent),
+                    center = Offset(cx, bikeFloorY),
+                    radius = shadowW * 0.5f
+                ),
+                topLeft = Offset(cx - shadowW * 0.5f, bikeFloorY - shadowH * 0.5f),
+                size = Size(shadowW, shadowH)
             )
         }
 
-        // 2. FLOATING HERO BIKE WITH INVERTED WET-FLOOR REFLECTION & NEON AURA
-        val sway = (glitchPhase * 0.5f + 0.5f) - 0.5f
+        // 2. HERO SUPERBIKE WITH WET-ASPHALT REFLECTION & SUBTLE RIM LIGHT
+        val sway = (idleSway * 0.5f + 0.5f) - 0.5f
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 64.dp, bottom = 190.dp),
             contentAlignment = Alignment.Center
         ) {
-            // Intense twin cyan/magenta rim aura behind hero bike
+            // Subtle warm/cool garage rim backlight separating bike silhouette from night sky
             Box(
                 modifier = Modifier
-                    .size(250.dp)
-                    .graphicsLayer { alpha = 0.52f + pulse * 0.32f }
+                    .size(260.dp)
+                    .graphicsLayer { alpha = 0.30f + pulse * 0.14f }
                     .background(
                         Brush.radialGradient(
-                            0f to bike.accentColor.copy(alpha = 0.52f),
-                            0.45f to RashMagenta.copy(alpha = 0.30f),
+                            0f to Color(0xFFFFD8A6).copy(alpha = 0.28f),
+                            0.48f to bike.accentColor.copy(alpha = 0.12f),
                             1f to Color.Transparent
                         )
                     )
             )
-            // Mirror reflection on wet grid
+            // Soft wet asphalt reflection
             Image(
                 painter = painterResource(id = R.drawable.img_char_player_bike),
                 contentDescription = null,
@@ -352,10 +437,10 @@ fun RashHomeScreen(
                     .fillMaxWidth(0.76f)
                     .height(175.dp)
                     .graphicsLayer {
-                        translationX = sway * 10f
-                        translationY = 122f
-                        scaleY = -0.44f
-                        alpha = 0.26f + pulse * 0.12f
+                        translationX = sway * 8f
+                        translationY = 124f
+                        scaleY = -0.38f
+                        alpha = 0.18f + pulse * 0.06f
                     }
             )
             Image(
@@ -366,16 +451,16 @@ fun RashHomeScreen(
                     .fillMaxWidth(0.86f)
                     .height(215.dp)
                     .graphicsLayer {
-                        translationX = sway * 10f
-                        translationY = -8f + pulse * -8f
-                        rotationZ = sway * 2.2f
-                        scaleX = 1.04f + pulse * 0.03f
-                        scaleY = 1.04f + pulse * 0.03f
+                        translationX = sway * 8f
+                        translationY = -6f + pulse * -5f
+                        rotationZ = sway * 1.4f
+                        scaleX = 1.03f + pulse * 0.02f
+                        scaleY = 1.03f + pulse * 0.02f
                     }
             )
         }
 
-        // 3. FLOATING RAZOR-THIN CYBERPUNK UI CHROME (ZERO CARDS, ZERO SCROLL)
+        // 3. FLOATING MOTORSPORT HUD CHROME (ZERO CARDS, ZERO SCROLL)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -465,7 +550,7 @@ fun RashHomeScreen(
                     }
                 }
 
-                // CHROMATIC GLITCH WORDMARK floating over sky
+                // CLEAN METALLIC WORDMARK with grounded depth shadow (no neon chromatic glitch)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(top = 2.dp)
@@ -480,9 +565,9 @@ fun RashHomeScreen(
                                 fontSize = titleSize,
                                 letterSpacing = 4.sp
                             ),
-                            color = RashCyan.copy(alpha = 0.72f),
+                            color = Color.Black.copy(alpha = 0.65f),
                             maxLines = 1,
-                            modifier = Modifier.offset(x = (-3f + glitchPhase * 1.4f).dp, y = (-1).dp)
+                            modifier = Modifier.offset(x = 2.dp, y = 3.dp)
                         )
                         Text(
                             text = titleText,
@@ -491,23 +576,22 @@ fun RashHomeScreen(
                                 fontSize = titleSize,
                                 letterSpacing = 4.sp
                             ),
-                            color = RashMagenta.copy(alpha = 0.72f),
-                            maxLines = 1,
-                            modifier = Modifier.offset(x = (3f - glitchPhase * 1.4f).dp, y = 1.dp)
-                        )
-                        Text(
-                            text = titleText,
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontFamily = DisplayFontFamily,
-                                fontSize = titleSize,
-                                letterSpacing = 4.sp
-                            ),
-                            color = Color(0xFFF8FAFF),
+                            color = Color(0xFFF4F6F9),
                             maxLines = 1
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 2.dp, bottom = 4.dp)
+                            .size(width = 96.dp, height = 2.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, RashMagenta, Color.Transparent)
+                                )
+                            )
+                    )
 
-                    // Slim floating telemetry strip (no bulky box!)
+                    // Slim floating telemetry strip
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically

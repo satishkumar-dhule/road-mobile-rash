@@ -110,7 +110,7 @@ private val CAMERA_PRESETS = listOf(
 /**
  * Full-screen interactive 3D Arena & All-Angles Player Inspector.
  * Features a live rigged CC0-1.0 cyberpunk character with crossfaded skeletal animations,
- * real rigid-body physics, OBB cop-car collisions, explosive nitro drums, autonomous patrol drone,
+ * real rigid-body physics, OBB cop-car collisions, explosive fuel drums, concrete barriers,
  * spherical 360-degree drag + pinch-to-zoom camera, and playable combat actions.
  */
 @Composable
@@ -152,7 +152,7 @@ fun RashStudio3DScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(listOf(Color(0xFF0A0D22), Color(0xFF04050B)))
+                        Brush.verticalGradient(listOf(Color(0xFF1A2029), RashVoid))
                     )
             )
         } else {
@@ -371,8 +371,8 @@ fun RashStudio3DScreen(
                             ArenaActionButton("SLASH", Icons.Rounded.FlashOn, RashMagenta, "studio_act_slash") { sendAction("SLASH") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ArenaActionButton("ROLL", Icons.Rounded.Bolt, Color(0xFF9D4EDD), "studio_act_roll") { sendAction("ROLL") }
-                            ArenaActionButton("KICK", Icons.Rounded.SportsMartialArts, Color(0xFFFF6B35), "studio_act_kick") { sendAction("KICK") }
+                            ArenaActionButton("ROLL", Icons.Rounded.Bolt, Color(0xFF9FB0C4), "studio_act_roll") { sendAction("ROLL") }
+                            ArenaActionButton("KICK", Icons.Rounded.SportsMartialArts, Color(0xFFE8741E), "studio_act_kick") { sendAction("KICK") }
                             ArenaActionButton("PUNCH", Icons.Rounded.FrontHand, RashGold, "studio_act_punch") { sendAction("PUNCH") }
                             ArenaActionButton("JUMP", Icons.Rounded.KeyboardDoubleArrowUp, RashCyan, "studio_act_jump") { sendAction("JUMP") }
                         }
@@ -567,7 +567,7 @@ private class RashArena3DRenderer(
             "Main" to operator.suitColor,
             "Accent" to operator.accentColor,
             "Accent_Dark" to darkAccent,
-            "Material" to Color(0xFF00F0FF),
+            "Material" to Color(0xFF6BA6CC),
             "Black" to Color(0xFF181D29),
             "Blade" to bladeAccent,
             "Blade_Edge" to Color(
@@ -586,7 +586,7 @@ private class RashArena3DRenderer(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
-        GLES20.glClearColor(0.025f, 0.03f, 0.08f, 1f)
+        GLES20.glClearColor(0.055f, 0.062f, 0.072f, 1f)
 
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
         val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
@@ -621,29 +621,40 @@ private class RashArena3DRenderer(
 
     private fun buildStaticArena(mb: RashMeshBuilder) {
         val lim = world.arenaHalf
-        // Dark wet tarmac arena deck
-        mb.addBox(0f, -0.05f, 0f, lim * 2.25f, 0.10f, lim * 2.25f, Color(0xFF0A0F1E))
-        // Crisp synth-grid strips
+        // Weathered damp asphalt tactical courtyard deck
+        mb.addBox(0f, -0.05f, 0f, lim * 2.35f, 0.10f, lim * 2.35f, Color(0xFF1C2026))
+        // Concrete expansion joints
         for (i in -5..5) {
             val pos = i * 1.18f
-            val col = if (i == 0) Color(0xFF00F0FF).copy(alpha = 0.72f) else if (i % 2 == 0) Color(0xFF1F355C) else Color(0xFF121C33)
-            mb.addBox(pos, 0.004f, 0f, 0.03f, 0.008f, lim * 2f, col)
-            mb.addBox(0f, 0.004f, pos, lim * 2f, 0.008f, 0.03f, if (i == 0) Color(0xFFFF2A85).copy(alpha = 0.65f) else col)
+            val jointCol = if (i == 0) Color(0xFFD8DFE8).copy(alpha = 0.32f) else Color(0xFF12151A)
+            mb.addBox(pos, 0.003f, 0f, 0.026f, 0.006f, lim * 2f, jointCol)
+            mb.addBox(0f, 0.003f, pos, lim * 2f, 0.006f, 0.026f, if (i == 0) Color(0xFFE5B23A).copy(alpha = 0.42f) else jointCol)
         }
-        // Center hologram turntable rings
-        mb.addTorus(0f, 0.014f, 0.85f, 1.45f, 0.022f, segs = 28, sides = 6, color = Color(0xFF00F0FF), rx = 90f)
-        mb.addTorus(0f, 0.012f, 0.85f, 1.85f, 0.016f, segs = 28, sides = 6, color = Color(0xFFFF2A85), rx = 90f)
+        // Painted road bay perimeter lines
+        val stripeY = Color(0xFFE5B23A).copy(alpha = 0.65f)
+        mb.addBox(0f, 0.005f, 2.35f, 3.6f, 0.005f, 0.09f, stripeY)
+        mb.addBox(0f, 0.005f, -0.65f, 3.6f, 0.005f, 0.09f, stripeY)
+        mb.addBox(-1.8f, 0.005f, 0.85f, 0.09f, 0.005f, 3.0f, stripeY)
+        mb.addBox(1.8f, 0.005f, 0.85f, 0.09f, 0.005f, 3.0f, stripeY)
 
-        // Glowing barrier rails & 4 corner pylons
-        val barCols = arrayOf(Color(0xFF00F0FF), Color(0xFFFF2A85), Color(0xFF00F0FF), Color(0xFFFF2A85))
-        mb.addBox(0f, 0.24f, -lim, lim * 2f, 0.06f, 0.08f, barCols[0])
-        mb.addBox(0f, 0.24f, lim, lim * 2f, 0.06f, 0.08f, barCols[1])
-        mb.addBox(-lim, 0.24f, 0f, 0.08f, 0.06f, lim * 2f, barCols[2])
-        mb.addBox(lim, 0.24f, 0f, 0.08f, 0.06f, lim * 2f, barCols[3])
+        // Concrete jersey perimeter barriers + black/amber hazard caps & steel bollards
+        val concrete = Color(0xFF5A626D)
+        val concreteDark = Color(0xFF3E454E)
+        val hazardAmber = Color(0xFFE5A82E)
+        mb.addBox(0f, 0.32f, -lim, lim * 2f, 0.64f, 0.36f, concrete)
+        mb.addBox(0f, 0.32f, lim, lim * 2f, 0.64f, 0.36f, concrete)
+        mb.addBox(-lim, 0.32f, 0f, 0.36f, 0.64f, lim * 2f, concrete)
+        mb.addBox(lim, 0.32f, 0f, 0.36f, 0.64f, lim * 2f, concrete)
+        // Top bevel hazard rail
+        mb.addBox(0f, 0.66f, -lim, lim * 2f, 0.06f, 0.28f, concreteDark)
+        mb.addBox(0f, 0.66f, lim, lim * 2f, 0.06f, 0.28f, concreteDark)
+        mb.addBox(-lim, 0.66f, 0f, 0.28f, 0.06f, lim * 2f, concreteDark)
+        mb.addBox(lim, 0.66f, 0f, 0.28f, 0.06f, lim * 2f, concreteDark)
         val corners = arrayOf(-lim to -lim, lim to -lim, -lim to lim, lim to lim)
-        for ((idx, pt) in corners.withIndex()) {
-            mb.addBox(pt.first, 0.9f, pt.second, 0.30f, 1.8f, 0.30f, Color(0xFF151E34))
-            mb.addBox(pt.first, 1.45f, pt.second, 0.34f, 0.14f, 0.34f, barCols[idx])
+        for (pt in corners) {
+            mb.addBox(pt.first, 1.35f, pt.second, 0.24f, 2.7f, 0.24f, Color(0xFF2B313A))
+            mb.addBox(pt.first, 2.65f, pt.second, 0.42f, 0.14f, 0.42f, Color(0xFFFFE5B8))
+            mb.addBox(pt.first, 0.72f, pt.second, 0.34f, 0.12f, 0.34f, hazardAmber)
         }
 
         // Two real CC0-1.0 patrol cruisers (matching world.copCars OBB colliders!)
@@ -720,7 +731,7 @@ private class RashArena3DRenderer(
         Matrix.setLookAtM(viewMatrix, 0, eyeX, eyeY, eyeZ, targetX, targetY, targetZ, 0f, 1f, 0f)
         Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        // Rebuild dynamic vertex buffer: live skinned player + tumbling props + drone + tracers + sparks
+        // Rebuild dynamic vertex buffer: live skinned player + tumbling props + tracers + sparks
         dynamicBuilder.reset()
         buildDynamicEntities(dynamicBuilder)
         dynamicBuf = dynamicBuilder.writeToDirectBuffer(dynamicBuf)
@@ -731,20 +742,20 @@ private class RashArena3DRenderer(
         GLES20.glUniformMatrix4fv(uMvp, 1, false, mvpMatrix, 0)
         GLES20.glUniform3f(uEyePos, eyeX, eyeY, eyeZ)
 
-        // Dynamic lighting: police red/blue pulse + explosive/muzzle flash burst!
-        val strobe = if (calmMode) 0.55f else if (sin(tSec * 8.5f) > 0f) 1.0f else 0.25f
-        val blueStrobe = if (calmMode) 0.55f else if (sin(tSec * 8.5f) <= 0f) 1.0f else 0.25f
+        // Grounded lighting: warm overhead floodlights + authentic police cruiser strobe + muzzle/blast flash
+        val strobe = if (calmMode) 0.50f else if (sin(tSec * 8.5f) > 0f) 0.92f else 0.22f
+        val blueStrobe = if (calmMode) 0.50f else if (sin(tSec * 8.5f) <= 0f) 0.88f else 0.24f
         if (world.flashIntensity > 0.08f) {
-            val fi = world.flashIntensity.coerceIn(0f, 3.2f)
+            val fi = world.flashIntensity.coerceIn(0f, 3.0f)
             GLES20.glUniform3f(uLight1Pos, world.flashX, world.flashY, world.flashZ)
             GLES20.glUniform3f(uLight1Col, world.flashR * fi, world.flashG * fi, world.flashB * fi)
         } else {
-            GLES20.glUniform3f(uLight1Pos, -3.1f, 2.2f, -2.1f)
-            GLES20.glUniform3f(uLight1Col, 1.0f * strobe, 0.16f * strobe, 0.30f * strobe)
+            GLES20.glUniform3f(uLight1Pos, -2.6f, 2.9f, -1.5f)
+            GLES20.glUniform3f(uLight1Col, 0.95f * strobe, 0.42f * strobe + 0.32f, 0.24f * strobe + 0.16f)
         }
-        GLES20.glUniform3f(uLight2Pos, 3.2f, 2.3f, -2.2f)
-        GLES20.glUniform3f(uLight2Col, 0.12f * blueStrobe, 0.78f * blueStrobe, 1.0f * blueStrobe)
-        GLES20.glUniform3f(uFogCol, 0.03f, 0.035f, 0.09f)
+        GLES20.glUniform3f(uLight2Pos, 3.0f, 2.8f, -1.8f)
+        GLES20.glUniform3f(uLight2Col, 0.30f + 0.14f * blueStrobe, 0.46f + 0.24f * blueStrobe, 0.62f + 0.36f * blueStrobe)
+        GLES20.glUniform3f(uFogCol, 0.062f, 0.068f, 0.078f)
 
         staticBuf?.let { drawBuffer(it, staticVertCount) }
         dynamicBuf?.let { drawBuffer(it, dynamicBuilder.vertexCount) }
@@ -806,33 +817,25 @@ private class RashArena3DRenderer(
             val flashMix = p.hitFlash.coerceIn(0f, 1f)
             when (p.kind) {
                 Prop3DKind.CRATE -> {
-                    val bodyCol = lerpColor(Color(0xFF23304A), Color(0xFFFFFFFF), flashMix)
+                    // Military olive-drab & steel cargo crates
+                    val bodyCol = lerpColor(Color(0xFF474E42), Color(0xFFFFFFFF), flashMix)
                     mb.addBox(0f, 0f, 0f, p.radius * 1.85f, p.halfH * 2f, p.radius * 1.85f, bodyCol, parent = m)
-                    mb.addBox(0f, 0f, 0f, p.radius * 1.92f, 0.08f, p.radius * 1.92f, bike.accentColor, parent = m)
+                    mb.addBox(0f, 0f, 0f, p.radius * 1.92f, 0.08f, p.radius * 1.92f, Color(0xFF2B313A), parent = m)
                 }
                 Prop3DKind.NITRO_DRUM -> {
-                    val drumCol = lerpColor(Color(0xFFFF2A85), Color(0xFFFFD23F), flashMix)
+                    // Industrial crimson steel hazard fuel drums
+                    val drumCol = lerpColor(Color(0xFFB3262B), Color(0xFFFFB84D), flashMix)
                     mb.addCylinder(0f, 0f, 0f, p.radius, p.radius, p.halfH * 2f, 12, drumCol, parent = m)
-                    mb.addCylinder(0f, 0f, 0f, p.radius * 1.05f, p.radius * 1.05f, 0.14f, 12, Color(0xFF00F0FF), parent = m)
+                    mb.addCylinder(0f, 0f, 0f, p.radius * 1.04f, p.radius * 1.04f, 0.12f, 12, Color(0xFFDDE3EB), parent = m)
                 }
                 Prop3DKind.BARRICADE -> {
-                    val bCol = lerpColor(Color(0xFF1F2937), Color(0xFFFF6B35), flashMix)
+                    // Road work steel barricade with high-vis amber stripe
+                    val bCol = lerpColor(Color(0xFF3E454E), Color(0xFFE8741E), flashMix)
                     mb.addBox(0f, 0f, 0f, 0.96f, 0.56f, 0.24f, bCol, parent = m)
-                    mb.addBox(0f, 0.14f, 0f, 1.0f, 0.10f, 0.26f, Color(0xFFFFD23F), parent = m)
+                    mb.addBox(0f, 0.14f, 0f, 1.0f, 0.10f, 0.26f, Color(0xFFE5B23A), parent = m)
                 }
             }
         }
-
-        // Autonomous Patrol Ram Drone
-        val d = world.drone
-        val dm = FloatArray(16)
-        Matrix.setIdentityM(dm, 0)
-        Matrix.translateM(dm, 0, d.x, d.y, d.z)
-        Matrix.rotateM(dm, 0, d.spinDeg, 0f, 1f, 0f)
-        val droneCoreCol = lerpColor(if (d.charging) Color(0xFFFF1E42) else Color(0xFF00F0FF), Color.White, d.hitFlash)
-        mb.addEllipsoid(0f, 0f, 0f, 0.34f, 0.34f, 0.34f, rings = 7, segs = 12, color = Color(0xFF1A2236), parent = dm)
-        mb.addTorus(0f, 0f, 0f, 0.46f, 0.045f, segs = 18, sides = 6, color = droneCoreCol, rx = 90f, parent = dm)
-        mb.addEllipsoid(0f, 0f, 0.28f, 0.12f, 0.12f, 0.08f, rings = 5, segs = 8, color = Color(0xFFFF1E42), parent = dm)
 
         // Ballistic 3D bullet tracers
         for (tr in world.tracers) {

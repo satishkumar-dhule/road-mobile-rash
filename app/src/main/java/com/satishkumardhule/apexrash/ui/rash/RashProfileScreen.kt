@@ -191,9 +191,9 @@ fun RashProfileScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    0f to Color(0xFF0A1024),
+                    0f to Color(0xFF161C24),
                     0.5f to RashVoid,
-                    1f to Color(0xFF03040A)
+                    1f to Color(0xFF07090C)
                 )
             )
     ) {

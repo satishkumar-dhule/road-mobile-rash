@@ -91,7 +91,7 @@ import com.satishkumardhule.apexrash.ui.theme.RashMagentaSoft
 import com.satishkumardhule.apexrash.ui.theme.RashMagentaSurface
 import com.satishkumardhule.apexrash.ui.theme.RashEmber
 
-/** Semantic emotion tones mapped to WCAG-verified cyberpunk foreground/surface/border tokens. */
+/** Semantic tones mapped to cohesive realistic motorsport foreground/surface/border tokens. */
 internal enum class RashTone {
     EMBER,
     NITRO,
@@ -116,10 +116,10 @@ private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
         accent = RashMagenta,
         softText = RashMagentaSoft,
         surface = RashMagentaSurface,
-        border = RashMagenta.copy(alpha = 0.62f),
+        border = RashMagenta.copy(alpha = 0.65f),
         onSolid = RashInk,
-        solidBorder = RashCyan.copy(alpha = 0.72f),
-        gradientStops = listOf(RashMagenta, RashEmber, RashMagentaSoft)
+        solidBorder = Color(0xCCFFE2C4),
+        gradientStops = listOf(RashEmber, RashMagenta, RashMagentaSoft)
     )
     RashTone.NITRO -> RashTonePalette(
         accent = RashCyan,
@@ -127,8 +127,8 @@ private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
         surface = RashCyanSurface,
         border = RashCyan.copy(alpha = 0.66f),
         onSolid = RashNitroInk,
-        solidBorder = Color(0xCCDCFCFF),
-        gradientStops = listOf(RashCyanSoft, RashCyan, Color(0xFF42F8FF))
+        solidBorder = Color(0xCCD8ECFA),
+        gradientStops = listOf(RashCyan, RashCyanSoft)
     )
     RashTone.GOLD -> RashTonePalette(
         accent = RashGold,
@@ -136,8 +136,8 @@ private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
         surface = RashGoldSurface,
         border = RashGold.copy(alpha = 0.62f),
         onSolid = RashInk,
-        solidBorder = Color(0xCCFFF2B2),
-        gradientStops = listOf(Color(0xFFFFB703), RashGold, RashGoldBright)
+        solidBorder = Color(0xCCFFF0C2),
+        gradientStops = listOf(Color(0xFFD09C28), RashGold, RashGoldBright)
     )
     RashTone.EMERALD -> RashTonePalette(
         accent = RashGreen,
@@ -145,8 +145,8 @@ private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
         surface = RashGreenSurface,
         border = RashGreenBorder.copy(alpha = 0.68f),
         onSolid = RashNitroInk,
-        solidBorder = Color(0xCCB4FDE2),
-        gradientStops = listOf(RashGreenBorder, RashGreen, Color(0xFF6BFFC0))
+        solidBorder = Color(0xCCB8F0D6),
+        gradientStops = listOf(RashGreenBorder, RashGreen, Color(0xFF4CC98F))
     )
     RashTone.DANGER -> RashTonePalette(
         accent = RashCrimson,
@@ -154,14 +154,14 @@ private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
         surface = RashDangerSurface,
         border = RashCrimson.copy(alpha = 0.70f),
         onSolid = RashVoid,
-        solidBorder = Color(0xCCFFA4B4),
-        gradientStops = listOf(Color(0xFFFF1E42), RashCrimson, Color(0xFFFF5C77))
+        solidBorder = Color(0xCCF5B8BE),
+        gradientStops = listOf(Color(0xFFB82430), RashCrimson, RashCrimsonSoft)
     )
     RashTone.NEUTRAL -> RashTonePalette(
         accent = TextSecondary,
         softText = TextPrimary,
         surface = RashSurfaceElevated,
-        border = RashCyan.copy(alpha = 0.28f),
+        border = RashBorderBright,
         onSolid = RashVoid,
         solidBorder = RashBorderBright,
         gradientStops = listOf(RashSurfaceHighlight, RashBorder)

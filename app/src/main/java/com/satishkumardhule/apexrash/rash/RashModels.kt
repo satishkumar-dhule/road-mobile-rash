@@ -62,11 +62,11 @@ enum class RashDifficulty(
     val tier: Int,
     val accent: Color
 ) {
-    CHILL("CHILL", 0.80f, 0.68f, 0.78f, 0.65f, 0.85f, 0, Color(0xFF28FF9E)),
-    STREET("PRO", 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1, Color(0xFF00F0FF)),
-    OVERDRIVE("HARD", 1.11f, 1.24f, 1.18f, 1.28f, 1.35f, 2, Color(0xFFFFD23F)),
-    CYBER("ELITE", 1.21f, 1.50f, 1.30f, 1.55f, 1.75f, 3, Color(0xFFFF2A85)),
-    NIGHTMARE("APEX", 1.31f, 1.85f, 1.45f, 1.85f, 2.35f, 4, Color(0xFFFF1E42))
+    CHILL("CHILL", 0.80f, 0.68f, 0.78f, 0.65f, 0.85f, 0, Color(0xFF2FB377)),
+    STREET("PRO", 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1, Color(0xFF53A9DB)),
+    OVERDRIVE("HARD", 1.11f, 1.24f, 1.18f, 1.28f, 1.35f, 2, Color(0xFFE5B23A)),
+    CYBER("ELITE", 1.21f, 1.50f, 1.30f, 1.55f, 1.75f, 3, Color(0xFFE8741E)),
+    NIGHTMARE("APEX", 1.31f, 1.85f, 1.45f, 1.85f, 2.35f, 4, Color(0xFFD9303E))
 }
 
 enum class RashWeather {
@@ -109,11 +109,11 @@ enum class BranchArchetype(
     val shortTag: String,
     val accent: Color
 ) {
-    EXPRESS_TUNNEL("TUNNEL", Color(0xFF4BE3FF)),
-    SKY_VIADUCT("VIADUCT", Color(0xFFFFCF6E)),
-    DIRT_SHORTCUT("SHORTCUT", Color(0xFFF4A261)),
-    CANYON_GORGE("GORGE", Color(0xFFFF6D3B)),
-    COAST_CAUSEWAY("CAUSEWAY", Color(0xFF38BDF8)),
+    EXPRESS_TUNNEL("TUNNEL", Color(0xFF53A9DB)),
+    SKY_VIADUCT("VIADUCT", Color(0xFFE5B23A)),
+    DIRT_SHORTCUT("SHORTCUT", Color(0xFFD98236)),
+    CANYON_GORGE("GORGE", Color(0xFFE06438)),
+    COAST_CAUSEWAY("CAUSEWAY", Color(0xFF4A9EC9)),
     MAIN_ARTERY("HIGHWAY", Color(0xFF94A3B8))
 }
 
@@ -164,13 +164,9 @@ enum class CoincidenceKind(
     val durationSec: Float,
     val accent: Color
 ) {
-    TRAFFIC_SURGE("TRAFFIC SURGE", 20, 1.25f, 8.0f, Color(0xFFFF9F1C)),
-    NITRO_CACHE("NITRO CACHE", 18, 1.15f, 7.5f, Color(0xFF00F0FF)),
-    COP_AMBUSH("COP AMBUSH", 15, 1.50f, 10.5f, Color(0xFFFF1E42)),
-    SLIP_WAVE("SLIP WAVE", 14, 1.35f, 7.5f, Color(0xFF28FF9E)),
-    GUNFIRE_RAID("GUNFIRE RAID", 12, 1.65f, 9.0f, Color(0xFFFF2A85)),
-    CASH_CONVOY("CASH SPILL", 11, 1.40f, 7.0f, Color(0xFFFFD23F)),
-    JACKPOT_ODDS("JACKPOT ODDS", 10, 2.00f, 11.0f, Color(0xFF9D4EDD))
+    TRAFFIC_SURGE("RUSH TRAFFIC", 40, 1.25f, 8.5f, Color(0xFFE5B23A)),
+    COP_AMBUSH("PURSUIT UNIT", 35, 1.50f, 10.5f, Color(0xFFD9303E)),
+    NITRO_CACHE("FUEL DROP", 25, 1.15f, 7.5f, Color(0xFF53A9DB))
 }
 
 @Immutable
@@ -525,7 +521,7 @@ enum class RashControlPreset(
     val subtitle: String
 ) {
     PRO_STICK("PRO STICK", "Floating analog + pull brake"),
-    ARCADE_PADS("ARCADE PADS", "Dual pads + road drag"),
+    ARCADE_PADS("THUMB PADS", "Dual pads + road drag"),
     GYRO_TILT("GYRO TILT", "Tilt handlebars + wide road"),
     LEFTY_PRO("LEFTY PRO", "Mirrored left-hand thumbstick")
 }

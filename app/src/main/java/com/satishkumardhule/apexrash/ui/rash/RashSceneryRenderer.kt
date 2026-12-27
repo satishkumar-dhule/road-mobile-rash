@@ -43,11 +43,11 @@ private object SceneryDrawCache {
         startY = 0f,
         endY = 1f
     )
-    val rainCol0 = Color(0xFF7BE8FF).copy(alpha = 0.24f)
-    val rainCol1 = Color(0xFF00F0FF).copy(alpha = 0.32f)
-    val rainCol2 = Color(0xFFFF6FB0).copy(alpha = 0.30f)
-    val snowCol = Color(0xFFEAF6FF).copy(alpha = 0.55f)
-    val dustCol = Color(0xFFFFCF86).copy(alpha = 0.22f)
+    val rainCol0 = Color(0xFFC8D6E6).copy(alpha = 0.16f)
+    val rainCol1 = Color(0xFFDCE6F2).copy(alpha = 0.22f)
+    val rainCol2 = Color(0xFFEAF0F6).copy(alpha = 0.28f)
+    val snowCol = Color(0xFFEAF2F8).copy(alpha = 0.52f)
+    val dustCol = Color(0xFFD4B48C).copy(alpha = 0.22f)
 
     private var lastSunColor: Color = Color.Unspecified
     private var lastSunAlpha: Float = -1f
@@ -81,56 +81,51 @@ internal fun DrawScope.drawParallaxVista(
     val isDesert = track.isDesert
     val isUrban = track.isUrban
 
-    // 1. Sweeping Cyberpunk Sky Searchlights + Colossal Sliced Synth-Sun Disk behind horizon!
+    // 1. Natural atmospheric low sun/moon disc with Mie forward haze (biome-keyed)
     val sunX = (w * 0.50f + skyOffset * 26f).coerceIn(w * 0.18f, w * 0.82f)
-    val sunR = (w * 0.17f).coerceIn(48f, 145f)
-    val sunCy = horizonY - sunR * 0.34f
+    val sunR = (w * 0.14f).coerceIn(44f, 128f)
+    val sunCy = horizonY - sunR * 0.22f
+    val sunCore = when {
+        isSnow -> Color(0xFFEAF2FA)
+        biome.isNight -> Color(0xFFDCE6F2)
+        else -> Color(0xFFFFE6BF)
+    }
+    val sunHalo = when {
+        isSnow -> Color(0xFF9EB5CC)
+        biome.isNight -> Color(0xFF6B7F96)
+        else -> Color(0xFFD9955A)
+    }
     drawCircle(
-        brush = Brush.verticalGradient(
+        brush = Brush.radialGradient(
             listOf(
-                Color(0xFFFFD23F).copy(alpha = 0.62f),
-                Color(0xFFFF2A85).copy(alpha = 0.54f),
-                Color(0xFF9D4EDD).copy(alpha = 0.22f)
+                sunCore.copy(alpha = if (biome.isNight) 0.30f else 0.48f),
+                sunHalo.copy(alpha = if (biome.isNight) 0.14f else 0.24f),
+                Color.Transparent
             ),
-            startY = sunCy - sunR,
-            endY = sunCy + sunR
+            center = Offset(sunX, sunCy),
+            radius = sunR * 1.9f
         ),
-        radius = sunR,
+        radius = sunR * 1.9f,
         center = Offset(sunX, sunCy)
     )
-    // Synthwave horizontal scan-slices cutting across the lower half of the sun
-    val sliceCol = Color(0xFF0A0620).copy(alpha = 0.82f)
-    for (sl in 0..4) {
-        val sy = sunCy + sunR * (0.04f + sl * 0.15f)
-        val sh = (2.5f + sl * 1.4f)
-        drawRect(sliceCol, Offset(sunX - sunR, sy), Size(sunR * 2f, sh))
-    }
+    drawCircle(
+        color = sunCore.copy(alpha = if (biome.isNight) 0.55f else 0.72f),
+        radius = sunR * 0.28f,
+        center = Offset(sunX, sunCy)
+    )
 
-    // Twin diagonal neon sky-beams cutting into the clouds
-    val beamColors = listOf(Color(0xFF00F0FF), Color(0xFFFF2A85), Color(0xFF9D4EDD))
-    val beamSpanY = (w * 0.62f).coerceAtLeast(1f)
-    val beamTopY = horizonY - beamSpanY
-    withTransform({
-        translate(left = 0f, top = beamTopY)
-        scale(scaleX = 1f, scaleY = beamSpanY, pivot = Offset.Zero)
-    }) {
-        for (k in 0..4) {
-            val bx = w * (0.14f + k * 0.18f) + skyOffset * 22f
-            val spread = (k - 2) * w * 0.16f
-            tempPath.reset()
-            tempPath.moveTo(bx - 6f, 1f)
-            tempPath.lineTo(bx + 6f, 1f)
-            tempPath.lineTo(bx + spread + w * 0.06f, 0f)
-            tempPath.lineTo(bx + spread - w * 0.06f, 0f)
-            tempPath.close()
-            drawPath(
-                tempPath,
-                Brush.verticalGradient(listOf(Color.Transparent, beamColors[k % 3].copy(alpha = 0.18f)))
-            )
-        }
-    }
+    // Soft atmospheric horizon cloud bank veil
+    drawRect(
+        brush = Brush.verticalGradient(
+            listOf(Color.Transparent, sunHalo.copy(alpha = 0.16f), Color.Transparent),
+            startY = horizonY - sunR * 0.9f,
+            endY = horizonY + 12f
+        ),
+        topLeft = Offset(0f, horizonY - sunR * 0.9f),
+        size = Size(w, sunR * 0.9f + 12f)
+    )
 
-    // 2. Far parallax megacity silhouette (0.16x curve scroll)
+    // 2. Far parallax mountain / mesa / skyline silhouette (0.16x curve scroll)
     val farShift = (skyOffset * 38f) - playerX * 12f
     val step = w / 8f
     val farShiftMod = farShift % step
@@ -143,12 +138,12 @@ internal fun DrawScope.drawParallaxVista(
         val peakH = when {
             isDesert -> w * (0.055f + (if (idx % 3 == 0) 0.085f else 0.03f))
             isSnow -> w * (0.065f + (idx % 4) * 0.045f)
-            else -> w * (0.055f + ((idx * 7) % 5) * 0.036f)
+            else -> w * (0.050f + ((idx * 7) % 5) * 0.030f)
         }
         if (isDesert) {
             tempPath.lineTo(px - step * 0.35f, horizonY - peakH)
             tempPath.lineTo(px + step * 0.35f, horizonY - peakH)
-        } else if (isUrban || !isSnow) {
+        } else if (isUrban) {
             tempPath.lineTo(px, horizonY - peakH)
             tempPath.lineTo(px + step * 0.62f, horizonY - peakH)
             tempPath.lineTo(px + step * 0.62f, horizonY - 4f)
@@ -158,11 +153,17 @@ internal fun DrawScope.drawParallaxVista(
     }
     tempPath.lineTo(w + 120f, horizonY + 8f)
     tempPath.close()
-    drawPath(tempPath, color = Color(0xFF0A0822).copy(alpha = 0.88f))
+    val farRidgeCol = when {
+        isSnow -> Color(0xFF283444)
+        isDesert -> Color(0xFF332924)
+        biome.isNight -> Color(0xFF141A22)
+        else -> Color(0xFF26303B)
+    }
+    drawPath(tempPath, color = farRidgeCol.copy(alpha = 0.88f))
 
-    // 3. Snow caps on snowy peaks
+    // 3. Natural snow caps on alpine peaks
     if (isSnow) {
-        val snowCol = Color(0xFF00F0FF).copy(alpha = 0.35f)
+        val snowCol = Color(0xFFDCE6F0).copy(alpha = 0.42f)
         for (i in -1..10) {
             val px = i * step + farShiftMod
             val idx = ((i - farShiftIdx) % 12 + 12) % 12
@@ -178,7 +179,7 @@ internal fun DrawScope.drawParallaxVista(
         }
     }
 
-    // 4. Mid-ground megastructure skyline with glowing neon roof-rims & windows on ALL tracks
+    // 4. Mid-ground foothills / urban skyline silhouette with subtle warm tungsten & cool office lights
     val nearShift = (skyOffset * 76f) - playerX * 22f
     val nearStep = w / 6f
     val nearShiftMod = nearShift % nearStep
@@ -188,8 +189,8 @@ internal fun DrawScope.drawParallaxVista(
     for (i in -2..9) {
         val px = i * nearStep + nearShiftMod
         val idx = ((i - nearShiftIdx) % 10 + 10) % 10
-        val ridgeH = w * (0.032f + ((idx * 3) % 4) * 0.028f)
-        if (isUrban || !isSnow) {
+        val ridgeH = w * (0.028f + ((idx * 3) % 4) * 0.024f)
+        if (isUrban) {
             tempPath.lineTo(px, horizonY - ridgeH)
             tempPath.lineTo(px + nearStep * 0.48f, horizonY - ridgeH)
             tempPath.lineTo(px + nearStep * 0.48f, horizonY - ridgeH * 0.45f)
@@ -199,32 +200,32 @@ internal fun DrawScope.drawParallaxVista(
     }
     tempPath.lineTo(w + 140f, horizonY + 12f)
     tempPath.close()
-    drawPath(tempPath, color = Color(0xFF060414).copy(alpha = 0.92f))
+    val nearRidgeCol = when {
+        isSnow -> Color(0xFF1A222C)
+        isDesert -> Color(0xFF211B18)
+        else -> Color(0xFF10141A)
+    }
+    drawPath(tempPath, color = nearRidgeCol.copy(alpha = 0.94f))
 
-    val winSize = Size(5f, 2.8f)
-    for (i in -1..8) {
-        val px = i * nearStep + nearShiftMod
-        val idx = ((i - nearShiftIdx) % 10 + 10) % 10
-        val ridgeH = w * (0.032f + ((idx * 3) % 4) * 0.028f)
-        val neonCol = when (idx % 3) {
-            0 -> Color(0xFF00F0FF)
-            1 -> Color(0xFFFF2A85)
-            else -> Color(0xFFFFD23F)
-        }
-        // Glowing neon roofline trim
-        drawLine(
-            color = neonCol.copy(alpha = 0.72f),
-            start = Offset(px, horizonY - ridgeH),
-            end = Offset(px + nearStep * 0.48f, horizonY - ridgeH),
-            strokeWidth = 2f
-        )
-        if (idx % 2 == 0) {
-            for (wy in 0..2) {
-                drawRect(
-                    neonCol.copy(alpha = 0.65f),
-                    Offset(px + 8f + wy * 11f, horizonY - ridgeH + 6f + wy * 7f),
-                    winSize
-                )
+    if (isUrban) {
+        val winSize = Size(4.5f, 2.5f)
+        for (i in -1..8) {
+            val px = i * nearStep + nearShiftMod
+            val idx = ((i - nearShiftIdx) % 10 + 10) % 10
+            val ridgeH = w * (0.028f + ((idx * 3) % 4) * 0.024f)
+            val winCol = when (idx % 3) {
+                0 -> Color(0xFFFFD8A6)
+                1 -> Color(0xFFD5E1EE)
+                else -> Color(0xFFFFCA80)
+            }
+            if (idx % 2 == 0) {
+                for (wy in 0..2) {
+                    drawRect(
+                        winCol.copy(alpha = if (biome.isNight) 0.42f else 0.20f),
+                        Offset(px + 8f + wy * 11f, horizonY - ridgeH + 6f + wy * 7f),
+                        winSize
+                    )
+                }
             }
         }
     }

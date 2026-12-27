@@ -76,30 +76,30 @@ import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 import java.text.NumberFormat
 import java.util.Locale
 
-// Unified motorsport modal palette
-private val EndSurfaceDeep = Color(0xFF0B101A)
-private val EndTileBg = Color(0xFF131B2B)
-private val EndBorder = Color(0xFF2C3B55)
-private val EndGold = Color(0xFFFFC93C)
-private val EndEmber = Color(0xFFFF6B35)
-private val EndCyan = Color(0xFF00E5FF)
-private val EndCrimson = Color(0xFFFF3B5C)
-private val EndEmerald = Color(0xFF10E89F)
-private val EndMuted = Color(0xFF94A3B8)
+// Unified motorsport modal palette (consolidated with Color.kt theme tokens)
+private val EndSurfaceDeep = com.satishkumardhule.apexrash.ui.theme.RashSurface
+private val EndTileBg = com.satishkumardhule.apexrash.ui.theme.RashSurfaceElevated
+private val EndBorder = com.satishkumardhule.apexrash.ui.theme.RashBorder
+private val EndGold = com.satishkumardhule.apexrash.ui.theme.RashGold
+private val EndEmber = com.satishkumardhule.apexrash.ui.theme.RashMagenta
+private val EndCyan = com.satishkumardhule.apexrash.ui.theme.RashCyan
+private val EndCrimson = com.satishkumardhule.apexrash.ui.theme.RashCrimson
+private val EndEmerald = com.satishkumardhule.apexrash.ui.theme.RashGreen
+private val EndMuted = com.satishkumardhule.apexrash.ui.theme.TextMuted
 
 private val BustedFrameBrush = Brush.horizontalGradient(
-    listOf(EndCrimson, Color(0xFF38BDF8), EndCrimson)
+    listOf(EndCrimson, Color(0xFF4A90C2), EndCrimson)
 )
 private val BustedScrimBrush = Brush.verticalGradient(
     0f to Color(0x18000000),
-    0.55f to Color(0x40080B12),
-    1f to Color(0xE8080B12)
+    0.55f to Color(0x400B0D10),
+    1f to Color(0xE80B0D10)
 )
 private val VictoryGlowBrush = Brush.radialGradient(
-    listOf(Color(0x55FFC93C), Color(0x00FFC93C))
+    listOf(Color(0x48E5B23A), Color(0x00E5B23A))
 )
 private val IllegalGlowBrush = Brush.radialGradient(
-    listOf(Color(0x55FF3B5C), Color(0x00FF3B5C))
+    listOf(Color(0x48D9303E), Color(0x00D9303E))
 )
 
 @OptIn(ExperimentalLayoutApi::class)

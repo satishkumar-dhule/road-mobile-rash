@@ -152,9 +152,9 @@ fun RashTracksScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xF004050B),
-                        0.55f to Color(0xDE090C18),
-                        1f to Color(0xFA04050B)
+                        0f to Color(0xF00B0D10),
+                        0.55f to Color(0xDE12161C),
+                        1f to Color(0xFA0B0D10)
                     )
                 )
         )

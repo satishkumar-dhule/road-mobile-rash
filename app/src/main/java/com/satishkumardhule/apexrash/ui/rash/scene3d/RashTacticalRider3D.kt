@@ -43,9 +43,9 @@ internal object RashTacticalRider3D {
             blue = operator.accentColor.blue * 0.45f
         )
         val visorGlow = when (mode) {
-            Scene3DMode.BUSTED -> Color(0xFFFF1E42)
-            Scene3DMode.WRECKED -> Color(0xFFFF9F1C)
-            Scene3DMode.VICTORY -> Color(0xFF00F0FF)
+            Scene3DMode.BUSTED -> Color(0xFFD9303E)
+            Scene3DMode.WRECKED -> Color(0xFFD97724)
+            Scene3DMode.VICTORY -> Color(0xFF6BA6CC)
         }
         val riderOverrides = mapOf(
             "Main" to operator.suitColor,
@@ -235,30 +235,33 @@ internal object RashTacticalRider3D {
     }
 
     private fun buildCyberFloor(mb: RashMeshBuilder, mode: Scene3DMode) {
-        val asphalt = Color(0xFF0A0F1E)
-        val railColor = when (mode) {
-            Scene3DMode.BUSTED -> Color(0xFFFF1E42)
-            Scene3DMode.WRECKED -> Color(0xFFFF6B35)
-            Scene3DMode.VICTORY -> Color(0xFF00F0FF)
+        val asphalt = Color(0xFF1A1E24)
+        val jointCol = Color(0xFF111419)
+        val paintWhite = Color(0xFFD8DFE8).copy(alpha = 0.58f)
+        val paintAmber = when (mode) {
+            Scene3DMode.BUSTED -> Color(0xFFD9303E).copy(alpha = 0.55f)
+            Scene3DMode.WRECKED -> Color(0xFFD9822B).copy(alpha = 0.62f)
+            Scene3DMode.VICTORY -> Color(0xFFE5B23A).copy(alpha = 0.68f)
         }
-        val railAlt = when (mode) {
-            Scene3DMode.BUSTED -> Color(0xFF00F0FF)
-            Scene3DMode.WRECKED -> Color(0xFFFFD23F)
-            Scene3DMode.VICTORY -> Color(0xFFFF2A85)
-        }
-        // Dark wet tarmac slab
+        // Weathered damp asphalt deck
         mb.addBox(0f, -0.04f, 0f, 16f, 0.08f, 16f, asphalt)
 
-        // Glowing synth-grid strips radiating across the wet asphalt
-        for (i in -6..6) {
-            val pos = i * 1.15f
-            val col = if (i % 2 == 0) railColor.copy(alpha = 0.72f) else Color(0xFF1B2B4B)
-            mb.addBox(pos, 0.004f, 0f, 0.03f, 0.008f, 15f, col)
-            mb.addBox(0f, 0.004f, pos, 15f, 0.008f, 0.03f, if (i % 2 == 0) railAlt.copy(alpha = 0.65f) else Color(0xFF1B2B4B))
+        // Concrete expansion joints
+        for (i in -5..5) {
+            val pos = i * 1.45f
+            mb.addBox(pos, 0.002f, 0f, 0.025f, 0.004f, 15.5f, jointCol)
+            mb.addBox(0f, 0.002f, pos, 15.5f, 0.004f, 0.025f, jointCol)
         }
-        // Center podium / spotlight ring
-        mb.addTorus(0f, 0.015f, 0f, 2.05f, 0.025f, segs = 28, sides = 6, color = railColor, rx = 90f)
-        mb.addTorus(0f, 0.012f, 0f, 2.38f, 0.018f, segs = 28, sides = 6, color = railAlt, rx = 90f)
+        // Painted road bay markings & shoulder lane lines
+        for (side in -1..1 step 2) {
+            mb.addBox(side * 2.85f, 0.005f, 0f, 0.11f, 0.006f, 14f, paintWhite)
+        }
+        for (d in -3..3) {
+            mb.addBox(0f, 0.005f, d * 1.95f, 0.09f, 0.006f, 0.92f, paintAmber)
+        }
+        // Subtle painted inspection pad corners
+        mb.addBox(0f, 0.004f, -2.4f, 4.6f, 0.005f, 0.08f, paintAmber)
+        mb.addBox(0f, 0.004f, 2.4f, 4.6f, 0.005f, 0.08f, paintAmber)
     }
 
     private fun buildTacticalRider(
@@ -273,9 +276,9 @@ internal object RashTacticalRider3D {
         val armorPlate = Color(0xFF232A38)
         val accent = operator.accentColor
         val visorGlow = when (pose) {
-            RiderPose.KNEEL_BUSTED -> Color(0xFFFF1E42)
-            RiderPose.WRECK_DOWN -> Color(0xFFFF9F1C)
-            RiderPose.HERO_STAND -> Color(0xFF00F0FF)
+            RiderPose.KNEEL_BUSTED -> Color(0xFFD9303E)
+            RiderPose.WRECK_DOWN -> Color(0xFFD97724)
+            RiderPose.HERO_STAND -> Color(0xFF6BA6CC)
         }
         val skinGlove = Color(0xFF1B2028)
         val bootColor = Color(0xFF11141C)
@@ -317,7 +320,7 @@ internal object RashTacticalRider3D {
         mb.addBox(0f, 0.13f, 0.17f, 0.24f, 0.03f, 0.02f, accent, parent = torsoWorld)
         // Rear ballistic pack / mini nitro cylinder
         mb.addBox(0f, 0.02f, -0.17f, 0.28f, 0.34f, 0.12f, armorDark, parent = torsoWorld)
-        mb.addCylinder(0.09f, 0.02f, -0.24f, 0.042f, 0.042f, 0.28f, segs = 10, color = Color(0xFF00F0FF), parent = torsoWorld)
+        mb.addCylinder(0.09f, 0.02f, -0.24f, 0.042f, 0.042f, 0.28f, segs = 10, color = Color(0xFF3E6A8F), parent = torsoWorld)
 
         // Armored Shoulder Pauldrons
         mb.addEllipsoid(-0.24f, 0.18f, 0f, 0.11f, 0.09f, 0.11f, rings = 7, segs = 10, color = armorPlate, parent = torsoWorld)
@@ -445,17 +448,17 @@ internal object RashTacticalRider3D {
         // Main aerodynamic fairing & fuel tank in player's exact bike colors!
         mb.addBox(0f, 0.72f, 0.18f, 0.40f * w, 0.28f, 0.72f, primary, rx = -10f, parent = root)
         mb.addBox(0f, 0.78f, 0.62f, 0.38f * w, 0.26f, 0.42f, primary, rx = 24f, parent = root)
-        mb.addBox(0f, 0.88f, 0.64f, 0.30f, 0.18f, 0.22f, Color(0x9900F0FF), rx = 42f, parent = root) // windscreen
+        mb.addBox(0f, 0.88f, 0.64f, 0.30f, 0.18f, 0.22f, Color(0xBB1E293B), rx = 42f, parent = root) // smoked acrylic windscreen
         // Tail cowl & twin exhausts
         mb.addBox(0f, 0.80f, -0.62f, 0.28f, 0.18f, 0.64f, primary, rx = -16f, parent = root)
-        mb.addBox(0f, 0.86f, -0.92f, 0.24f, 0.05f, 0.04f, Color(0xFFFF1E42), parent = root) // tail LED
+        mb.addBox(0f, 0.86f, -0.92f, 0.24f, 0.05f, 0.04f, Color(0xFFD9303E), parent = root) // tail LED
         mb.addCylinder(0.18f * w, 0.42f, -0.68f, 0.04f, 0.045f, 0.56f, 10, metal, rx = 82f, parent = root)
         mb.addCylinder(-0.18f * w, 0.42f, -0.68f, 0.04f, 0.045f, 0.56f, 10, metal, rx = 82f, parent = root)
 
-        // Glowing neon side strips & headlight
+        // Subtle fairing pinstripe & halogen headlight
         mb.addBox(0.21f * w, 0.60f, 0.22f, 0.025f, 0.045f, 0.68f, accent, parent = root)
         mb.addBox(-0.21f * w, 0.60f, 0.22f, 0.025f, 0.045f, 0.68f, accent, parent = root)
-        mb.addBox(0f, 0.72f, 0.85f, 0.22f, 0.08f, 0.04f, if (damaged) Color(0xFFFF6B35) else Color(0xFFFFFFFF), parent = root)
+        mb.addBox(0f, 0.72f, 0.85f, 0.22f, 0.08f, 0.04f, if (damaged) Color(0xFFD97724) else Color(0xFFFFF1D6), parent = root)
 
         // Front forks & handlebars
         mb.addCylinder(-0.12f, 0.58f, 0.68f, 0.028f, 0.028f, 0.62f, 8, metal, rx = -22f, parent = root)

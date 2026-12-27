@@ -9,13 +9,13 @@ import androidx.compose.ui.graphics.ShaderBrush
  *
  * Strictly separates surface shading from post-processing:
  * 1. [ROAD_PBR_AGSL] — Pre-entity inverse-perspective asphalt PBR (aggregate grain,
- *    longitudinal tar seams, rubbered lane grooves, Schlick Fresnel puddle reflections,
- *    directional sun lobe, and edge ambient occlusion). Drawn STRICTLY BENEATH entities
- *    so wet-road glare never bleeds onto bikes, riders, or cars.
- * 2. [FILMIC_POST_AGSL] — Lightweight post-entity ACES-inspired tonal grade, atmospheric
- *    split-tone warmth, subtle nitro/redline edge halation, and radial speed vignette.
- * 3. [SHOWROOM_STAGE_AGSL] — Live dark-glass studio showroom shader for Home & Garage
- *    featuring sweeping ceiling softbox reflections over a dark polished wet floor.
+ *    longitudinal tar seams, rubbered lane grooves, Schlick Fresnel puddle reflections
+ *    of natural sky/sun/sodium lamps, and edge ambient occlusion). Drawn STRICTLY BENEATH
+ *    entities so wet-road glare never bleeds onto bikes, riders, or cars.
+ * 2. [FILMIC_POST_AGSL] — Lightweight post-entity ACES-inspired tonal grade, natural
+ *    warm-highlight/cool-shadow contrast, subtle optical nitro/redline vignette, and dither.
+ * 3. [SHOWROOM_STAGE_AGSL] — Architectural dark concrete garage bay shader for Home &
+ *    Garage featuring subtle overhead softbox strips over a damp sealed floor.
  *
  * Zero CPU bitmap allocations; gracefully yields null on API < 33 or unsupported GPUs.
  */
@@ -80,19 +80,19 @@ internal object RashRenderShaders {
             float detailFade = clamp(1.0 - perspZ * 0.048, 0.0, 1.0);
             float farFogFade = clamp(1.0 - perspZ * 0.036, 0.08, 1.0);
 
-            // Multi-octave asphalt aggregate micro-grain + subtle tar patching
+            // Multi-octave weathered asphalt aggregate micro-grain + subtle tar patching
             float coarsePatch = valueNoise(float2(worldX * 0.95, worldZ * 0.45));
-            float medGrain = valueNoise(float2(worldX * 4.4, worldZ * 2.1));
-            float fineGrain = valueNoise(float2(worldX * 14.5, worldZ * 7.2));
-            float micro = ((fineGrain - 0.5) * 0.18 + (medGrain - 0.5) * 0.12) * detailFade
-                + (coarsePatch - 0.5) * 0.09;
+            float medGrain = valueNoise(float2(worldX * 4.6, worldZ * 2.2));
+            float fineGrain = valueNoise(float2(worldX * 15.5, worldZ * 7.8));
+            float micro = ((fineGrain - 0.5) * 0.20 + (medGrain - 0.5) * 0.14) * detailFade
+                + (coarsePatch - 0.5) * 0.10;
 
-            // Subtle longitudinal tar crack seams & darkened rubbered tire tracks inside each lane
-            float tarSeam = (1.0 - smoothstep(0.0, 0.05, abs(sin(worldX * 2.85 + coarsePatch * 0.6))))
-                * smoothstep(0.55, 0.85, valueNoise(float2(worldX * 0.7, worldZ * 0.18)))
+            // Longitudinal tar crack seams & darkened rubbered tire tracks inside each lane
+            float tarSeam = (1.0 - smoothstep(0.0, 0.045, abs(sin(worldX * 2.85 + coarsePatch * 0.65))))
+                * smoothstep(0.54, 0.84, valueNoise(float2(worldX * 0.72, worldZ * 0.19)))
                 * detailFade;
             float laneTrack = abs(sin((worldX - 0.32) * 3.14159));
-            float rubberWear = smoothstep(0.72, 0.98, laneTrack) * asphaltMask * 0.11;
+            float rubberWear = smoothstep(0.70, 0.98, laneTrack) * asphaltMask * 0.13;
 
             // Grazing-angle Schlick Fresnel (F0 = 0.04 asphalt/water)
             float ndotv = clamp(belowHorizon / max(1.0 - uHorizonY, 0.25), 0.04, 1.0);
@@ -100,58 +100,51 @@ internal object RashRenderShaders {
             float om2 = om * om;
             float fresnel = 0.04 + 0.96 * (om2 * om2 * om);
 
-            // Organic puddles with darkened wet albedo (internal light absorption)
+            // Organic rain puddles with darkened wet albedo (internal light absorption)
             float puddleField = valueNoise(float2(worldX * 0.42 + 3.7, worldZ * 0.20 + 1.1));
-            float puddle = smoothstep(0.38, 0.74, puddleField) * asphaltMask * (0.28 + uWetness * 0.72);
+            float puddle = smoothstep(0.40, 0.76, puddleField) * asphaltMask * (0.20 + uWetness * 0.80);
 
-            // Directional elongated sun/sky specular reflection path down the asphalt corridor
+            // Natural elongated sun/sky specular corridor down the wet asphalt
             float sunLineDelta = abs(dxNorm - uSunAzimuth * 0.22);
-            float sunCorridor = exp(-sunLineDelta * sunLineDelta * (mix(22.0, 8.5, uWetness)));
-            float ripple = valueNoise(float2(worldX * 6.8, worldZ * 3.4 - uTime * 0.65));
-            float specGlint = smoothstep(0.60, 0.96, ripple) * detailFade * (0.22 + uWetness * 0.78);
-            float sunLobe = sunCorridor * (0.22 + 0.78 * puddle + specGlint * 0.48) * fresnel;
+            float sunCorridor = exp(-sunLineDelta * sunLineDelta * (mix(24.0, 9.0, uWetness)));
+            float ripple = valueNoise(float2(worldX * 7.2, worldZ * 3.5 - uTime * 0.55));
+            float specGlint = smoothstep(0.62, 0.96, ripple) * detailFade * (0.16 + uWetness * 0.84);
+            float sunLobe = sunCorridor * (0.20 + 0.80 * puddle + specGlint * 0.44) * fresnel;
 
-            // Blazing cyberpunk dual-tone wet neon curb/billboard reflections projected across left & right lanes
+            // Subtle warm sodium-vapor streetlamp pools reflected along outer wet shoulders at night/dusk
             float speedNorm = clamp(uSpeed / 160.0, 0.0, 1.0);
-            float neonWaveL = 0.50 + 0.50 * sin(worldZ * 0.48 - uTime * 2.4);
-            float neonWaveR = 0.50 + 0.50 * cos(worldZ * 0.44 - uTime * 2.2);
-            float leftEdgeRefl = smoothstep(0.32, 0.92, laneDist) * step(dxNorm, 0.0) * neonWaveL;
-            float rightEdgeRefl = smoothstep(0.32, 0.92, laneDist) * step(0.0, dxNorm) * neonWaveR;
-            float cyberStrength = (0.34 + uIsNight * 0.34 + uWetness * 0.36 + speedNorm * 0.24)
-                * horizonMask * farFogFade * (0.35 + fresnel * 0.65);
-            half3 cyberCyan = half3(0.0, 0.96, 1.0);
-            half3 cyberMagenta = half3(1.0, 0.14, 0.54);
-            half3 cyberViolet = half3(0.62, 0.24, 1.0);
-            half3 neonRefl = cyberCyan * leftEdgeRefl * cyberStrength + cyberMagenta * rightEdgeRefl * cyberStrength;
+            float lampPulse = 0.5 + 0.5 * sin(worldZ * 0.42);
+            float edgePool = smoothstep(0.45, 0.92, laneDist) * lampPulse * puddle;
+            float sodiumStrength = (0.12 + uIsNight * 0.28 + uWetness * 0.22)
+                * horizonMask * farFogFade * (0.30 + fresnel * 0.70);
+            half3 sodiumAmber = half3(1.0, 0.68, 0.30);
 
-            // Perspective synth-grid pulse sweeping across wet asphalt
-            float gridLine = smoothstep(0.955, 0.992, abs(sin(worldZ * 0.72 - uTime * (1.2 + speedNorm * 3.8))));
-            float gridAmt = gridLine * asphaltMask * horizonMask * farFogFade * (0.10 + speedNorm * 0.16);
-
+            // Crisp natural sky/horizon tint for Fresnel puddles (cool overcast/ice tint on cold tracks)
             half3 sunTint = half3(uSunColor.x, uSunColor.y, uSunColor.z);
             half3 horTint = half3(uHorizonColor.x, uHorizonColor.y, uHorizonColor.z);
-            half3 reflTint = mix(mix(horTint, cyberViolet, 0.42), mix(cyberCyan, cyberMagenta, 0.45), 0.45);
+            half3 skyRefl = mix(horTint, sunTint, clamp(sunCorridor * 0.65, 0.0, 1.0));
+            skyRefl = mix(skyRefl, half3(0.76, 0.86, 0.96), uIsCold * 0.40);
 
+            // Aggregate mineral speckle (dark bitumen vs pale quartz grit)
             float grainSign = step(0.0, micro);
-            half3 grainCol = mix(half3(0.010, 0.014, 0.038), half3(0.68, 0.86, 1.0), grainSign);
-            float grainAlpha = abs(micro) * asphaltMask * 0.62;
+            half3 grainCol = mix(half3(0.04, 0.045, 0.052), half3(0.46, 0.47, 0.49), grainSign);
+            float grainAlpha = abs(micro) * asphaltMask * 0.55;
 
-            float darkenAmt = (puddle * 0.22 + rubberWear + tarSeam * 0.18 + shoulderAo * 0.22)
+            float darkenAmt = (puddle * 0.24 + rubberWear + tarSeam * 0.20 + shoulderAo * 0.24)
                 * horizonMask * farFogFade;
-            float specAmt = (sunLobe * (0.82 + uIsNight * 0.42) + puddle * fresnel * 0.58)
+            float specAmt = (sunLobe * (0.65 + uIsNight * 0.25) + puddle * fresnel * 0.42)
                 * horizonMask * farFogFade;
-            specAmt = specAmt / (specAmt + 0.48);
+            specAmt = specAmt / (specAmt + 0.55);
 
-            // Speed-keyed holographic cyan lane crown sheen
-            float crownSheen = (1.0 - smoothstep(0.0, 0.34, abs(dxNorm)))
-                * (0.04 + speedNorm * 0.12) * horizonMask;
+            // Subtle natural low-angle sheen along the road crown
+            float crownSheen = (1.0 - smoothstep(0.0, 0.38, abs(dxNorm)))
+                * (0.025 + uWetness * 0.045 + speedNorm * 0.025) * horizonMask;
 
             half3 rgb = grainCol * grainAlpha * horizonMask
-                + reflTint * (specAmt * 0.48)
-                + cyberCyan * (crownSheen + gridAmt * 0.72)
-                + neonRefl * 0.78
-                + half3(0.008, 0.010, 0.030) * darkenAmt;
-            float outAlpha = clamp(grainAlpha * horizonMask + darkenAmt + specAmt * 0.38 + crownSheen + gridAmt + (leftEdgeRefl + rightEdgeRefl) * cyberStrength * 0.62, 0.0, 0.62);
+                + skyRefl * (specAmt * 0.46 + crownSheen)
+                + sodiumAmber * (edgePool * sodiumStrength * 0.62)
+                + half3(0.020, 0.022, 0.026) * darkenAmt;
+            float outAlpha = clamp(grainAlpha * horizonMask + darkenAmt + specAmt * 0.34 + crownSheen + edgePool * sodiumStrength * 0.42, 0.0, 0.54);
             return half4(rgb, outAlpha);
         }
     """
@@ -172,33 +165,28 @@ internal object RashRenderShaders {
             float2 centered = uv - float2(0.5, 0.48);
             float dist = length(centered * float2(1.0, 0.88));
 
-            // 1. Deep obsidian radial depth vignette (keeps central racing line razor clear)
-            float vig = smoothstep(0.32, 0.84, dist);
-            float speedVig = vig * (0.24 + uSpeedNorm * 0.22) * uCalmMult;
+            // 1. Subtle natural optical lens vignette (keeps central asphalt razor clear)
+            float vig = smoothstep(0.36, 0.90, dist);
+            float speedVig = vig * (0.18 + uSpeedNorm * 0.20) * uCalmMult;
 
-            // 2. High-impact split-edge cyberpunk chromatic halation (electric cyan left / hot magenta right)
-            float edgeGlow = smoothstep(0.34, 0.90, dist) * (0.10 + uSpeedNorm * 0.12 + uNitro * 0.30 + uRedline * 0.18) * uCalmMult;
-            half3 leftCyan = half3(0.0, 0.96, 1.0);
-            half3 rightMag = half3(1.0, 0.12, 0.54);
-            half3 redCol = half3(1.0, 0.10, 0.26);
-            float sideMix = smoothstep(-0.32, 0.32, centered.x);
-            half3 cyberEdgeCol = mix(leftCyan, rightMag, sideMix);
-            half3 bloomCol = mix(cyberEdgeCol, redCol, clamp(uRedline * 0.72, 0.0, 1.0));
+            // 2. Mild warm-amber/cool-xenon optical halation only on hard nitro or redline
+            float edgeGlow = smoothstep(0.42, 0.94, dist) * (uNitro * 0.22 + uRedline * 0.18) * uCalmMult;
+            half3 nitroCol = half3(0.46, 0.72, 0.95);
+            half3 redCol = half3(0.92, 0.22, 0.18);
+            half3 bloomCol = mix(nitroCol, redCol, clamp(uRedline * 0.80, 0.0, 1.0));
 
-            // 3. Electric violet-magenta sky top grade + deep midnight shadow crush
-            float topBloom = (1.0 - smoothstep(0.0, 0.48, uv.y)) * (0.11 + uWetness * 0.05) * uCalmMult;
-            half3 skyGrade = mix(half3(0.38, 0.08, 0.72), rightMag, smoothstep(0.25, 0.85, uv.y));
-            float shadowCrush = smoothstep(0.55, 1.0, uv.y) * (0.09 + uIsNight * 0.04) * uCalmMult;
+            // 3. Subtle natural dusk/atmospheric contrast grading (no neon tint, no scanlines)
+            float topGrade = (1.0 - smoothstep(0.0, 0.42, uv.y)) * (0.045 + uIsNight * 0.035) * uCalmMult;
+            float shadowWeight = smoothstep(0.62, 1.0, uv.y) * (0.065 + uWetness * 0.025) * uCalmMult;
 
-            // 4. Crisp holographic scanline weave + OLED anti-banding dither
-            float scanline = (sin(coord.y * 1.45) * 0.5 + 0.5) * 0.055 * uCalmMult;
-            float dither = (fract(sin(dot(coord, float2(12.9898, 78.233)) + uTime) * 43758.5453) - 0.5) * 0.012;
+            // 4. Fine anti-banding photographic dither
+            float dither = (fract(sin(dot(coord, float2(12.9898, 78.233)) + uTime) * 43758.5453) - 0.5) * 0.010;
 
-            half3 rgb = half3(0.014, 0.012, 0.045) * (speedVig + shadowCrush + scanline)
+            half3 rgb = half3(0.022, 0.025, 0.032) * (speedVig + shadowWeight)
+                + half3(0.03, 0.045, 0.07) * topGrade
                 + bloomCol * edgeGlow
-                + skyGrade * topBloom
                 + half3(dither);
-            float alpha = clamp(speedVig + shadowCrush + edgeGlow * 0.82 + topBloom * 0.68 + scanline, 0.0, 0.48);
+            float alpha = clamp(speedVig + shadowWeight + edgeGlow * 0.65 + topGrade, 0.0, 0.36);
             return half4(rgb, alpha);
         }
     """
@@ -222,54 +210,47 @@ internal object RashRenderShaders {
             float2 c = uv - float2(0.5, uFloorY);
             float isFloor = smoothstep(-0.02, 0.025, c.y);
 
-            // Dual sweeping cyberpunk neon softbox ceiling bars (electric cyan + hot magenta)
-            float sweepL = 0.34 + sin(uTime * 0.52) * 0.16;
-            float sweepR = 0.66 - sin(uTime * 0.52) * 0.16;
-            float boxL = exp(-pow((uv.x - sweepL) * 4.8, 2.0)) * (1.0 - smoothstep(0.0, 0.72, uv.y));
-            float boxR = exp(-pow((uv.x - sweepR) * 4.8, 2.0)) * (1.0 - smoothstep(0.0, 0.72, uv.y));
-            float sideRimL = exp(-pow((uv.x - 0.05) * 6.0, 2.0)) * 0.44;
-            float sideRimR = exp(-pow((uv.x - 0.95) * 6.0, 2.0)) * 0.44;
+            // Clean architectural overhead studio softbox light strips
+            float sweepL = 0.32 + sin(uTime * 0.28) * 0.05;
+            float sweepR = 0.68 - sin(uTime * 0.28) * 0.05;
+            float boxL = exp(-pow((uv.x - sweepL) * 4.5, 2.0)) * (1.0 - smoothstep(0.0, 0.72, uv.y));
+            float boxR = exp(-pow((uv.x - sweepR) * 4.5, 2.0)) * (1.0 - smoothstep(0.0, 0.72, uv.y));
 
-            // Perspective holographic neon floor grid + pulsing depth ring underneath bike
+            // Subtle sealed concrete expansion joints on garage floor
             float floorDepth = max(c.y, 0.015);
             float perspZ = 1.0 / floorDepth;
-            float gx = c.x * perspZ * 1.05;
-            float gz = perspZ * 0.58 - uTime * 0.42;
-            float tile = smoothstep(0.91, 0.985, abs(sin(gx * 3.14159)))
-                + smoothstep(0.92, 0.985, abs(sin(gz * 3.14159)));
-            float tileFade = clamp(1.0 - perspZ * 0.065, 0.0, 1.0) * isFloor;
+            float gx = c.x * perspZ * 0.85;
+            float gz = perspZ * 0.48;
+            float seam = smoothstep(0.955, 0.992, abs(sin(gx * 3.14159)))
+                + smoothstep(0.960, 0.992, abs(sin(gz * 3.14159)));
+            float seamFade = clamp(1.0 - perspZ * 0.07, 0.0, 1.0) * isFloor;
 
-            // Subtle radial cyber energy ring pulsing out from the bike pedestal
-            float pedDist = length(float2(c.x * 2.1, c.y * 5.2));
-            float ringWave = exp(-pow((pedDist - fract(uTime * 0.32) * 1.45) * 12.0, 2.0)) * isFloor * 0.22;
-
-            // Grazing-angle wet concrete reflection glow underneath bike pedestal
-            float halo = exp(-(c.x * c.x * 6.8 + c.y * c.y * 20.0));
-            float floorStreakL = exp(-pow((uv.x - sweepL) * 5.4, 2.0)) * isFloor * (0.14 + uWetness * 0.14)
+            // Natural sealed concrete dampness & soft reflection under the bike
+            float halo = exp(-(c.x * c.x * 7.2 + c.y * c.y * 22.0));
+            float floorStreakL = exp(-pow((uv.x - sweepL) * 5.2, 2.0)) * isFloor * (0.08 + uWetness * 0.10)
                 * (1.0 - smoothstep(0.0, 0.42, c.y));
-            float floorStreakR = exp(-pow((uv.x - sweepR) * 5.4, 2.0)) * isFloor * (0.12 + uWetness * 0.12)
+            float floorStreakR = exp(-pow((uv.x - sweepR) * 5.2, 2.0)) * isFloor * (0.08 + uWetness * 0.10)
                 * (1.0 - smoothstep(0.0, 0.42, c.y));
 
-            half3 cyberCyan = half3(0.0, 0.94, 1.0);
-            half3 cyberMagenta = half3(1.0, 0.16, 0.52);
+            half3 coolSoftbox = half3(0.84, 0.89, 0.96);
+            half3 warmSoftbox = half3(0.98, 0.86, 0.70);
             half3 bikeCol = half3(uBikeColor.x, uBikeColor.y, uBikeColor.z);
-            half3 accCol = half3(uAccentColor.x, uAccentColor.y, uAccentColor.z);
-            half3 baseBg = mix(half3(0.022, 0.028, 0.068), half3(0.012, 0.015, 0.036), uv.y);
+            half3 baseBg = mix(half3(0.065, 0.075, 0.092), half3(0.036, 0.042, 0.052), uv.y);
 
-            // Ultra-fine scanline horizon haze + micro grain
-            float horizonBand = exp(-pow(c.y * 10.5, 2.0)) * 0.18;
-            float grain = (hash21(floor(coord)) - 0.5) * 0.016;
+            // Micro concrete surface grain
+            float grain = (hash21(floor(coord)) - 0.5) * 0.018;
+            float horizonBand = exp(-pow(c.y * 9.5, 2.0)) * 0.10;
 
             half3 rgb = baseBg
-                + cyberCyan * (boxL * 0.14 + floorStreakL * 0.65 + sideRimL * 0.32 + ringWave + horizonBand * 0.45)
-                + cyberMagenta * (boxR * 0.13 + floorStreakR * 0.58 + sideRimR * 0.32 + horizonBand * 0.35)
-                + bikeCol * (halo * 0.24)
-                + accCol * (halo * 0.14 + tile * tileFade * 0.11)
+                + coolSoftbox * (boxL * 0.10 + floorStreakL * 0.52 + horizonBand * 0.55)
+                + warmSoftbox * (boxR * 0.08 + floorStreakR * 0.45 + horizonBand * 0.35)
+                + bikeCol * (halo * 0.12)
+                - half3(0.025, 0.028, 0.032) * (seam * seamFade * 0.65)
                 + half3(grain);
 
-            // Keep edges framed cleanly in deep obsidian cyber mood
-            float vig = smoothstep(0.44, 0.96, length((uv - float2(0.5, 0.48)) * float2(1.05, 1.0)));
-            rgb = mix(rgb, half3(0.010, 0.014, 0.028), vig * 0.62);
+            // Architectural edge vignette
+            float vig = smoothstep(0.45, 0.96, length((uv - float2(0.5, 0.48)) * float2(1.05, 1.0)));
+            rgb = mix(rgb, half3(0.028, 0.032, 0.040), vig * 0.58);
             return half4(clamp(rgb, half3(0.0), half3(1.0)), 1.0);
         }
     """

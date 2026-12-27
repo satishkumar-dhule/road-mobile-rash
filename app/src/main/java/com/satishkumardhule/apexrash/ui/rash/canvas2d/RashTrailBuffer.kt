@@ -127,10 +127,10 @@ internal class RashTrailBuffer(private val capacity: Int = 64) {
                         )
                         val edgeOff = widthPx * 1.1f
                         scope.drawLine(
-                            Color(0xFFFF2A85).copy(alpha = a * 0.58f),
+                            Color(0xFFD9303E).copy(alpha = a * 0.42f),
                             Offset(prevX + edgeOff, prevY),
                             Offset(sx + edgeOff, sy),
-                            1.8f,
+                            1.6f,
                             cap = StrokeCap.Round
                         )
                     }
@@ -146,9 +146,9 @@ internal class RashTrailBuffer(private val capacity: Int = 64) {
     }
 
     private fun trailColorFor(k: Int): Color = when (k) {
-        2 -> Color(0xFF00F0FF)
-        1 -> Color(0xFFFF2A85)
-        else -> Color(0xFF9D4EDD)
+        2 -> Color(0xFF7CB9E8)
+        1 -> Color(0xFFD9303E)
+        else -> Color(0xFFE5A24E)
     }
 
     private fun trailAlphaFor(k: Int): Float = when (k) {

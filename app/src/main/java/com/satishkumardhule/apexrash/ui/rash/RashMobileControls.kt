@@ -81,19 +81,19 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 
-// Obsidian Cyberpunk control palette (WCAG > 7:1 on active Nitro)
-private val CtrlCarbonVoid = Color(0xFF04050B)
-private val CtrlSurface = Color(0xFF090C18)
-private val CtrlElevated = Color(0xFF0F1426)
-private val CtrlBorder = Color(0xFF243252)
-private val CtrlEmber = Color(0xFFFF2A85)
-private val CtrlAmber = Color(0xFFFF3D8E)
-private val CtrlGold = Color(0xFFFFD23F)
-private val CtrlNitroCyan = Color(0xFF00F0FF)
-private val CtrlNitroSky = Color(0xFF56F6FF)
-private val CtrlNitroInk = Color(0xFF021620)
-private val CtrlCrimson = Color(0xFFFF1E42)
-private val CtrlBrakeRose = Color(0xFFFF6B85)
+// Gritty Realistic Motorsport control palette (high contrast on dark asphalt)
+private val CtrlCarbonVoid = Color(0xFF0B0D10)
+private val CtrlSurface = Color(0xFF12161C)
+private val CtrlElevated = Color(0xFF191F28)
+private val CtrlBorder = Color(0xFF364252)
+private val CtrlEmber = Color(0xFFE8741E)
+private val CtrlAmber = Color(0xFFFF9A4A)
+private val CtrlGold = Color(0xFFE5B23A)
+private val CtrlNitroCyan = Color(0xFF53A9DB)
+private val CtrlNitroSky = Color(0xFF8AC6EB)
+private val CtrlNitroInk = Color(0xFF06131C)
+private val CtrlCrimson = Color(0xFFD9303E)
+private val CtrlBrakeRose = Color(0xFFF06470)
 private val CtrlBrakeBg = Color(0xFF2B0B14)
 private val CtrlMutedInk = Color(0xFF8EA3C2)
 
@@ -730,11 +730,11 @@ fun RashCombatActionButton(
 }
 
 /**
- * High-contrast Electric Cyan NITRO boost button.
- * Guarantees WCAG contrast > 7:1 in every state:
- * - Active: solid #00E5FF -> #38BDF8 fill with #031926 dark ink (~8.4:1..11.7:1).
- * - Ready idle: deep #071A26 surface with #00E5FF label (>10:1) & separate bottom fuel gauge.
- * - Low (<12%): muted carbon surface with #94A3B8 ink (>6.5:1).
+ * High-contrast Tactical Steel-Blue NITRO boost button.
+ * Guarantees strong contrast in every state:
+ * - Active: solid steel-blue fill with dark ink.
+ * - Ready idle: dark gunmetal surface with steel-blue label & separate bottom fuel gauge.
+ * - Low (<10%): prompts FIND N₂O in racing amber.
  */
 @Composable
 fun RashNitroBoostButton(
@@ -829,7 +829,7 @@ fun RashNitroBoostButton(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.2.sp
                         ),
-                        color = if (hasFuel) labelInk else Color(0xFFFF2A85),
+                        color = if (hasFuel) labelInk else Color(0xFFE8741E),
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.width(6.dp))

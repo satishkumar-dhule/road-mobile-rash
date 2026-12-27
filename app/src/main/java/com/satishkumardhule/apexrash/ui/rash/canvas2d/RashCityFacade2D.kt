@@ -15,9 +15,9 @@ import com.satishkumardhule.apexrash.rash.RashPropKind
 import kotlin.math.roundToInt
 
 /**
- * Renders photorealistic 2.5D Manhattan skyscraper facades (glass curtain-wall, art-deco
- * limestone, and cyberpunk neon) flanking the curved highway with grounded sidewalks,
- * rooftop penthouses/spires, neon accents, and wet-avenue planar reflections.
+ * Renders photorealistic 2.5D Manhattan skyscraper facades (glass curtain-wall and art-deco
+ * limestone) flanking the curved highway with grounded sidewalks, rooftop penthouses/spires,
+ * warm architectural trim, and wet-avenue planar reflections.
  */
 private val NIGHT_FACADE_FILTER = ColorFilter.tint(Color(0xFF9EB4D8), BlendMode.Modulate)
 private val DAY_FACADE_FILTER = ColorFilter.tint(Color(0xFFFFE4C4), BlendMode.Modulate) // warm golden-hour sunlight matching Manhattan sky
@@ -38,8 +38,7 @@ internal fun DrawScope.drawCityFacade2D(
     fogColor: Color,
     distM: Float,
     facadeGlass: ImageBitmap,
-    facadeArtDeco: ImageBitmap,
-    facadeCyber: ImageBitmap
+    facadeArtDeco: ImageBitmap
 ) {
     if (ppmBase < 0.72f) return
     val s = propScale.coerceIn(0.84f, 1.38f)
@@ -51,7 +50,7 @@ internal fun DrawScope.drawCityFacade2D(
         RashPropKind.SKYSCRAPER_GLASS -> { tex = facadeGlass; wM = 11.2f * s; hM = 40f * s }
         RashPropKind.SKYSCRAPER_TOWER -> { tex = facadeArtDeco; wM = 9.8f * s; hM = 34f * s }
         RashPropKind.BUILDING_COMMERCIAL -> { tex = facadeArtDeco; wM = 9.6f * s; hM = 20f * s }
-        RashPropKind.BUILDING_NEON -> { tex = facadeCyber; wM = 10.6f * s; hM = 36f * s }
+        RashPropKind.BUILDING_NEON -> { tex = facadeGlass; wM = 10.6f * s; hM = 36f * s }
         else -> return
     }
 
@@ -73,11 +72,7 @@ internal fun DrawScope.drawCityFacade2D(
         density = if (isNight) 0.0046f else 0.0040f,
         maxFog = 0.78f
     )
-    val shadeTint = when {
-        kind == RashPropKind.BUILDING_NEON -> null
-        isNight -> NIGHT_FACADE_FILTER
-        else -> DAY_FACADE_FILTER
-    }
+    val shadeTint = if (isNight) NIGHT_FACADE_FILTER else DAY_FACADE_FILTER
 
     // 1. Inverted planar reflection strictly on wet/night avenues & close foreground (zero-alloc fade bands)
     if (wetAsphalt && ppmBase > 2.0f && distM < 150f) {
@@ -190,39 +185,38 @@ internal fun DrawScope.drawCityFacade2D(
         )
     }
 
-    // 6. Dual-tone cyberpunk neon edge strips + glowing outer halo on city towers
-    if (kind == RashPropKind.BUILDING_NEON || (isNight && segIndex % 2 == 0)) {
-        val neonCol = if (segIndex % 2 == 0) Color(0xFF00F0FF) else Color(0xFFFF2A85)
-        val stripW = (ppmBase * 0.22f).coerceIn(1.5f, 4.5f)
+    // 6. Subtle architectural cornice/edge lighting on urban high-rises
+    if (kind == RashPropKind.BUILDING_NEON || (isNight && segIndex % 3 == 0)) {
+        val trimCol = if (segIndex % 2 == 0) Color(0xFFFFD8A6) else Color(0xFFD5E1EE)
+        val stripW = (ppmBase * 0.14f).coerceIn(1.0f, 3.0f)
         val stripX = if (side > 0) leftPx + 1.5f else leftPx + drawW - stripW - 1.5f
-        val alphaNeon = (if (kind == RashPropKind.BUILDING_NEON) 0.88f else 0.54f) * (1f - fogFrac * 0.52f)
-        // Wide soft glow halo + razor-crisp hot core
+        val alphaTrim = (if (kind == RashPropKind.BUILDING_NEON) 0.42f else 0.24f) * (1f - fogFrac * 0.58f)
         drawRect(
-            color = neonCol.copy(alpha = alphaNeon * 0.24f),
-            topLeft = Offset(stripX - stripW * 1.4f, topPx + 2f),
-            size = Size(stripW * 3.8f, drawH - 2f)
+            color = trimCol.copy(alpha = alphaTrim * 0.22f),
+            topLeft = Offset(stripX - stripW, topPx + 2f),
+            size = Size(stripW * 3.0f, drawH - 2f)
         )
         drawRect(
-            color = neonCol.copy(alpha = alphaNeon),
+            color = trimCol.copy(alpha = alphaTrim),
             topLeft = Offset(stripX, topPx + 2f),
             size = Size(stripW, drawH - 2f)
         )
-        // Wet-sidewalk neon light spill pool grounding the tower
+        // Subtle warm sodium light spill onto damp sidewalk
         if (ppmBase > 2.2f) {
             drawRect(
-                color = neonCol.copy(alpha = alphaNeon * 0.14f),
+                color = trimCol.copy(alpha = alphaTrim * 0.14f),
                 topLeft = Offset(leftPx, screenY),
-                size = Size(drawW, (4.0f * ppmBase).coerceIn(3f, 16f))
+                size = Size(drawW, (3.6f * ppmBase).coerceIn(2.5f, 14f))
             )
         }
     }
 
-    // 7. Storefront canopy glow (amber/cyan cyber awnings on commercial blocks)
+    // 7. Storefront canopy glow (warm tungsten/sodium awnings on commercial blocks)
     if (kind == RashPropKind.BUILDING_COMMERCIAL) {
         val awH = (3.2f * ppmBase).coerceIn(3f, 22f)
-        val awCol = if (isNight && segIndex % 3 == 0) Color(0xFF00F0FF) else Color(0xFFFFD23F)
+        val awCol = if (isNight && segIndex % 3 == 0) Color(0xFFFFC982) else Color(0xFFE0B46E)
         drawRect(
-            color = awCol.copy(alpha = (if (isNight) 0.42f else 0.20f) * (1f - fogFrac * 0.58f)),
+            color = awCol.copy(alpha = (if (isNight) 0.34f else 0.16f) * (1f - fogFrac * 0.58f)),
             topLeft = Offset(leftPx, screenY - awH),
             size = Size(drawW, awH)
         )

@@ -7,9 +7,9 @@ enum class RashLicenseStatus(
     val subtitle: String,
     val accent: Color
 ) {
-    VALID("ACTIVE", "STREET LEGAL", Color(0xFF62F5A8)),
-    PROBATION("PROBATION", "FINAL WARNING • 6+ PTS", Color(0xFFFFCF6E)),
-    CONFISCATED("CONFISCATED", "ILLEGAL RACES ONLY • PAY CASH", Color(0xFFFF4D6D))
+    VALID("ACTIVE", "STREET LEGAL", Color(0xFF2FB377)),
+    PROBATION("PROBATION", "FINAL WARNING • 6+ PTS", Color(0xFFE5B23A)),
+    CONFISCATED("CONFISCATED", "ILLEGAL RACES ONLY • PAY CASH", Color(0xFFD9303E))
 }
 
 data class StoryChapter(
@@ -96,7 +96,7 @@ object RashStoryline {
             handler = "BROKER // KNOX",
             briefing = "Speed traps, unmarked interceptors, and confiscated licenses turn clean highways into cash-only underground duels. Pay the buy-in at the gate or clear your name with the clerk.",
             objectiveHint = "Survive high-heat chases or dominate underground cash heats.",
-            accent = Color(0xFF4BE3FF)
+            accent = Color(0xFF53A9DB)
         ),
         StoryChapter(
             number = 4,
@@ -105,7 +105,7 @@ object RashStoryline {
             handler = "BROKER // KNOX",
             briefing = "Seven regional bosses control the major routes across Asia, Europe, and the Americas. Take their crown in Tier 4–5 Boss Duels to break their grip.",
             objectiveHint = "Defeat regional Boss riders on flagship circuits.",
-            accent = Color(0xFFFF4D6D)
+            accent = Color(0xFFD9303E)
         ),
         StoryChapter(
             number = 5,
@@ -114,7 +114,7 @@ object RashStoryline {
             handler = "SYNDICATE COUNCIL",
             briefing = "Every interceptor unit knows your exhaust note. You set the stakes, own the shortcuts, and dictate who leaves the starting grid upright.",
             objectiveHint = "Expand total wins, takedowns, and circuit records.",
-            accent = Color(0xFF62F5A8)
+            accent = Color(0xFF2FB377)
         )
     )
 

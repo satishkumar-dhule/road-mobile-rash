@@ -900,18 +900,18 @@ internal fun DrawScope.drawPlayerBikePro(
         )
     }
 
-    // Dynamic Cyberpunk Chassis Underglow pool on asphalt (cyan on nitro, magenta on drift, crimson on brake)
+    // Subtle realistic road light reflection beneath bike (brake-light red, warm exhaust amber, faint blue N2O glow)
     if (playerY < 1.2f) {
         val underglowCol = when {
-            nitro -> Color(0xFF00F0FF)
-            braking -> Color(0xFFFF1E42)
-            tireSlip > 0.36f -> Color(0xFFFF2A85)
-            else -> androidx.compose.ui.graphics.lerp(accentColor, Color(0xFF00F0FF), 0.35f)
+            nitro -> Color(0xFF66B2FF)
+            braking -> Color(0xFFD9303E)
+            tireSlip > 0.36f -> Color(0xFFD97B29)
+            else -> Color(0xFF1B2028)
         }
         val ugAlpha = (when {
-            nitro -> 0.44f
-            braking || tireSlip > 0.36f -> 0.36f
-            else -> 0.24f
+            nitro -> 0.24f
+            braking || tireSlip > 0.36f -> 0.22f
+            else -> 0.08f
         }) * (1f - (playerY / 1.2f).coerceIn(0f, 1f))
         val ugW = spriteW * 1.18f * shadowScale
         val ugH = 22f * s * shadowScale
@@ -1250,7 +1250,7 @@ internal fun DrawScope.drawPlayerBikePro(
             else -> Unit
         }
 
-        // Dual Nitro afterburner cones with hot plasma core & supersonic shock diamonds
+        // Dual Nitro afterburner cones with hot blue-white combustion core & exhaust shock diamonds
         if (nitro) {
             val flicker = 0.88f + abs(sin(timeSec * 31f)) * 0.28f
             val outerFlame = tempPath ?: VehicleDrawCache.tempPath
@@ -1264,18 +1264,18 @@ internal fun DrawScope.drawPlayerBikePro(
                 outerFlame.lineTo(cx + ox, exY + flameLen)
                 outerFlame.close()
                 drawPath(outerFlame, VehicleDrawCache.nitroFlameBrush)
-                // Inner incandescent cyan-white plasma core
+                // Inner incandescent blue-white combustion core
                 outerFlame.reset()
                 outerFlame.moveTo(cx + ox - 3.6f * s, exY + 1f * s)
                 outerFlame.lineTo(cx + ox + 3.6f * s, exY + 1f * s)
                 outerFlame.lineTo(cx + ox, exY + flameLen * 0.56f)
                 outerFlame.close()
                 drawPath(outerFlame, Color(0xFFEBFBFF).copy(alpha = 0.86f))
-                // Mach shock diamond beads (cyan + magenta core) pulsing down the jet
+                // Realistic orange-gold/ice-blue exhaust afterburner shock diamonds
                 val diamondY1 = exY + (13f + (timeSec * 96f % 18f)) * s
                 val diamondY2 = exY + (28f + (timeSec * 96f % 18f)) * s
-                drawCircle(Color(0xFFFF2A85).copy(alpha = 0.58f), 4.6f * s, Offset(cx + ox, diamondY2))
-                drawCircle(Color(0xFF00F0FF).copy(alpha = 0.75f), 4.2f * s, Offset(cx + ox, diamondY1))
+                drawCircle(Color(0xFFFF9A38).copy(alpha = 0.56f), 4.4f * s, Offset(cx + ox, diamondY2))
+                drawCircle(Color(0xFF8CC8FF).copy(alpha = 0.72f), 4.0f * s, Offset(cx + ox, diamondY1))
                 drawCircle(Color(0xFFFFFFFF).copy(alpha = 0.90f), 2.4f * s, Offset(cx + ox, diamondY1))
             }
         }
@@ -1347,13 +1347,13 @@ internal fun DrawScope.drawPlayerBikePro(
                 size = Size(spriteW * 0.96f, 18f * s)
             )
         } else if (nitro) {
-            // Cyan exhaust glow + faint asphalt bounce wash
+            // Blue-white N2O exhaust glow + faint asphalt bounce wash
             for (side in -1..1 step 2) {
                 val ox = side * spriteW * 0.125f
                 drawCircle(Color(0xFF7BE8FF).copy(alpha = 0.85f), 6.8f * s, Offset(cx + ox, cy - spriteH * 0.50f))
             }
             drawOval(
-                color = Color(0xFF00E5FF).copy(alpha = 0.16f),
+                color = Color(0xFF66B2FF).copy(alpha = 0.16f),
                 topLeft = Offset(cx - spriteW * 0.42f, cy - 4f * s),
                 size = Size(spriteW * 0.84f, 16f * s)
             )

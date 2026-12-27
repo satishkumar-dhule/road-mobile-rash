@@ -455,8 +455,8 @@ fun RashGarageScreen(
                                 Surface(
                                     onClick = onOpenStudio3D,
                                     shape = RoundedCornerShape(9.dp),
-                                    color = Color(0xFF1E102E),
-                                    border = BorderStroke(1.dp, Color(0xFFFF2A85).copy(alpha = 0.78f)),
+                                    color = Color(0xFF21170E),
+                                    border = BorderStroke(1.dp, Color(0xFFE8741E).copy(alpha = 0.78f)),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("garage_studio_3d_button")
@@ -466,11 +466,11 @@ fun RashGarageScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Icon(Icons.Rounded.ViewInAr, contentDescription = "Open 3D Arena", tint = Color(0xFFFF2A85), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Rounded.ViewInAr, contentDescription = "Open 3D Arena", tint = Color(0xFFE8741E), modifier = Modifier.size(16.dp))
                                         Text(
                                             text = "3D",
                                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
-                                            color = Color(0xFFFF2A85),
+                                            color = Color(0xFFE8741E),
                                             maxLines = 1
                                         )
                                     }
