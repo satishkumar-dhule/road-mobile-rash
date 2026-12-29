@@ -29,13 +29,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -81,28 +82,36 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 
-// Gritty Realistic Motorsport control palette (high contrast on dark asphalt)
-private val CtrlCarbonVoid = Color(0xFF0B0D10)
-private val CtrlSurface = Color(0xFF12161C)
-private val CtrlElevated = Color(0xFF191F28)
-private val CtrlBorder = Color(0xFF364252)
-private val CtrlEmber = Color(0xFFE8741E)
-private val CtrlAmber = Color(0xFFFF9A4A)
-private val CtrlGold = Color(0xFFE5B23A)
-private val CtrlNitroCyan = Color(0xFF53A9DB)
-private val CtrlNitroSky = Color(0xFF8AC6EB)
-private val CtrlNitroInk = Color(0xFF06131C)
-private val CtrlCrimson = Color(0xFFD9303E)
-private val CtrlBrakeRose = Color(0xFFF06470)
-private val CtrlBrakeBg = Color(0xFF2B0B14)
-private val CtrlMutedInk = Color(0xFF8EA3C2)
+// Noir Asphalt & Signal Volt control palette
+private val CtrlCarbonVoid = Color(0xFF090A0C)
+private val CtrlSurface = Color(0xFF111317)
+private val CtrlElevated = Color(0xFF181B21)
+private val CtrlBorder = Color(0x2BFFFFFF)
+private val CtrlEmber = Color(0xFFE3F24A)
+private val CtrlAmber = Color(0xFFE3F24A)
+private val CtrlGold = Color(0xFFF0F88A)
+private val CtrlNitroCyan = Color(0xFF4AD3E8)
+private val CtrlNitroSky = Color(0xFF95E5F1)
+private val CtrlNitroInk = Color(0xFF071216)
+private val CtrlCrimson = Color(0xFFF53852)
+private val CtrlBrakeRose = Color(0xFFFF7A8C)
+private val CtrlBrakeBg = Color(0xFF290C11)
+private val CtrlMutedInk = Color(0xFF838996)
 
 private val NitroActiveFillBrush = Brush.horizontalGradient(
     listOf(CtrlNitroCyan, CtrlNitroSky, CtrlNitroCyan)
 )
 private val NitroActiveBorderBrush = Brush.horizontalGradient(
-    listOf(Color(0xFFDCFCFF), CtrlNitroCyan, Color(0xFFDCFCFF))
+    listOf(Color.White, CtrlNitroCyan, Color.White)
 )
+private val BrakePaddleShape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp)
+private val CombatPaddleShape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)
+private val NitroPaddleShape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)
+private val JoyIdleWellOuter = Color(0xFF181B21)
+private val JoyIdleWellInner = Color(0xFF090A0C)
+private val JoyIdlePuckRim = Color(0xFF3E4552)
+private val JoyIdlePuckFill = Color(0xFF22262F)
+private val JoyDzRingColor = Color(0x38F8FAFC)
 
 /**
  * Tactile CNC Motorsport Analog Thumbstick supporting both FLOATING (anchors under thumb)
@@ -130,6 +139,22 @@ fun AnalogSteerJoystick(
     var normY by remember { mutableStateOf(0f) }
     val joyCd = stringResource(id = R.string.cd_joystick_pad)
     val scratchPath = remember { Path() }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val strokes = remember(density) {
+        with(density) {
+            arrayOf(
+                Stroke(width = 1.5.dp.toPx()), // 0 bezel idle
+                Stroke(width = 2.2.dp.toPx()), // 1 bezel active
+                Stroke(width = 1.dp.toPx()),   // 2 deadzone ring
+                Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round), // 3 chevron
+                Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round), // 4 brake arc idle
+                Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),   // 5 brake arc active
+                Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round), // 6 brake chevron
+                Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round), // 7 steer deflection arc
+                Stroke(width = 1.6.dp.toPx())  // 8 puck rim
+            )
+        }
+    }
 
     Box(
         modifier = modifier
@@ -203,30 +228,24 @@ fun AnalogSteerJoystick(
                 else -> CtrlGold
             }
 
-            // Outer ambient glow halo when actively steering / braking / boosting
+            // Outer ambient glow halo when actively steering / braking / boosting (zero Brush alloc!)
             if (active || isNitroActive || isBraking) {
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        0.68f to accentCol.copy(alpha = 0.22f * alpha),
-                        1.0f to Color.Transparent,
-                        center = center,
-                        radius = baseR * 1.18f
-                    ),
-                    radius = baseR * 1.18f,
+                    color = accentCol.copy(alpha = 0.14f * alpha),
+                    radius = baseR * 1.16f,
                     center = center
                 )
             }
 
-            // Recessed carbon base well
+            // Recessed carbon base well (layered solid circles — zero per-frame radialGradient alloc!)
             drawCircle(
-                brush = Brush.radialGradient(
-                    0f to CtrlCarbonVoid.copy(alpha = 0.88f * alpha),
-                    0.74f to CtrlSurface.copy(alpha = 0.84f * alpha),
-                    1f to CtrlElevated.copy(alpha = 0.72f * alpha),
-                    center = center,
-                    radius = baseR
-                ),
+                color = JoyIdleWellOuter.copy(alpha = 0.78f * alpha),
                 radius = baseR,
+                center = center
+            )
+            drawCircle(
+                color = JoyIdleWellInner.copy(alpha = 0.88f * alpha),
+                radius = baseR * 0.74f,
                 center = center
             )
 
@@ -237,16 +256,16 @@ fun AnalogSteerJoystick(
                 ),
                 radius = baseR,
                 center = center,
-                style = Stroke(width = if (active) 2.2.dp.toPx() else 1.5.dp.toPx())
+                style = if (active) strokes[1] else strokes[0]
             )
 
             // Subtle inner deadzone boundary ring
             val dzR = (travelR * deadzone.coerceIn(0.03f, 0.25f)).coerceAtLeast(6.dp.toPx())
             drawCircle(
-                color = Color(0x40F8FAFC).copy(alpha = 0.34f * alpha),
+                color = JoyDzRingColor.copy(alpha = 0.34f * alpha),
                 radius = dzR,
                 center = center,
-                style = Stroke(width = 1.dp.toPx())
+                style = strokes[2]
             )
 
             // Left / Right directional chevron notches & lower Brake pull notch
@@ -260,7 +279,7 @@ fun AnalogSteerJoystick(
                 scratchPath.moveTo(nx, center.y - notch * 0.65f)
                 scratchPath.lineTo(nx + dir * notch * 0.65f, center.y)
                 scratchPath.lineTo(nx, center.y + notch * 0.65f)
-                drawPath(scratchPath, chevronCol, style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(scratchPath, chevronCol, style = strokes[3])
             }
             if (brakePullEnabled) {
                 val bCol = (if (pullBraking) CtrlCrimson else CtrlBrakeRose.copy(alpha = 0.55f)).copy(alpha = alpha)
@@ -271,7 +290,7 @@ fun AnalogSteerJoystick(
                     useCenter = false,
                     topLeft = Offset(center.x - baseR * 0.88f, center.y - baseR * 0.88f),
                     size = Size(baseR * 1.76f, baseR * 1.76f),
-                    style = Stroke(width = if (pullBraking) 3.dp.toPx() else 1.8.dp.toPx(), cap = StrokeCap.Round)
+                    style = if (pullBraking) strokes[5] else strokes[4]
                 )
                 // Downward chevron cue indicating pull-to-brake
                 val by = center.y + baseR * 0.68f
@@ -280,7 +299,7 @@ fun AnalogSteerJoystick(
                 scratchPath.moveTo(center.x - bsz, by - bsz * 0.45f)
                 scratchPath.lineTo(center.x, by + bsz * 0.55f)
                 scratchPath.lineTo(center.x + bsz, by - bsz * 0.45f)
-                drawPath(scratchPath, bCol, style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(scratchPath, bCol, style = strokes[6])
             }
 
             // Live steering deflection arc along rim
@@ -294,7 +313,7 @@ fun AnalogSteerJoystick(
                     useCenter = false,
                     topLeft = Offset(center.x - baseR, center.y - baseR),
                     size = Size(baseR * 2f, baseR * 2f),
-                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                    style = strokes[7]
                 )
             }
 
@@ -309,29 +328,30 @@ fun AnalogSteerJoystick(
                 )
             }
 
-            // Sculpted metallic anodized thumb puck
+            // Sculpted metallic anodized thumb puck (layered circles — zero per-frame Brush alloc!)
             val puckR = baseR * 0.43f
             drawCircle(
-                color = Color(0x88000000).copy(alpha = alpha),
+                color = Color.Black.copy(alpha = 0.52f * alpha),
                 radius = puckR * 1.08f,
                 center = puckCenter + Offset(0f, 3.dp.toPx())
             )
             drawCircle(
-                brush = Brush.radialGradient(
-                    0f to (if (active) accentCol else Color(0xFF566987)).copy(alpha = alpha),
-                    0.55f to (if (active) (if (isNitroActive) CtrlNitroSky else if (pullBraking || isBraking) CtrlCrimson else CtrlEmber) else Color(0xFF283549)).copy(alpha = alpha),
-                    1f to CtrlSurface.copy(alpha = alpha),
-                    center = puckCenter - Offset(puckR * 0.25f, puckR * 0.25f),
-                    radius = puckR * 1.25f
-                ),
+                color = (if (active) accentCol else JoyIdlePuckRim).copy(alpha = alpha),
                 radius = puckR,
+                center = puckCenter
+            )
+            drawCircle(
+                color = (if (active) {
+                    if (isNitroActive) CtrlNitroCyan else if (pullBraking || isBraking) CtrlCrimson else CtrlSurface
+                } else JoyIdlePuckFill).copy(alpha = alpha),
+                radius = puckR * 0.78f,
                 center = puckCenter
             )
             drawCircle(
                 color = Color.White.copy(alpha = (if (active) 0.78f else 0.36f) * alpha),
                 radius = puckR,
                 center = puckCenter,
-                style = Stroke(width = 1.6.dp.toPx())
+                style = strokes[8]
             )
             // Center concave grip dimple
             drawCircle(
@@ -362,13 +382,13 @@ fun TiltSteerHudWidget(
     val cdZero = stringResource(id = R.string.cd_tilt_calibrate)
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = CtrlSurface.copy(alpha = 0.84f * alpha),
-        border = BorderStroke(1.2.dp, CtrlNitroCyan.copy(alpha = 0.72f * alpha)),
+        shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+        color = CtrlSurface.copy(alpha = 0.86f * alpha),
+        border = BorderStroke(1.dp, CtrlNitroCyan.copy(alpha = 0.65f * alpha)),
         modifier = modifier
             .width(128.dp)
             .height(58.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp))
             .clickable(onClick = onCalibrate)
             .testTag("rash_tilt_calibrate")
     ) {
@@ -446,15 +466,15 @@ fun RashSteerPad(
         label = "steerPadScale"
     )
     Surface(
-        shape = RoundedCornerShape(15.dp),
-        color = if (active) CtrlEmber.copy(alpha = 0.40f) else CtrlSurface.copy(alpha = 0.76f * alpha),
+        shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
+        color = if (active) Color(0xFFFACC15) else CtrlSurface.copy(alpha = 0.84f * alpha),
         border = BorderStroke(
             if (active) 2.dp else 1.2.dp,
-            if (active) CtrlGold else CtrlBorder.copy(alpha = 0.90f * alpha)
+            if (active) Color(0xFFFEF08A) else CtrlBorder
         ),
         modifier = modifier
             .scale(pressScale)
-            .clip(RoundedCornerShape(15.dp))
+            .clip(CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp))
             .pointerInput(isLeft) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -473,21 +493,10 @@ fun RashSteerPad(
             }
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (active) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                listOf(CtrlGold.copy(alpha = 0.28f), Color.Transparent)
-                            )
-                        )
-                )
-            }
             Icon(
                 imageVector = if (isLeft) Icons.AutoMirrored.Rounded.ArrowBack else Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = if (isLeft) "Steer left" else "Steer right",
-                tint = if (active) Color.White else CtrlGold.copy(alpha = alpha),
+                tint = if (active) Color(0xFF0B111A) else CtrlGold.copy(alpha = alpha),
                 modifier = Modifier.size(26.dp)
             )
         }
@@ -511,15 +520,15 @@ fun RashBrakeButton(
         label = "brakeScale"
     )
     Surface(
-        shape = RoundedCornerShape(13.dp),
-        color = if (isBraking) CtrlCrimson else CtrlBrakeBg.copy(alpha = 0.80f * alpha),
+        shape = BrakePaddleShape,
+        color = if (isBraking) CtrlCrimson else CtrlBrakeBg.copy(alpha = 0.88f * alpha),
         border = BorderStroke(
-            if (isBraking) 2.dp else 1.2.dp,
-            if (isBraking) Color(0xFFFFB4C2) else CtrlBrakeRose.copy(alpha = 0.62f * alpha)
+            if (isBraking) 2.dp else 1.5.dp,
+            if (isBraking) Color.White else CtrlCrimson.copy(alpha = 0.85f * alpha)
         ),
         modifier = modifier
             .scale(pressScale)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(BrakePaddleShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -597,19 +606,19 @@ fun RashCombatActionButton(
     val bootPath = remember { Path() }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = CombatPaddleShape,
         color = when {
-            active -> accent.copy(alpha = 0.46f)
-            glow -> accent.copy(alpha = 0.30f)
-            else -> CtrlSurface.copy(alpha = 0.80f * alpha)
+            active -> accent.copy(alpha = 0.58f)
+            glow -> accent.copy(alpha = 0.34f)
+            else -> CtrlSurface.copy(alpha = 0.88f * alpha)
         },
         border = BorderStroke(
-            if (glow || active) 2.dp else 1.25.dp,
-            if (glow || active) brightAccent else accent.copy(alpha = 0.70f * alpha)
+            if (glow || active) 2.2.dp else 1.5.dp,
+            if (glow || active) brightAccent else accent.copy(alpha = 0.82f * alpha)
         ),
         modifier = modifier
             .scale(pressScale)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(CombatPaddleShape)
             .clickable(onClick = onClick)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -760,23 +769,23 @@ fun RashNitroBoostButton(
     val cdNitro = stringResource(id = R.string.cd_nitro_button)
 
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = NitroPaddleShape,
         color = when {
             isNitroActive -> CtrlNitroCyan
-            hasFuel -> Color(0xFF071A26).copy(alpha = 0.88f * alpha)
-            else -> CtrlSurface.copy(alpha = 0.72f * alpha)
+            hasFuel -> Color(0xFF001C20).copy(alpha = 0.90f * alpha)
+            else -> CtrlSurface.copy(alpha = 0.78f * alpha)
         },
         border = if (isNitroActive) {
             BorderStroke(2.2.dp, NitroActiveBorderBrush)
         } else {
             BorderStroke(
-                1.3.dp,
-                if (hasFuel) CtrlNitroCyan.copy(alpha = 0.82f * alpha) else CtrlBorder.copy(alpha = 0.65f * alpha)
+                1.5.dp,
+                if (hasFuel) CtrlNitroCyan.copy(alpha = 0.92f * alpha) else CtrlBorder.copy(alpha = alpha)
             )
         },
         modifier = modifier
             .scale(pressScale)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(NitroPaddleShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -815,21 +824,20 @@ fun RashNitroBoostButton(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Bolt,
+                        imageVector = if (hasFuel) Icons.Rounded.Bolt else Icons.Rounded.Warning,
                         contentDescription = cdNitro,
-                        tint = labelInk,
+                        tint = if (hasFuel) labelInk else CtrlEmber,
                         modifier = Modifier.size(19.dp)
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (hasFuel) "NITRO" else "FIND N₂O",
+                        text = "N₂O",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = if (hasFuel) 13.sp else 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
+                            fontSize = 15.sp,
+                            letterSpacing = 1.4.sp
                         ),
-                        color = if (hasFuel) labelInk else Color(0xFFE8741E),
+                        color = if (hasFuel) labelInk else CtrlEmber,
                         maxLines = 1
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -837,28 +845,35 @@ fun RashNitroBoostButton(
                         text = "${(frac * 100f).toInt()}%",
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         ),
-                        color = labelInk,
+                        color = if (hasFuel) labelInk else CtrlEmber,
                         maxLines = 1
                     )
                 }
 
-                // Separate bottom-edge gauge so text never crosses a half-lit background seam
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (isNitroActive) CtrlNitroInk.copy(alpha = 0.25f) else Color(0xFF142A3A))
+                // Segmented bottom-edge charge strip
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(frac)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (isNitroActive) CtrlNitroInk else if (hasFuel) CtrlNitroCyan else CtrlMutedInk)
-                    )
+                    val segs = 10
+                    val lit = (frac * segs).toInt().coerceIn(0, segs)
+                    for (s in 0 until segs) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(
+                                    when {
+                                        s >= lit -> if (isNitroActive) CtrlNitroInk.copy(alpha = 0.28f) else Color(0xFF0A2429)
+                                        isNitroActive -> CtrlNitroInk
+                                        hasFuel -> CtrlNitroCyan
+                                        else -> CtrlEmber
+                                    }
+                                )
+                        )
+                    }
                 }
             }
         }

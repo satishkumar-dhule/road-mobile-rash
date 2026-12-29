@@ -342,4 +342,132 @@ internal object RashVisorImpactFX {
             )
         }
     }
+
+    /**
+     * Progressive near-death tunnel vision & rhythmic double-pulse heartbeat vignette
+     * when player integrity drops below 45% (intensified below 28%).
+     */
+    fun DrawScope.drawNearDeathTunnelVision(
+        w: Float,
+        h: Float,
+        hpFrac: Float,
+        timeSec: Float,
+        calmMode: Boolean
+    ) {
+        if (hpFrac >= 0.45f) return
+        val danger = ((0.45f - hpFrac) / 0.35f).coerceIn(0f, 1f)
+        // Double-thump heartbeat curve: sharp lub-dub below 28% HP
+        val beatRate = if (hpFrac < 0.25f) 1.55f else 1.12f
+        val phase = (timeSec * beatRate) % 1f
+        val lub = (1f - abs(phase - 0.14f) / 0.08f).coerceIn(0f, 1f)
+        val dub = (1f - abs(phase - 0.30f) / 0.07f).coerceIn(0f, 1f) * 0.72f
+        val pulse = if (calmMode) 0.25f else maxOf(lub, dub)
+
+        val alphaEdge = ((danger * 0.48f) + (pulse * danger * 0.26f)).coerceIn(0f, 0.78f)
+        val radius = (maxOf(w, h) * (0.76f - danger * 0.22f - pulse * danger * 0.06f)).coerceAtLeast(1f)
+        val center = Offset(w * 0.5f, h * 0.50f)
+
+        drawRect(
+            brush = Brush.radialGradient(
+                0.28f to Color.Transparent,
+                0.72f to Color(0xFF4A0810).copy(alpha = alphaEdge * 0.52f),
+                1.0f to Color(0xFF1A0205).copy(alpha = alphaEdge),
+                center = center,
+                radius = radius
+            ),
+            size = Size(w, h)
+        )
+
+        if (!calmMode && hpFrac < 0.28f) {
+            val edgeW = w * (0.055f + danger * 0.05f + pulse * 0.03f)
+            val edgeA = (danger * 0.28f + pulse * 0.18f).coerceIn(0f, 0.42f)
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(Color(0xFFD92638).copy(alpha = edgeA), Color.Transparent)),
+                topLeft = Offset.Zero,
+                size = Size(edgeW, h)
+            )
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFD92638).copy(alpha = edgeA))),
+                topLeft = Offset(w - edgeW, 0f),
+                size = Size(edgeW, h)
+            )
+        }
+    }
+
+    /**
+     * Directional hit arc on the left or right visor edge showing which side an impact struck from.
+     */
+    fun DrawScope.drawDirectionalImpactArc(
+        w: Float,
+        h: Float,
+        hitSide: Int,
+        alpha: Float,
+        calmMult: Float
+    ) {
+        if (hitSide == 0 || alpha <= 0.03f) return
+        val a = (alpha * 0.52f * calmMult).coerceIn(0f, 0.55f)
+        val bandW = w * 0.18f
+        val col = Color(0xFFFF3848)
+        if (hitSide < 0) {
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(col.copy(alpha = a), Color.Transparent)),
+                topLeft = Offset.Zero,
+                size = Size(bandW, h)
+            )
+        } else {
+            drawRect(
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, col.copy(alpha = a))),
+                topLeft = Offset(w - bandW, 0f),
+                size = Size(bandW, h)
+            )
+        }
+    }
+
+    /**
+     * Brief peripheral focus-dim & radial shock wash on hard collisions, kicks, punches, or gunfire hits.
+     */
+    fun DrawScope.drawImpactVisionShock(
+        w: Float,
+        h: Float,
+        blurAmt: Float,
+        calmMult: Float
+    ) {
+        if (blurAmt <= 0.03f) return
+        val amt = (blurAmt * calmMult).coerceIn(0f, 1f)
+        val cx = w * 0.5f
+        val cy = h * 0.52f
+        val outerR = (maxOf(w, h) * (0.72f - amt * 0.16f)).coerceAtLeast(1f)
+        drawRect(
+            brush = Brush.radialGradient(
+                0.24f to Color.Transparent,
+                0.78f to Color(0xFF0A0D14).copy(alpha = amt * 0.34f),
+                1.0f to Color(0xFF050609).copy(alpha = amt * 0.58f),
+                center = Offset(cx, cy),
+                radius = outerR
+            ),
+            size = Size(w, h)
+        )
+    }
+
+    /**
+     * Clean emerald outer-rim recovery wash when collecting a roadside Health Pack.
+     */
+    fun DrawScope.drawHealRecoveryWash(
+        w: Float,
+        h: Float,
+        healAlpha: Float
+    ) {
+        if (healAlpha <= 0.02f) return
+        val a = (healAlpha * 0.36f).coerceIn(0f, 0.36f)
+        val center = Offset(w * 0.5f, h * 0.5f)
+        drawRect(
+            brush = Brush.radialGradient(
+                0.35f to Color.Transparent,
+                1.0f to Color(0xFF2FB377).copy(alpha = a),
+                center = center,
+                radius = (maxOf(w, h) * 0.78f).coerceAtLeast(1f)
+            ),
+            size = Size(w, h)
+        )
+    }
 }

@@ -5,165 +5,341 @@ import kotlin.math.sin
 
 object RashCatalog {
     val bikes: List<RashBikeSpec> = listOf(
+        // --- STARTER & STREET SEDANS / COUPES ---
         RashBikeSpec(
             id = 0,
-            name = "VX-600 STREET",
-            subtitle = "Agile outlaw sport twin",
+            name = "APEX S4 SEDAN",
+            subtitle = "Crimson street sedan • balanced daily weapon",
             price = 0,
-            primaryColor = Color(0xFFE85A24),
+            primaryColor = Color(0xFFE6303D),
             accentColor = Color(0xFFFFB74D),
-            baseTopSpeed = 168f,
-            baseAccel = 56f,
-            baseHandling = 1.05f,
+            baseTopSpeed = 135f,
+            baseAccel = 58f,
+            baseHandling = 1.04f,
             baseArmor = 100,
             baseNitro = 1.0f,
-            vehicleClass = VehicleClass.SPORTBIKE,
-            massKg = 215f, widthScale = 1.0f, heightScale = 1.0f, maxLeanMult = 1.05f,
-            offRoadMult = 1.0f, jumpMult = 1.0f, gravityMult = 1.0f, ramPower = 1.0f, brakeMult = 1.02f
+            vehicleClass = VehicleClass.SEDAN,
+            carKind = TrafficKind.SEDAN,
+            massKg = 1480f, widthScale = 1.0f, heightScale = 1.0f, maxLeanMult = 1.0f,
+            offRoadMult = 1.0f, jumpMult = 0.95f, gravityMult = 1.05f, ramPower = 1.0f, brakeMult = 1.0f, baseGrip = 1.0f,
+            engine = EngineSpec(EngineConfig.INLINE_4, 2000, 4, 850, 7200, exhaustTag = "CAT-BACK")
         ),
         RashBikeSpec(
             id = 1,
-            name = "MOD-300 SCOOT",
-            subtitle = "Tiny urban weaver • sharp turns",
-            price = 650,
-            primaryColor = Color(0xFF10B981),
-            accentColor = Color(0xFF62F5A8),
-            baseTopSpeed = 148f,
-            baseAccel = 64f,
-            baseHandling = 1.38f,
-            baseArmor = 82,
-            baseNitro = 1.05f,
-            vehicleClass = VehicleClass.SUPER_SCOOTER,
-            massKg = 152f, widthScale = 0.84f, heightScale = 0.88f, maxLeanMult = 0.92f,
-            offRoadMult = 1.08f, jumpMult = 1.12f, gravityMult = 0.92f, ramPower = 0.72f, brakeMult = 1.18f
+            name = "METRO TAXI GT",
+            subtitle = "Tuned city cab • instant lane weaver",
+            price = 450,
+            primaryColor = Color(0xFFF5BF29),
+            accentColor = Color(0xFFFDE047),
+            baseTopSpeed = 139f,
+            baseAccel = 63f,
+            baseHandling = 1.14f,
+            baseArmor = 112,
+            baseNitro = 1.04f,
+            vehicleClass = VehicleClass.TAXI,
+            carKind = TrafficKind.TAXI,
+            isTaxiLivery = true,
+            massKg = 1560f, widthScale = 1.02f, heightScale = 1.02f, maxLeanMult = 0.96f,
+            offRoadMult = 1.04f, jumpMult = 0.92f, gravityMult = 1.08f, ramPower = 1.12f, brakeMult = 1.08f, baseGrip = 1.04f,
+            engine = EngineSpec(EngineConfig.INLINE_4, 2400, 4, 820, 6800, exhaustTag = "STREET")
         ),
         RashBikeSpec(
             id = 2,
-            name = "BAJA 450 DIRT",
-            subtitle = "Tall mud-eater • big jumps",
-            price = 1150,
-            primaryColor = Color(0xFF65A30D),
-            accentColor = Color(0xFFBEF264),
-            baseTopSpeed = 164f,
-            baseAccel = 72f,
-            baseHandling = 1.28f,
-            baseArmor = 96,
-            baseNitro = 1.12f,
-            vehicleClass = VehicleClass.DIRT_BIKE,
-            massKg = 146f, widthScale = 0.92f, heightScale = 1.12f, maxLeanMult = 1.10f,
-            offRoadMult = 1.48f, jumpMult = 1.34f, gravityMult = 0.82f, ramPower = 0.90f, brakeMult = 1.10f
+            name = "CIVIC R COUPE",
+            subtitle = "Crisp teal hatch-coupe • nimble turn-in",
+            price = 800,
+            primaryColor = Color(0xFF0E9F9E),
+            accentColor = Color(0xFF5EEAD4),
+            baseTopSpeed = 144f,
+            baseAccel = 66f,
+            baseHandling = 1.22f,
+            baseArmor = 98,
+            baseNitro = 1.08f,
+            vehicleClass = VehicleClass.COUPE,
+            carKind = TrafficKind.SPORTS,
+            massKg = 1320f, widthScale = 0.96f, heightScale = 0.94f, maxLeanMult = 1.12f,
+            offRoadMult = 0.98f, jumpMult = 1.02f, gravityMult = 1.0f, ramPower = 0.94f, brakeMult = 1.14f, baseGrip = 1.10f,
+            engine = EngineSpec(EngineConfig.INLINE_4, 2000, 4, 900, 8400, exhaustTag = "VTEC TI")
         ),
         RashBikeSpec(
             id = 3,
-            name = "CAFE-750 TONUP",
-            subtitle = "Stripped retro sprint machine",
-            price = 1500,
-            primaryColor = Color(0xFF92400E),
-            accentColor = Color(0xFFFDE68A),
-            baseTopSpeed = 179f,
-            baseAccel = 63f,
-            baseHandling = 1.14f,
-            baseArmor = 94,
-            baseNitro = 1.08f,
-            vehicleClass = VehicleClass.CAFE_RACER,
-            massKg = 188f, widthScale = 0.94f, heightScale = 0.94f, maxLeanMult = 1.12f,
-            offRoadMult = 0.94f, jumpMult = 1.06f, gravityMult = 0.96f, ramPower = 0.96f, brakeMult = 1.06f
+            name = "COASTAL M3 GT",
+            subtitle = "Cobalt touring coupe • razor highway poise",
+            price = 1250,
+            primaryColor = Color(0xFF2563EB),
+            accentColor = Color(0xFF60A5FA),
+            baseTopSpeed = 152f,
+            baseAccel = 71f,
+            baseHandling = 1.26f,
+            baseArmor = 108,
+            baseNitro = 1.12f,
+            vehicleClass = VehicleClass.COUPE,
+            carKind = TrafficKind.SPORTS,
+            hasWing = true,
+            massKg = 1460f, widthScale = 1.0f, heightScale = 0.94f, maxLeanMult = 1.15f,
+            offRoadMult = 0.96f, jumpMult = 1.0f, gravityMult = 1.02f, ramPower = 1.06f, brakeMult = 1.18f, baseGrip = 1.15f,
+            engine = EngineSpec(EngineConfig.V6_TWIN_TURBO, 3000, 6, 820, 7600, exhaustTag = "VALVED")
         ),
+        // --- AMERICAN & RETRO MUSCLE ---
         RashBikeSpec(
             id = 4,
-            name = "K-900 VIPER",
-            subtitle = "Razor canyon cornerer",
-            price = 1900,
-            primaryColor = Color(0xFF1FC481),
-            accentColor = Color(0xFF8CFFCE),
-            baseTopSpeed = 190f,
-            baseAccel = 68f,
-            baseHandling = 1.26f,
-            baseArmor = 114,
-            baseNitro = 1.22f,
-            vehicleClass = VehicleClass.SPORTBIKE,
-            massKg = 204f, widthScale = 0.98f, heightScale = 0.98f, maxLeanMult = 1.18f,
-            offRoadMult = 0.95f, jumpMult = 1.04f, gravityMult = 0.98f, ramPower = 1.05f, brakeMult = 1.16f
+            name = "V8 STINGRAY '71",
+            subtitle = "Burnt-orange classic muscle • brutal torque",
+            price = 1550,
+            primaryColor = Color(0xFFEA580C),
+            accentColor = Color(0xFFFDBA74),
+            baseTopSpeed = 155f,
+            baseAccel = 76f,
+            baseHandling = 1.02f,
+            baseArmor = 132,
+            baseNitro = 1.16f,
+            vehicleClass = VehicleClass.MUSCLE,
+            carKind = TrafficKind.MUSCLE,
+            massKg = 1690f, widthScale = 1.06f, heightScale = 0.94f, maxLeanMult = 0.88f,
+            offRoadMult = 0.95f, jumpMult = 0.94f, gravityMult = 1.12f, ramPower = 1.38f, brakeMult = 0.96f, baseGrip = 0.98f,
+            engine = EngineSpec(EngineConfig.V8_CROSSPLANE, 5700, 8, 680, 6400, exhaustTag = "H-PIPE")
         ),
         RashBikeSpec(
             id = 5,
-            name = "IRON RIDGE 1800",
-            subtitle = "Wide heavy cruiser • heavy shove",
-            price = 2400,
+            name = "HELLCAT 6.2 S/C",
+            subtitle = "Supercharged widebody • ferocious shove",
+            price = 2250,
             primaryColor = Color(0xFF991B1B),
-            accentColor = Color(0xFFFF8F8F),
-            baseTopSpeed = 182f,
-            baseAccel = 52f,
-            baseHandling = 0.88f,
-            baseArmor = 175,
-            baseNitro = 1.28f,
-            vehicleClass = VehicleClass.CRUISER,
-            massKg = 365f, widthScale = 1.26f, heightScale = 0.90f, maxLeanMult = 0.58f,
-            offRoadMult = 0.92f, jumpMult = 0.72f, gravityMult = 1.32f, ramPower = 1.55f, brakeMult = 0.86f
+            accentColor = Color(0xFFFF6B6B),
+            baseTopSpeed = 166f,
+            baseAccel = 82f,
+            baseHandling = 1.06f,
+            baseArmor = 148,
+            baseNitro = 1.24f,
+            vehicleClass = VehicleClass.MUSCLE,
+            carKind = TrafficKind.MUSCLE,
+            hasWing = true,
+            massKg = 1960f, widthScale = 1.10f, heightScale = 0.95f, maxLeanMult = 0.86f,
+            offRoadMult = 0.92f, jumpMult = 0.88f, gravityMult = 1.18f, ramPower = 1.56f, brakeMult = 1.04f, baseGrip = 1.02f,
+            engine = EngineSpec(EngineConfig.V8_CROSSPLANE, 6200, 8, 740, 6800, exhaustTag = "WHINE S/C")
         ),
+        // --- SUV / 4X4 / VANS / HEAVY TRUCKS ---
         RashBikeSpec(
             id = 6,
-            name = "VALKYRIE TRIKE",
-            subtitle = "3-wheel beast • flat & unshakeable",
-            price = 3100,
-            primaryColor = Color(0xFF6B21A8),
-            accentColor = Color(0xFFD8B4FE),
-            baseTopSpeed = 186f,
-            baseAccel = 60f,
-            baseHandling = 0.96f,
-            baseArmor = 210,
-            baseNitro = 1.34f,
-            vehicleClass = VehicleClass.TRIKE,
-            massKg = 410f, widthScale = 1.44f, heightScale = 0.92f, maxLeanMult = 0.28f,
-            offRoadMult = 1.22f, jumpMult = 0.65f, gravityMult = 1.38f, ramPower = 1.72f, brakeMult = 1.04f
+            name = "DRIFT CARGO VAN",
+            subtitle = "Steel utility panel van • tough bumper",
+            price = 950,
+            primaryColor = Color(0xFF64748B),
+            accentColor = Color(0xFFCBD5E1),
+            baseTopSpeed = 132f,
+            baseAccel = 56f,
+            baseHandling = 0.94f,
+            baseArmor = 162,
+            baseNitro = 1.10f,
+            vehicleClass = VehicleClass.VAN,
+            carKind = TrafficKind.VAN,
+            massKg = 2180f, widthScale = 1.14f, heightScale = 1.16f, maxLeanMult = 0.72f,
+            offRoadMult = 1.18f, jumpMult = 0.72f, gravityMult = 1.26f, ramPower = 1.62f, brakeMult = 0.92f, baseGrip = 0.96f,
+            engine = EngineSpec(EngineConfig.V6_TWIN_TURBO, 3500, 6, 700, 5600, exhaustTag = "DUAL")
         ),
         RashBikeSpec(
             id = 7,
-            name = "DUNE MONSTER ATV",
-            subtitle = "4-wheel tank • owns India dirt",
-            price = 3600,
-            primaryColor = Color(0xFFD97706),
-            accentColor = Color(0xFFFDE047),
-            baseTopSpeed = 176f,
-            baseAccel = 74f,
+            name = "NOMAD RALLY SUV",
+            subtitle = "Emerald 4x4 cruiser • owns dirt & rain",
+            price = 1750,
+            primaryColor = Color(0xFF15803D),
+            accentColor = Color(0xFF4ADE80),
+            baseTopSpeed = 148f,
+            baseAccel = 66f,
             baseHandling = 1.08f,
-            baseArmor = 195,
-            baseNitro = 1.32f,
-            vehicleClass = VehicleClass.QUAD_ATV,
-            massKg = 330f, widthScale = 1.48f, heightScale = 1.06f, maxLeanMult = 0.30f,
-            offRoadMult = 1.62f, jumpMult = 1.18f, gravityMult = 1.14f, ramPower = 1.52f, brakeMult = 1.12f
+            baseArmor = 176,
+            baseNitro = 1.16f,
+            vehicleClass = VehicleClass.SUV,
+            carKind = TrafficKind.SUV,
+            massKg = 2140f, widthScale = 1.12f, heightScale = 1.12f, maxLeanMult = 0.78f,
+            offRoadMult = 1.48f, jumpMult = 0.96f, gravityMult = 1.18f, ramPower = 1.68f, brakeMult = 1.02f, baseGrip = 1.16f,
+            engine = EngineSpec(EngineConfig.V8_CROSSPLANE, 4400, 8, 700, 6200, exhaustTag = "AWD V8")
         ),
         RashBikeSpec(
             id = 8,
-            name = "ENFORCER-X",
-            subtitle = "Armored heavy pursuit unit",
-            price = 4200,
-            primaryColor = Color(0xFF0F172A),
-            accentColor = Color(0xFF38BDF8),
-            baseTopSpeed = 204f,
-            baseAccel = 74f,
-            baseHandling = 1.16f,
-            baseArmor = 225,
-            baseNitro = 1.42f,
-            vehicleClass = VehicleClass.INTERCEPTOR,
-            massKg = 305f, widthScale = 1.20f, heightScale = 1.04f, maxLeanMult = 0.85f,
-            offRoadMult = 1.18f, jumpMult = 0.92f, gravityMult = 1.18f, ramPower = 1.64f, brakeMult = 1.24f
+            name = "BAJA RAPTOR 4X4",
+            subtitle = "Lifted desert pickup • monster suspension",
+            price = 2450,
+            primaryColor = Color(0xFFD97706),
+            accentColor = Color(0xFFFDE047),
+            baseTopSpeed = 151f,
+            baseAccel = 70f,
+            baseHandling = 1.06f,
+            baseArmor = 198,
+            baseNitro = 1.22f,
+            vehicleClass = VehicleClass.PICKUP,
+            carKind = TrafficKind.PICKUP,
+            massKg = 2420f, widthScale = 1.18f, heightScale = 1.16f, maxLeanMult = 0.72f,
+            offRoadMult = 1.58f, jumpMult = 1.15f, gravityMult = 1.14f, ramPower = 1.88f, brakeMult = 0.98f, baseGrip = 1.18f,
+            engine = EngineSpec(EngineConfig.V6_TWIN_TURBO, 3500, 6, 720, 6400, exhaustTag = "BAJA TT")
         ),
         RashBikeSpec(
             id = 9,
-            name = "R-1200 APEX",
-            subtitle = "Carbon hyper-interceptor",
+            name = "G-WAGON ARMORED",
+            subtitle = "Matte obsidian luxury tank • immune to shoves",
+            price = 3500,
+            primaryColor = Color(0xFF1E293B),
+            accentColor = Color(0xFF38BDF8),
+            baseTopSpeed = 160f,
+            baseAccel = 74f,
+            baseHandling = 1.06f,
+            baseArmor = 240,
+            baseNitro = 1.28f,
+            vehicleClass = VehicleClass.SUV,
+            carKind = TrafficKind.SUV,
+            massKg = 2620f, widthScale = 1.16f, heightScale = 1.18f, maxLeanMult = 0.70f,
+            offRoadMult = 1.44f, jumpMult = 0.80f, gravityMult = 1.28f, ramPower = 2.05f, brakeMult = 1.08f, baseGrip = 1.16f,
+            engine = EngineSpec(EngineConfig.V8_CROSSPLANE, 4000, 8, 690, 6800, exhaustTag = "SIDE-EXIT")
+        ),
+        RashBikeSpec(
+            id = 10,
+            name = "IRONHAUL 6.7 V8",
+            subtitle = "Heavy diesel pickup • unstoppable ram",
+            price = 3900,
+            primaryColor = Color(0xFF9A3412),
+            accentColor = Color(0xFFFB923C),
+            baseTopSpeed = 148f,
+            baseAccel = 60f,
+            baseHandling = 0.90f,
+            baseArmor = 285,
+            baseNitro = 1.32f,
+            vehicleClass = VehicleClass.TRUCK,
+            carKind = TrafficKind.PICKUP,
+            massKg = 3100f, widthScale = 1.24f, heightScale = 1.22f, maxLeanMult = 0.62f,
+            offRoadMult = 1.54f, jumpMult = 0.64f, gravityMult = 1.42f, ramPower = 2.28f, brakeMult = 0.88f, baseGrip = 1.10f,
+            engine = EngineSpec(EngineConfig.DIESEL_V8, 6700, 8, 650, 3900, exhaustTag = "STACKS", powerBadge = "6.7L")
+        ),
+        RashBikeSpec(
+            id = 11,
+            name = "TITAN-18 BOX RIG",
+            subtitle = "Highway freight colossus • wrecking ball",
             price = 5200,
-            primaryColor = Color(0xFF1E222A),
-            accentColor = Color(0xFFFFCE5C),
-            baseTopSpeed = 220f,
-            baseAccel = 84f,
+            primaryColor = Color(0xFF334155),
+            accentColor = Color(0xFFFF4D4D),
+            baseTopSpeed = 146f,
+            baseAccel = 52f,
+            baseHandling = 0.82f,
+            baseArmor = 340,
+            baseNitro = 1.40f,
+            vehicleClass = VehicleClass.TRUCK,
+            carKind = TrafficKind.HEAVY_TRUCK,
+            massKg = 5400f, widthScale = 1.42f, heightScale = 1.38f, maxLeanMult = 0.45f,
+            offRoadMult = 1.28f, jumpMult = 0.42f, gravityMult = 1.55f, ramPower = 2.65f, brakeMult = 0.80f, baseGrip = 1.04f,
+            engine = EngineSpec(EngineConfig.DIESEL_RIG, 14900, 6, 580, 2400, exhaustTag = "18-SPD", powerBadge = "15L")
+        ),
+        // --- GT SPORTS, INTERCEPTOR & HYPERCARS ---
+        RashBikeSpec(
+            id = 12,
+            name = "K-9 INTERCEPTOR",
+            subtitle = "Official pursuit unit • push bumper & strobe",
+            price = 2900,
+            primaryColor = Color(0xFF0F172A),
+            accentColor = Color(0xFF38BDF8),
+            baseTopSpeed = 168f,
+            baseAccel = 80f,
+            baseHandling = 1.24f,
+            baseArmor = 215,
+            baseNitro = 1.34f,
+            vehicleClass = VehicleClass.INTERCEPTOR,
+            carKind = TrafficKind.SEDAN,
+            isPoliceLivery = true,
+            massKg = 1860f, widthScale = 1.04f, heightScale = 1.0f, maxLeanMult = 1.04f,
+            offRoadMult = 1.16f, jumpMult = 0.92f, gravityMult = 1.10f, ramPower = 1.82f, brakeMult = 1.22f, baseGrip = 1.18f,
+            engine = EngineSpec(EngineConfig.V8_CROSSPLANE, 5000, 8, 760, 7400, exhaustTag = "PIT V8")
+        ),
+        RashBikeSpec(
+            id = 13,
+            name = "TOUGE RX-7 SPEC",
+            subtitle = "Pearlescent violet drift coupe • ultra-responsive",
+            price = 2700,
+            primaryColor = Color(0xFF7C3AED),
+            accentColor = Color(0xFFC4B5FD),
+            baseTopSpeed = 164f,
+            baseAccel = 79f,
             baseHandling = 1.34f,
-            baseArmor = 160,
-            baseNitro = 1.50f,
-            vehicleClass = VehicleClass.SPORTBIKE,
-            massKg = 192f, widthScale = 1.04f, heightScale = 0.96f, maxLeanMult = 1.20f,
-            offRoadMult = 0.98f, jumpMult = 1.10f, gravityMult = 0.98f, ramPower = 1.20f, brakeMult = 1.28f
+            baseArmor = 108,
+            baseNitro = 1.28f,
+            vehicleClass = VehicleClass.SPORTS,
+            carKind = TrafficKind.SPORTS,
+            hasWing = true,
+            massKg = 1280f, widthScale = 0.98f, heightScale = 0.92f, maxLeanMult = 1.20f,
+            offRoadMult = 0.94f, jumpMult = 1.04f, gravityMult = 1.0f, ramPower = 1.02f, brakeMult = 1.24f, baseGrip = 1.20f,
+            engine = EngineSpec(EngineConfig.V6_TWIN_TURBO, 2600, 6, 980, 9000, exhaustTag = "TI TWIN")
+        ),
+        RashBikeSpec(
+            id = 14,
+            name = "STUTTGART GT3",
+            subtitle = "Flat-6 circuit scalpel • immense mechanical grip",
+            price = 3800,
+            primaryColor = Color(0xFF10B981),
+            accentColor = Color(0xFF6EE7B7),
+            baseTopSpeed = 176f,
+            baseAccel = 86f,
+            baseHandling = 1.40f,
+            baseArmor = 122,
+            baseNitro = 1.36f,
+            vehicleClass = VehicleClass.SPORTS,
+            carKind = TrafficKind.SPORTS,
+            hasWing = true,
+            massKg = 1410f, widthScale = 1.02f, heightScale = 0.90f, maxLeanMult = 1.24f,
+            offRoadMult = 0.96f, jumpMult = 1.02f, gravityMult = 1.02f, ramPower = 1.12f, brakeMult = 1.36f, baseGrip = 1.30f,
+            engine = EngineSpec(EngineConfig.FLAT_6, 4000, 6, 920, 9000, exhaustTag = "RS-EXH")
+        ),
+        RashBikeSpec(
+            id = 15,
+            name = "VOLT-EV PLAID",
+            subtitle = "Silent tri-motor rocket • instant 0-100 launch",
+            price = 4400,
+            primaryColor = Color(0xFF0891B2),
+            accentColor = Color(0xFF38F8FF),
+            baseTopSpeed = 182f,
+            baseAccel = 104f,
+            baseHandling = 1.28f,
+            baseArmor = 154,
+            baseNitro = 1.42f,
+            vehicleClass = VehicleClass.HYPERCAR,
+            carKind = TrafficKind.SPORTS,
+            massKg = 2040f, widthScale = 1.04f, heightScale = 0.94f, maxLeanMult = 1.10f,
+            offRoadMult = 1.10f, jumpMult = 0.92f, gravityMult = 1.14f, ramPower = 1.46f, brakeMult = 1.28f, baseGrip = 1.26f,
+            engine = EngineSpec(EngineConfig.ELECTRIC_DUAL, 0, 2, 480, 18000, isCvt = true, exhaustTag = "TRI AWD", powerBadge = "1020HP")
+        ),
+        RashBikeSpec(
+            id = 16,
+            name = "HURACAN V10 EVO",
+            subtitle = "Pearl ivory screaming V10 • razor aero",
+            price = 5800,
+            primaryColor = Color(0xFFF1F5F9),
+            accentColor = Color(0xFFFF6B35),
+            baseTopSpeed = 192f,
+            baseAccel = 96f,
+            baseHandling = 1.44f,
+            baseArmor = 132,
+            baseNitro = 1.46f,
+            vehicleClass = VehicleClass.HYPERCAR,
+            carKind = TrafficKind.SPORTS,
+            hasWing = true,
+            massKg = 1420f, widthScale = 1.06f, heightScale = 0.88f, maxLeanMult = 1.28f,
+            offRoadMult = 0.92f, jumpMult = 0.98f, gravityMult = 1.05f, ramPower = 1.18f, brakeMult = 1.38f, baseGrip = 1.34f,
+            engine = EngineSpec(EngineConfig.V10_NA, 5200, 10, 950, 8700, exhaustTag = "RACE V10")
+        ),
+        RashBikeSpec(
+            id = 17,
+            name = "SOLARIS V12 APEX",
+            subtitle = "Carbon gold hypercar • unmatched velocity",
+            price = 7500,
+            primaryColor = Color(0xFF141820),
+            accentColor = Color(0xFFFFD166),
+            baseTopSpeed = 208f,
+            baseAccel = 108f,
+            baseHandling = 1.50f,
+            baseArmor = 168,
+            baseNitro = 1.56f,
+            vehicleClass = VehicleClass.HYPERCAR,
+            carKind = TrafficKind.SPORTS,
+            hasWing = true,
+            massKg = 1380f, widthScale = 1.08f, heightScale = 0.86f, maxLeanMult = 1.32f,
+            offRoadMult = 1.02f, jumpMult = 1.0f, gravityMult = 1.06f, ramPower = 1.34f, brakeMult = 1.44f, baseGrip = 1.40f,
+            engine = EngineSpec(EngineConfig.V12_EXOTIC, 6500, 12, 1020, 9500, exhaustTag = "TITANIUM")
         )
     )
 
@@ -524,11 +700,54 @@ object RashCatalog {
             val seed = track.index * 1.7f
             val curve = when {
                 i < 24 -> 0f
-                else -> (
-                    sin(f * 0.022f + seed) * 2.4f +
-                        sin(f * 0.009f + seed * 2.1f) * 1.7f +
-                        sin(f * 0.055f + seed * 0.7f) * 0.65f
-                    ).let { if (track.difficultyTier >= 4) it * 1.18f else it }
+                else -> {
+                    // Flowing highway base curves blended with dramatic track-seeded set pieces:
+                    // Hairpins, Z-junction staggered switchbacks, and sweeping S-chicanes.
+                    val baseFlow = sin(f * 0.022f + seed) * 2.2f +
+                        sin(f * 0.009f + seed * 2.1f) * 1.4f +
+                        sin(f * 0.055f + seed * 0.7f) * 0.55f
+                    val patternCycle = 76
+                    val localIdx = (i - 24) % patternCycle
+                    val blockIdx = (i - 24) / patternCycle
+                    val sign = if ((blockIdx + track.index) % 2 == 0) 1f else -1f
+                    val setPiece = when ((blockIdx + track.index) % 3) {
+                        0 -> {
+                            // Hairpin bend (hard sweeping apex with smooth lead-in & exit)
+                            if (localIdx in 12..34) {
+                                val u = (localIdx - 12) / 22f
+                                sign * 5.6f * sin(u * kotlin.math.PI.toFloat())
+                            } else 0f
+                        }
+                        1 -> {
+                            // Z-junction switchback (sharp snap left -> brief straight diagonal -> sharp snap right)
+                            when (localIdx) {
+                                in 10..21 -> {
+                                    val u = (localIdx - 10) / 11f
+                                    sign * 5.1f * sin(u * kotlin.math.PI.toFloat())
+                                }
+                                in 29..40 -> {
+                                    val u = (localIdx - 29) / 11f
+                                    -sign * 5.1f * sin(u * kotlin.math.PI.toFloat())
+                                }
+                                else -> 0f
+                            }
+                        }
+                        else -> {
+                            // High-speed S-chicane
+                            if (localIdx in 12..44) {
+                                val u = (localIdx - 12) / 32f
+                                sign * 4.2f * sin(u * 2f * kotlin.math.PI.toFloat())
+                            } else 0f
+                        }
+                    }
+                    val combined = if (setPiece != 0f) setPiece + baseFlow * 0.25f else baseFlow
+                    val tierScale = when {
+                        track.difficultyTier >= 4 -> 1.16f
+                        track.difficultyTier >= 3 -> 1.08f
+                        else -> 1.0f
+                    }
+                    (combined * tierScale).coerceIn(-6.6f, 6.6f)
+                }
             }
             val isMountainPass = track.biome.weather == RashWeather.SNOW ||
                 track.name.contains("PASS", ignoreCase = true) ||
@@ -650,7 +869,9 @@ object RashCatalog {
                 else -> if (i % 5 == 2) RashPropKind.PINE else if (i % 28 == 12) RashPropKind.BILLBOARD else RashPropKind.NONE
             }
 
-            val chevronSide = if (!inTunnel && !onBridge && i > 26 && kotlin.math.abs(curve) > 2.4f && i % 3 == 0) {
+            val absCurve = kotlin.math.abs(curve)
+            val chevronStep = if (absCurve > 3.5f) 2 else 3
+            val chevronSide = if (!inTunnel && !onBridge && i > 24 && absCurve > 2.05f && i % chevronStep == 0) {
                 if (curve > 0f) -1 else 1
             } else 0
 
@@ -711,8 +932,12 @@ object RashCatalog {
 
         val out = ArrayList<RouteForkZone>(count)
         for (j in 0 until count) {
-            val startZ = (len * fracs[j]).coerceIn(420f, len - spanLen - 340f)
-            val commitZ = startZ + 56f
+            val startZ = if (j == 0) {
+                (340f + (track.index % 3) * 35f).coerceAtMost(len - spanLen - 340f)
+            } else {
+                (len * fracs[j]).coerceIn(680f, len - spanLen - 260f)
+            }
+            val commitZ = startZ + 62f
             val endZ = startZ + spanLen
             val shortcutOnLeft = ((track.index + j) % 2 == 0)
 

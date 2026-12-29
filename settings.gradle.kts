@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Apex Rash"
+rootProject.name = "Road Slam"
 
 include(":app")

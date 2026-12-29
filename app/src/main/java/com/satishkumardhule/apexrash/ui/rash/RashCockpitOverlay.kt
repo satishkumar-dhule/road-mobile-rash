@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -236,7 +236,7 @@ internal fun DrawScope.drawFirstPersonCockpit(
         val dh = 56f * u
         drawRoundRect(Color(0xFF10141A), Offset(dashCx - dw * 0.5f, dashBaseY - 84f * u), Size(dw, dh), CornerRadius(8f * u, 8f * u))
         drawRoundRect(Color(0xFF64748B).copy(alpha = 0.72f), Offset(dashCx - dw * 0.5f, dashBaseY - 84f * u), Size(dw, dh), CornerRadius(8f * u, 8f * u), style = Stroke(width = 1.6f * u))
-        drawLine(Color(0xFFE8741E).copy(alpha = 0.65f), Offset(dashCx - dw * 0.42f, dashBaseY - 28f * u), Offset(dashCx + dw * 0.42f, dashBaseY - 28f * u), 1.4f * u)
+        drawLine(Color(0xFFE3F24A).copy(alpha = 0.78f), Offset(dashCx - dw * 0.42f, dashBaseY - 28f * u), Offset(dashCx + dw * 0.42f, dashBaseY - 28f * u), 1.8f * u)
 
         // 10-LED MotoGP RPM Shift Light Array across top of TFT dash!
         val rpm = state.rpm.coerceIn(0f, 1f)
@@ -312,7 +312,7 @@ internal fun DrawScope.drawFirstPersonCockpit(
                     boot.lineTo(-20f * u, 19f * u)
                     boot.close()
                     drawPath(boot, Brush.verticalGradient(listOf(Color(0xFF2B3340).copy(alpha = a), Color(0xFF0E1117).copy(alpha = a)), -16f * u, 19f * u))
-                    drawPath(boot, Color(0xFF06080B).copy(alpha = a), style = Stroke(2.8f * u, join = StrokeJoin.Round))
+                    drawPath(boot, Color(0xFF080907).copy(alpha = a), style = Stroke(2.8f * u, join = StrokeJoin.Round))
                     // Lugged rubber sole + shin plate + titanium toe-slider
                     drawRoundRect(Color(0xFF090B0E).copy(alpha = a), Offset(-18f * u, 14f * u), Size(60f * u, 6f * u), CornerRadius(3f * u, 3f * u))
                     drawRoundRect(Color(0xFF515E72).copy(alpha = 0.8f * a), Offset(-14f * u, -12f * u), Size(14f * u, 20f * u), CornerRadius(4f * u, 4f * u))
@@ -395,27 +395,30 @@ internal fun DrawScope.drawFirstPersonCockpit(
 fun RashEdgeMinimap(
     state: RashUiState,
     onToggle: () -> Unit,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color(0x99060916),
+        shape = CutCornerShape(topEnd = if (compact) 7.dp else 8.dp, bottomStart = if (compact) 7.dp else 8.dp),
+        color = Color(0xB8090A0C),
         border = BorderStroke(
             1.dp,
             when {
-                state.sirenActive -> Color(0xCCD9303E)
-                state.upcomingFork != null -> Color(0xCCE5B23A)
-                else -> Color(0x6664748B)
+                state.sirenActive -> Color(0xCCF53852)
+                state.upcomingFork != null -> Color(0xCCF2BE4B)
+                else -> Color(0x55FFFFFF)
             }
         ),
         modifier = modifier
-            .width(56.dp)
-            .height(176.dp)
+            .width(if (compact) 44.dp else 56.dp)
+            .height(if (compact) 96.dp else 176.dp)
             .clickable(onClick = onToggle)
             .testTag("rash_edge_minimap")
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(vertical = 5.dp, horizontal = 4.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = if (compact) 3.dp else 5.dp, horizontal = if (compact) 3.dp else 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             val remainM = ((state.trackLength - state.playerZ).coerceAtLeast(0f)).toInt()
@@ -431,7 +434,8 @@ fun RashEdgeMinimap(
                 color = if (state.upcomingFork != null) Color(0xFFFFCF6E) else Color(0xDDFFFFFF),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 8.sp
+                fontSize = if (compact) 7.sp else 8.sp,
+                maxLines = 1
             )
 
             val segSteps = 44
@@ -642,9 +646,11 @@ fun RashEdgeMinimap(
                         com.satishkumardhule.apexrash.rash.RoadHazardKind.ROADWORK_ZONE -> Color(0xFFFF9F1C)
                         com.satishkumardhule.apexrash.rash.RoadHazardKind.DOG_PACK -> Color(0xFFD49E66)
                         com.satishkumardhule.apexrash.rash.RoadHazardKind.STUNT_RAMP -> Color(0xFF4BE3FF)
+                        com.satishkumardhule.apexrash.rash.RoadHazardKind.CHICANE_GATE -> Color(0xFFFF5E5B)
+                        com.satishkumardhule.apexrash.rash.RoadHazardKind.SPIKE_STRIP -> Color(0xFFF43F5E)
                         com.satishkumardhule.apexrash.rash.RoadHazardKind.POTHOLE -> Color(0x998C96A3)
                     }
-                    if (hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.TRAFFIC_SIGNAL || hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.SPEED_BREAKER) {
+                    if (hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.TRAFFIC_SIGNAL || hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.SPEED_BREAKER || hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.SPIKE_STRIP) {
                         drawLine(hzCol, Offset(px - 5f, py), Offset(px + 5f, py), strokeWidth = 2.2f)
                     } else {
                         drawCircle(hzCol, if (hz.kind == com.satishkumardhule.apexrash.rash.RoadHazardKind.POTHOLE) 1.4f else 2.4f, Offset(px, py))

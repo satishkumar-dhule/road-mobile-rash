@@ -20,7 +20,7 @@ class RashLaunchTest {
     fun appLaunchesAndNavigatesCleanly() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_3d_stage").assertExists()
-        composeRule.onNodeWithTag("home_operator_badge").assertExists()
+        composeRule.onNodeWithTag("rash_profile_button").assertExists()
         composeRule.onNodeWithTag("rash_race_button").assertExists()
         composeRule.onNodeWithTag("rash_tracks_button").performClick()
         composeRule.waitForIdle()
@@ -35,10 +35,11 @@ class RashLaunchTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("rash_race_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("race_operator_pill").assertExists()
-        composeRule.onNodeWithTag("rash_kick_button").assertExists()
-        composeRule.onNodeWithTag("rash_kick_button").performClick()
-        composeRule.onNodeWithTag("rash_strike_button").performClick()
+        composeRule.onNodeWithTag("hud_speedometer_card").assertExists()
+        composeRule.onNodeWithTag("rash_gas_button").assertExists()
+        composeRule.onNodeWithTag("rash_nitro_button").assertExists()
+        composeRule.onNodeWithTag("signal_left_button").performClick()
+        composeRule.onNodeWithTag("signal_right_button").performClick()
         composeRule.waitForIdle()
     }
 }

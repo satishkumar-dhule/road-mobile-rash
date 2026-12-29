@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -36,13 +37,13 @@ import com.satishkumardhule.apexrash.ui.rash.RashOverlayHost
 import com.satishkumardhule.apexrash.ui.rash.RashProfileScreen
 import com.satishkumardhule.apexrash.ui.rash.RashRaceScreen
 import com.satishkumardhule.apexrash.ui.rash.RashTracksScreen
-import com.satishkumardhule.apexrash.ui.rash.scene3d.RashStudio3DScreen
 import com.satishkumardhule.apexrash.ui.theme.ApexRashTheme
 import com.satishkumardhule.apexrash.ui.theme.RashVoid
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
         enableEdgeToEdge()
@@ -75,7 +76,11 @@ class MainActivity : ComponentActivity() {
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose {
                         lifecycleOwner.lifecycle.removeObserver(observer)
-                        runCatching { unregisterReceiver(noisyReceiver) }
+                        try {
+                            unregisterReceiver(noisyReceiver)
+                        } catch (_: IllegalArgumentException) {
+                            // Receiver was already unregistered or never registered.
+                        }
                     }
                 }
 
@@ -98,8 +103,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = vm::openSettings,
                                 onOpenControls = vm::openControls,
                                 onToggleMusic = vm::toggleMusic,
-                                onSelectDifficulty = vm::setDifficulty,
-                                onOpenStudio3D = vm::openStudio3D
+                                onSelectDifficulty = vm::setDifficulty
                             )
 
                             RashScreen.TRACKS -> RashTracksScreen(
@@ -116,19 +120,13 @@ class MainActivity : ComponentActivity() {
                                 onSelectOrBuyBike = vm::selectOrBuyBike,
                                 onSelectOrBuyWeapon = vm::selectOrBuyWeapon,
                                 onUpgrade = vm::upgradeStat,
-                                onRace = { vm.startRace(state.selectedTrackIndex) },
-                                onOpenStudio3D = vm::openStudio3D
-                            )
-
-                            RashScreen.STUDIO_3D -> RashStudio3DScreen(
-                                state = state,
-                                onBack = vm::goHome
+                                onPreviewBikeEngine = vm::previewBikeEngine,
+                                onRace = { vm.startRace(state.selectedTrackIndex) }
                             )
 
                             RashScreen.PROFILE -> RashProfileScreen(
                                 state = state,
                                 onBack = vm::goHome,
-                                onReinstateLicense = vm::reinstateLicense,
                                 onUpdateRiderName = vm::updateRiderName
                             )
 
@@ -142,13 +140,17 @@ class MainActivity : ComponentActivity() {
                                 onStrike = vm::performStrike,
                                 onSetNitro = vm::setNitro,
                                 onSetBrake = vm::setBrake,
+                                onSetGas = vm::setGas,
                                 onTogglePause = vm::togglePause,
                                 onCycleCamera = vm::cycleCameraView,
                                 onToggleMap = vm::toggleMinimap,
                                 onJoystickMove = vm::onJoystickMove,
                                 onJoystickRelease = vm::onJoystickRelease,
                                 onTiltSample = vm::onTiltSample,
-                                onCalibrateTiltZero = vm::calibrateTiltZero
+                                onCalibrateTiltZero = vm::calibrateTiltZero,
+                                onToggleSignal = vm::toggleTurnSignal,
+                                onToggleMute = vm::toggleMuteAll,
+                                renderStateProvider = { vm.liveRenderState }
                             )
                         }
                     }
@@ -175,6 +177,14 @@ class MainActivity : ComponentActivity() {
                         onEngineVolumeChange = vm::setEngineVolume,
                         onMusicVolumeChange = vm::setMusicVolume,
                         onHapticIntensityChange = vm::setHapticIntensity,
+                        onPreviewEngine = vm::previewActiveEngine,
+                        onPreviewImpact = vm::previewImpactSfx,
+                        onPreviewSiren = vm::previewSirenSfx,
+                        onPreviewRadio = vm::previewRadioSfx,
+                        onPreviewBullet = vm::previewBulletSfx,
+                        onPreviewBusted = vm::previewBustedSfx,
+                        onPreviewVictory = vm::previewVictorySfx,
+                        onTabClick = vm::playUiTabClick,
                         onOpenControls = vm::openControls,
                         onSelectSteerMode = vm::setSteerMode,
                         onSelectJoystickStyle = vm::setJoystickStyle,
@@ -191,7 +201,8 @@ class MainActivity : ComponentActivity() {
                         onAdjustSteerY = vm::adjustSteerYOffset,
                         onAdjustActionY = vm::adjustActionYOffset,
                         onApplyControlPreset = vm::applyControlPreset,
-                        onResetControlDefaults = vm::resetControlDefaults
+                        onResetControlDefaults = vm::resetControlDefaults,
+                        onContinueEndless = vm::continueEndlessMode
                     )
                 }
             }

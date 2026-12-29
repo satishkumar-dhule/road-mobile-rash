@@ -1,8 +1,13 @@
 package com.satishkumardhule.apexrash.ui.rash
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -25,9 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -41,8 +44,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -55,7 +61,6 @@ import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
 import com.satishkumardhule.apexrash.ui.theme.RashAmber
-import com.satishkumardhule.apexrash.ui.theme.RashAmberBright
 import com.satishkumardhule.apexrash.ui.theme.RashBorder
 import com.satishkumardhule.apexrash.ui.theme.RashBorderBright
 import com.satishkumardhule.apexrash.ui.theme.RashBorderSubtle
@@ -67,15 +72,16 @@ import com.satishkumardhule.apexrash.ui.theme.RashCyanSurface
 import com.satishkumardhule.apexrash.ui.theme.RashDangerSurface
 import com.satishkumardhule.apexrash.ui.theme.RashDisabledInk
 import com.satishkumardhule.apexrash.ui.theme.RashDisabledSurface
-import com.satishkumardhule.apexrash.ui.theme.RashEmberSurface
 import com.satishkumardhule.apexrash.ui.theme.RashGold
 import com.satishkumardhule.apexrash.ui.theme.RashGoldBright
 import com.satishkumardhule.apexrash.ui.theme.RashGoldSurface
 import com.satishkumardhule.apexrash.ui.theme.RashGreen
 import com.satishkumardhule.apexrash.ui.theme.RashGreenBorder
 import com.satishkumardhule.apexrash.ui.theme.RashGreenSurface
-import com.satishkumardhule.apexrash.ui.theme.RashHotOrange
 import com.satishkumardhule.apexrash.ui.theme.RashInk
+import com.satishkumardhule.apexrash.ui.theme.RashMagenta
+import com.satishkumardhule.apexrash.ui.theme.RashMagentaSoft
+import com.satishkumardhule.apexrash.ui.theme.RashMagentaSurface
 import com.satishkumardhule.apexrash.ui.theme.RashNitroInk
 import com.satishkumardhule.apexrash.ui.theme.RashSurface
 import com.satishkumardhule.apexrash.ui.theme.RashSurfaceElevated
@@ -86,12 +92,7 @@ import com.satishkumardhule.apexrash.ui.theme.TextMuted
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 
-import com.satishkumardhule.apexrash.ui.theme.RashMagenta
-import com.satishkumardhule.apexrash.ui.theme.RashMagentaSoft
-import com.satishkumardhule.apexrash.ui.theme.RashMagentaSurface
-import com.satishkumardhule.apexrash.ui.theme.RashEmber
-
-/** Semantic tones mapped to cohesive realistic motorsport foreground/surface/border tokens. */
+/** Semantic tones mapped to Noir Asphalt / Signal Volt / Steel Ice / Emerald / Crimson tokens. */
 internal enum class RashTone {
     EMBER,
     NITRO,
@@ -108,6 +109,7 @@ private data class RashTonePalette(
     val border: Color,
     val onSolid: Color,
     val solidBorder: Color,
+    val shadowPlate: Color,
     val gradientStops: List<Color>
 )
 
@@ -116,46 +118,51 @@ private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
         accent = RashMagenta,
         softText = RashMagentaSoft,
         surface = RashMagentaSurface,
-        border = RashMagenta.copy(alpha = 0.65f),
+        border = RashMagenta.copy(alpha = 0.72f),
         onSolid = RashInk,
-        solidBorder = Color(0xCCFFE2C4),
-        gradientStops = listOf(RashEmber, RashMagenta, RashMagentaSoft)
+        solidBorder = Color(0xFFF6FBA8),
+        shadowPlate = Color(0x66000000),
+        gradientStops = listOf(Color(0xFFD6E63A), RashMagenta, Color(0xFFECF774))
     )
     RashTone.NITRO -> RashTonePalette(
         accent = RashCyan,
-        softText = RashCyan,
+        softText = RashCyanSoft,
         surface = RashCyanSurface,
-        border = RashCyan.copy(alpha = 0.66f),
+        border = RashCyan.copy(alpha = 0.72f),
         onSolid = RashNitroInk,
-        solidBorder = Color(0xCCD8ECFA),
-        gradientStops = listOf(RashCyan, RashCyanSoft)
+        solidBorder = Color(0xFFC2F2FA),
+        shadowPlate = Color(0x66000000),
+        gradientStops = listOf(Color(0xFF39BCD1), RashCyan, Color(0xFF7AE1F0))
     )
     RashTone.GOLD -> RashTonePalette(
         accent = RashGold,
-        softText = RashGold,
+        softText = RashGoldBright,
         surface = RashGoldSurface,
-        border = RashGold.copy(alpha = 0.62f),
+        border = RashGold.copy(alpha = 0.72f),
         onSolid = RashInk,
-        solidBorder = Color(0xCCFFF0C2),
-        gradientStops = listOf(Color(0xFFD09C28), RashGold, RashGoldBright)
+        solidBorder = Color(0xFFFFE59E),
+        shadowPlate = Color(0x66000000),
+        gradientStops = listOf(Color(0xFFE0A938), RashGold, Color(0xFFFAD16B))
     )
     RashTone.EMERALD -> RashTonePalette(
         accent = RashGreen,
         softText = RashGreen,
         surface = RashGreenSurface,
-        border = RashGreenBorder.copy(alpha = 0.68f),
+        border = RashGreenBorder.copy(alpha = 0.72f),
         onSolid = RashNitroInk,
-        solidBorder = Color(0xCCB8F0D6),
-        gradientStops = listOf(RashGreenBorder, RashGreen, Color(0xFF4CC98F))
+        solidBorder = Color(0xFFA0F0CA),
+        shadowPlate = Color(0x66000000),
+        gradientStops = listOf(RashGreenBorder, RashGreen)
     )
     RashTone.DANGER -> RashTonePalette(
         accent = RashCrimson,
         softText = RashCrimsonSoft,
         surface = RashDangerSurface,
-        border = RashCrimson.copy(alpha = 0.70f),
-        onSolid = RashVoid,
-        solidBorder = Color(0xCCF5B8BE),
-        gradientStops = listOf(Color(0xFFB82430), RashCrimson, RashCrimsonSoft)
+        border = RashCrimson.copy(alpha = 0.75f),
+        onSolid = TextPrimary,
+        solidBorder = Color(0xFFFFA8B8),
+        shadowPlate = Color(0x66000000),
+        gradientStops = listOf(Color(0xFFD92B44), RashCrimson)
     )
     RashTone.NEUTRAL -> RashTonePalette(
         accent = TextSecondary,
@@ -164,11 +171,35 @@ private fun rashTonePalette(tone: RashTone): RashTonePalette = when (tone) {
         border = RashBorderBright,
         onSolid = RashVoid,
         solidBorder = RashBorderBright,
-        gradientStops = listOf(RashSurfaceHighlight, RashBorder)
+        shadowPlate = Color.Transparent,
+        gradientStops = listOf(RashSurfaceHighlight, RashSurfaceElevated)
     )
 }
 
-/** Translucent circular frosted pill icon button ensuring >=48dp touch targets and crisp contrast on every sky/background. */
+/** Refined chamfered smoked-glass panel with subtle white hairline border. */
+@Composable
+internal fun GlassHairlineCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    bgColor: Color = RashSurfaceGlass,
+    borderColor: Color = RashBorder,
+    content: @Composable () -> Unit
+) {
+    val cut = cornerRadius.coerceAtMost(14.dp)
+    val shape = remember(cut) {
+        CutCornerShape(topStart = 0.dp, topEnd = cut, bottomEnd = 0.dp, bottomStart = cut)
+    }
+    Surface(
+        shape = shape,
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+    ) {
+        content()
+    }
+}
+
+/** Clean smoked-obsidian chamfered icon control button (>=48dp touch target). */
 @Composable
 internal fun RashPillIconButton(
     icon: ImageVector,
@@ -176,7 +207,7 @@ internal fun RashPillIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = TextPrimary,
-    borderColor: Color = RashBorderBright,
+    borderColor: Color = RashBorder,
     bgColor: Color = RashSurfaceGlass,
     iconSize: Dp = 20.dp,
     tag: String? = null
@@ -188,14 +219,7 @@ internal fun RashPillIconButton(
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
         label = "pillIconScale"
     )
-    val sheenBrush = remember(bgColor) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.10f),
-                Color.Transparent
-            )
-        )
-    }
+    val shape = remember { CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) }
 
     IconButton(
         onClick = onClick,
@@ -206,10 +230,9 @@ internal fun RashPillIconButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(CircleShape)
+            .clip(shape)
             .background(bgColor)
-            .background(sheenBrush)
-            .border(1.dp, borderColor, CircleShape)
+            .border(1.dp, borderColor, shape)
             .let { if (tag != null) it.testTag(tag) else it }
     ) {
         Icon(
@@ -221,46 +244,36 @@ internal fun RashPillIconButton(
     }
 }
 
-/** Unified high-contrast emerald cash pill shared by Home, Garage, and headers. */
+/** Sleek smoked-obsidian cash badge with restrained emerald indicator bar. */
 @Composable
 internal fun RashCashPill(
     formattedCash: String,
     modifier: Modifier = Modifier
 ) {
-    val pillBrush = remember {
-        Brush.horizontalGradient(
-            listOf(
-                RashGreenSurface.copy(alpha = 0.92f),
-                RashSurfaceElevated.copy(alpha = 0.94f)
-            )
-        )
-    }
+    val shape = remember { CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) }
     Surface(
-        shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 2.dp, bottomStart = 2.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, RashGreenBorder.copy(alpha = 0.78f)),
-        modifier = modifier.heightIn(min = 34.dp)
+        shape = shape,
+        color = RashSurfaceGlass,
+        border = BorderStroke(1.dp, RashBorder),
+        modifier = modifier.heightIn(min = 40.dp)
     ) {
         Row(
-            modifier = Modifier
-                .background(pillBrush)
-                .padding(horizontal = 11.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
+                    .size(width = 3.dp, height = 13.dp)
                     .background(RashGreen)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(7.dp))
             Text(
                 text = "$$formattedCash",
                 style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle).copy(
-                    fontSize = 12.sp,
-                    letterSpacing = 0.5.sp
+                    fontSize = 15.sp,
+                    letterSpacing = 0.7.sp
                 ),
-                color = RashGreen,
+                color = TextPrimary,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -269,7 +282,7 @@ internal fun RashCashPill(
     }
 }
 
-/** Unified ember-to-gold motorsport primary action button with specular top rim and press feedback. */
+/** Signature chamfered primary CTA with subtle depth shadow and clean slanted sheen. */
 @Composable
 internal fun RashPrimaryCta(
     text: String,
@@ -278,8 +291,8 @@ internal fun RashPrimaryCta(
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
     enabled: Boolean = true,
-    height: Dp = 52.dp,
-    fontSizeSp: Float = 15f
+    height: Dp = 54.dp,
+    fontSizeSp: Float = 18f
 ) {
     StickyPrimaryCtaInternal(
         text = text,
@@ -296,10 +309,6 @@ internal fun RashPrimaryCta(
     )
 }
 
-/**
- * Full-featured tone-aware sticky primary CTA (Ember, Nitro cyan > 11:1 dark ink, Gold, Emerald, or Danger).
- * Uses heightIn(min = ...) and single-line ellipsis so 360dp screens and large font scales never clip.
- */
 @Composable
 internal fun StickyPrimaryCta(
     text: String,
@@ -310,8 +319,9 @@ internal fun StickyPrimaryCta(
     trailingIcon: ImageVector? = null,
     subtitle: String? = null,
     enabled: Boolean = true,
-    height: Dp = 52.dp,
-    tag: String? = null
+    height: Dp = 54.dp,
+    tag: String? = null,
+    pulseSheen: Boolean = false
 ) {
     StickyPrimaryCtaInternal(
         text = text,
@@ -323,8 +333,9 @@ internal fun StickyPrimaryCta(
         subtitle = subtitle,
         enabled = enabled,
         height = height,
-        fontSizeSp = 15f,
-        tag = tag
+        fontSizeSp = 18f,
+        tag = tag,
+        pulseSheen = pulseSheen
     )
 }
 
@@ -340,111 +351,183 @@ private fun StickyPrimaryCtaInternal(
     enabled: Boolean,
     height: Dp,
     fontSizeSp: Float,
-    tag: String?
+    tag: String?,
+    pulseSheen: Boolean = false
 ) {
     val palette = rashTonePalette(tone)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.965f else 1f,
+        targetValue = if (pressed && enabled) 0.975f else 1f,
         animationSpec = spring(stiffness = Spring.StiffnessHigh),
         label = "primaryCtaScale"
     )
-    val shape = remember { CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 3.dp, bottomStart = 3.dp) }
-    val bgBrush = remember(enabled, tone) {
-        if (enabled) {
-            Brush.horizontalGradient(palette.gradientStops)
-        } else {
-            Brush.horizontalGradient(listOf(RashDisabledSurface, Color(0xFF1A2238)))
-        }
-    }
-    val topSheen = remember(enabled) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (enabled) 0.24f else 0.05f),
-                Color.Transparent
-            )
+    val sheenState = if (pulseSheen && enabled) {
+        val sheenTrans = rememberInfiniteTransition(label = "ctaSheen")
+        sheenTrans.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.45f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ctaSheenPhase"
         )
+    } else {
+        null
     }
-    val borderCol = if (enabled) palette.solidBorder else RashBorderSubtle
+    val shape = remember { CutCornerShape(topStart = 0.dp, topEnd = 12.dp, bottomEnd = 0.dp, bottomStart = 12.dp) }
+    val bgBrush = remember(enabled, tone) {
+        if (enabled) Brush.horizontalGradient(palette.gradientStops)
+        else Brush.horizontalGradient(listOf(RashDisabledSurface, RashDisabledSurface))
+    }
     val contentCol = if (enabled) palette.onSolid else RashDisabledInk
+    val sheenPath = remember { Path() }
 
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        modifier = modifier
-            .heightIn(min = height.coerceAtLeast(48.dp))
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(bgBrush)
-            .background(topSheen)
-            .border(1.dp, borderCol, shape)
-            .let { if (tag != null) it.testTag(tag) else it },
-        colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            contentColor = contentCol,
-            disabledContentColor = contentCol
-        ),
-        shape = shape,
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-    ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = contentCol,
-                modifier = Modifier.size(19.dp)
+    Box(modifier = modifier) {
+        // Subtle dark ground shadow plate for crisp lift without chromatic color clashes
+        if (enabled) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .offset(y = 3.dp)
+                    .clip(shape)
+                    .background(palette.shadowPlate)
             )
-            Spacer(modifier = Modifier.width(7.dp))
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.weight(1f, fill = false)
+
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            interactionSource = interactionSource,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = height.coerceAtLeast(48.dp))
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(shape)
+                .background(bgBrush)
+                .let { mod ->
+                    if (enabled) {
+                        mod.drawWithCache {
+                            val stripeW = 8.dp.toPx()
+                            val gap = 14.dp.toPx()
+                            val slant = 12.dp.toPx()
+                            val stripesPath = Path().apply {
+                                for (i in 0..2) {
+                                    val sx = size.width - 54.dp.toPx() + i * gap
+                                    moveTo(sx + slant, 0f)
+                                    lineTo(sx + slant + stripeW, 0f)
+                                    lineTo(sx + stripeW, size.height)
+                                    lineTo(sx, size.height)
+                                    close()
+                                }
+                            }
+                            val stripeCol = Color.Black.copy(alpha = 0.08f)
+                            val highlightBrush = Brush.horizontalGradient(
+                                listOf(Color.White.copy(alpha = 0.28f), Color.Transparent)
+                            )
+                            onDrawBehind {
+                                drawPath(stripesPath, color = stripeCol)
+                                drawRect(
+                                    brush = highlightBrush,
+                                    size = androidx.compose.ui.geometry.Size(size.width, 1.5.dp.toPx())
+                                )
+                            }
+                        }
+                    } else mod
+                }
+                .let { mod ->
+                    if (sheenState != null) {
+                        mod.drawWithContent {
+                            drawContent()
+                            val p = sheenState.value
+                            val bandW = size.width * 0.14f
+                            val slant = size.height * 0.42f
+                            val x = p * size.width - bandW * 0.5f
+                            sheenPath.reset()
+                            sheenPath.moveTo(x + slant, 0f)
+                            sheenPath.lineTo(x + slant + bandW, 0f)
+                            sheenPath.lineTo(x + bandW, size.height)
+                            sheenPath.lineTo(x, size.height)
+                            sheenPath.close()
+                            drawPath(
+                                path = sheenPath,
+                                color = Color.White.copy(alpha = 0.20f)
+                            )
+                        }
+                    } else mod
+                }
+                .border(
+                    width = 1.dp,
+                    color = if (enabled) palette.solidBorder.copy(alpha = 0.55f) else RashBorderSubtle,
+                    shape = shape
+                )
+                .let { if (tag != null) it.testTag(tag) else it },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+                contentColor = contentCol,
+                disabledContentColor = contentCol
+            ),
+            shape = shape,
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
         ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = DisplayFontFamily,
-                    fontSize = fontSizeSp.sp,
-                    letterSpacing = 1.4.sp
-                ),
-                color = contentCol,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentCol,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
+                    text = text,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = fontSizeSp.sp,
+                        letterSpacing = 2.4.sp
                     ),
-                    color = contentCol.copy(alpha = 0.86f),
+                    color = contentCol,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = contentCol.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-        if (trailingIcon != null) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Icon(
-                imageVector = trailingIcon,
-                contentDescription = null,
-                tint = contentCol,
-                modifier = Modifier.size(20.dp)
-            )
+            if (trailingIcon != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = trailingIcon,
+                    contentDescription = null,
+                    tint = contentCol,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
 
-/** Compact single-stat chip for Home ribbons, Bento grids, and podium breakdowns. */
+/** Sharp chamfered stat chip for telemetry grids and podium breakdowns. */
 @Composable
 internal fun CompactStatChip(
     label: String,
@@ -456,8 +539,9 @@ internal fun CompactStatChip(
     borderColor: Color = RashBorder,
     compact: Boolean = false
 ) {
+    val shape = remember { CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp) }
     Surface(
-        shape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 2.dp, bottomStart = 2.dp),
+        shape = shape,
         color = surfaceColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier.heightIn(min = if (compact) 34.dp else 44.dp)
@@ -478,7 +562,7 @@ internal fun CompactStatChip(
                 }
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle),
+                    style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle).copy(fontSize = 13.5.sp),
                     color = accentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -510,7 +594,7 @@ internal fun CompactStatChip(
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = value,
-                        style = MaterialTheme.typography.titleSmall.merge(NumericTextStyle),
+                        style = MaterialTheme.typography.titleLarge.merge(NumericTextStyle),
                         color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -528,7 +612,7 @@ internal fun CompactStatChip(
     }
 }
 
-/** Compact icon + 1-word label tile for bottom thumb docks and quick action rows (>= 48dp target). */
+/** Angular cut-corner icon + label tile (>= 48dp touch target). */
 @Composable
 internal fun ActionIconBadge(
     icon: ImageVector,
@@ -538,7 +622,7 @@ internal fun ActionIconBadge(
     accentColor: Color = RashCyan,
     contentColor: Color = TextPrimary,
     surfaceColor: Color = RashSurfaceElevated,
-    borderColor: Color = accentColor.copy(alpha = 0.36f),
+    borderColor: Color = RashBorder,
     enabled: Boolean = true,
     showDot: Boolean = false,
     tag: String? = null
@@ -552,12 +636,13 @@ internal fun ActionIconBadge(
     )
     val effectiveTint = if (enabled) accentColor else RashDisabledInk
     val effectiveText = if (enabled) contentColor else RashDisabledInk
+    val shape = remember { CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) }
 
     Surface(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interactionSource,
-        shape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 2.dp, bottomStart = 2.dp),
+        shape = shape,
         color = if (enabled) surfaceColor else RashDisabledSurface,
         border = BorderStroke(1.dp, if (enabled) borderColor else RashBorderSubtle),
         modifier = modifier
@@ -584,8 +669,7 @@ internal fun ActionIconBadge(
                     Box(
                         modifier = Modifier
                             .offset(x = 3.dp, y = (-2).dp)
-                            .size(6.dp)
-                            .clip(CircleShape)
+                            .size(7.dp)
                             .background(RashCrimson)
                     )
                 }
@@ -594,8 +678,9 @@ internal fun ActionIconBadge(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.35.sp
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.7.sp
                 ),
                 color = effectiveText,
                 maxLines = 1,
@@ -605,10 +690,7 @@ internal fun ActionIconBadge(
     }
 }
 
-/**
- * Compact emotion-coded banner pill for mission progress, lane cues, lock hints, and alerts.
- * When [progress] is non-null, the pill expands horizontally to render a slim progress track below the label.
- */
+/** Clean angled banner strip with razor-sharp progress line. */
 @Composable
 internal fun EmotionBannerPill(
     text: String,
@@ -620,9 +702,9 @@ internal fun EmotionBannerPill(
     onClick: (() -> Unit)? = null
 ) {
     val palette = rashTonePalette(tone)
-    val shape = remember { RoundedCornerShape(12.dp) }
+    val shape = remember { CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) }
     val clampedProgress = progress?.coerceIn(0f, 1f)
-    val minHeight = if (onClick != null) 44.dp else 30.dp
+    val minHeight = if (onClick != null) 48.dp else 30.dp
 
     val innerContent: @Composable () -> Unit = {
         Column(
@@ -646,7 +728,7 @@ internal fun EmotionBannerPill(
                     text = text,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.4.sp
+                        letterSpacing = 0.5.sp
                     ),
                     color = palette.softText,
                     maxLines = 1,
@@ -657,7 +739,7 @@ internal fun EmotionBannerPill(
                     Text(
                         text = trailingText,
                         style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         ),
                         color = palette.accent,
                         maxLines = 1,
@@ -671,14 +753,12 @@ internal fun EmotionBannerPill(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
-                        .clip(CircleShape)
-                        .background(RashVoid.copy(alpha = 0.6f))
+                        .background(RashVoid.copy(alpha = 0.7f))
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(clampedProgress)
                             .height(3.dp)
-                            .clip(CircleShape)
                             .background(palette.accent)
                     )
                 }
@@ -706,7 +786,7 @@ internal fun EmotionBannerPill(
     }
 }
 
-/** Compact pill-rail segmented tab bar for Garage, Tracks, and Controls Studio. */
+/** High-contrast chamfered tab switcher with consistent typography sizing across states. */
 @Composable
 internal fun CompactSegmentedTabs(
     tabs: List<String>,
@@ -718,8 +798,11 @@ internal fun CompactSegmentedTabs(
     icons: List<ImageVector>? = null,
     tagPrefix: String? = null
 ) {
+    val railShape = remember { CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) }
+    val tabShape = remember { CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp) }
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = railShape,
         color = RashSurface,
         border = BorderStroke(1.dp, RashBorder),
         modifier = modifier
@@ -736,21 +819,20 @@ internal fun CompactSegmentedTabs(
                 val isSelected = index == selectedIndex
                 val bgColor by animateColorAsState(
                     targetValue = if (isSelected) accentColor else Color.Transparent,
-                    animationSpec = tween(durationMillis = 160),
+                    animationSpec = tween(durationMillis = 150),
                     label = "segTabBg"
                 )
                 val fgColor by animateColorAsState(
                     targetValue = if (isSelected) selectedContentColor else TextSecondary,
-                    animationSpec = tween(durationMillis = 160),
+                    animationSpec = tween(durationMillis = 150),
                     label = "segTabFg"
                 )
                 val tabIcon = if (icons != null && index < icons.size) icons[index] else null
-                val tabShape = RoundedCornerShape(11.dp)
 
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .clip(tabShape)
                         .background(bgColor)
                         .selectable(
@@ -770,14 +852,14 @@ internal fun CompactSegmentedTabs(
                             tint = fgColor,
                             modifier = Modifier.size(15.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                     }
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = if (isSelected) DisplayFontFamily else MaterialTheme.typography.labelSmall.fontFamily,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.45.sp
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 12.sp,
+                            letterSpacing = 0.9.sp
                         ),
                         color = fgColor,
                         maxLines = 1,

@@ -28,12 +28,19 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 class RashViewModel(application: Application) : AndroidViewModel(application) {
-    private val prefs = application.getSharedPreferences("apex_rash_v1", Context.MODE_PRIVATE)
+    private val prefsRepo = RashPrefsRepository(
+        application.getSharedPreferences("apex_rash_v1", Context.MODE_PRIVATE)
+    )
     private val sfx = SoundEffects(application.applicationContext)
     private val music = RashMusicEngine(application.applicationContext)
 
     private val _state = MutableStateFlow(RashUiState())
     val state: StateFlow<RashUiState> = _state.asStateFlow()
+
+    @Volatile
+    var liveRenderState: RashUiState = _state.value
+        private set
+
     private val appPausedFlow = MutableStateFlow(false)
 
     private var loopJob: Job? = null
@@ -44,6 +51,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var steerInput = 0f          // -1..1 from drag
     private var draggingSteer = false
     private var nitroHeld = false
+    private var gasHeld = false
     private var brakeHeld = false
     private var sirenChirpTimer = 0f
     private var trafficSpawnAccum = 0f
@@ -55,6 +63,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var simTraffic = mutableListOf<TrafficCar>()
     private var simHazards = mutableListOf<RoadHazard>()
     private var simPickups = mutableListOf<NitroPickup>()
+    private var cachedPickupsSnap: List<NitroPickup> = emptyList()
+    private var pickupsDirty = false
     private var simTracers = mutableListOf<BulletTracer>()
     private var simSparks = mutableListOf<RashSpark>()
     private var simPopups = mutableListOf<RashPopup>()
@@ -83,11 +93,23 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var suspOffset = 0f
     private var suspVel = 0f
     private var wobbleAmp = 0f
+    private var hitSideFlash = 0
+    private var impactFlashAlpha = 0f
+    private var impactFlashColor = Color(0xFFFF8826)
+    private var impactRollOffset = 0f
+    private var impactRollVel = 0f
+    private var impactBlurAmt = 0f
+    private var healFlashAlpha = 0f
+    private var healthPickupAccum = 0f
     private var prevDrafting = false
+    private var prevDraftingHeavyTruck = false
+    private var draftCharge = 0f
     private var hornCooldown = 0f
     private var lastCountdownSec = -1
     private var countdownTimer = 0f
     private var waterSplashTimer = 0f
+    private var oilSlipTimer = 0f
+    private var shiftCutTimer = 0f
     private var lightningFlash = 0f
     private var lightningCooldown = 6f
     private var speedTrapsHit = 0
@@ -112,28 +134,61 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var raceTopSpeedMph: Int = 0
     private var raceHitsLanded: Int = 0
     private var raceCopsHit: Int = 0
-    private var raceSignalsJumped: Int = 0
-    private var racePenaltyPoints: Int = 0
-    private var raceEntryFeePaid: Int = 0
-    private var raceIsIllegal: Boolean = false
+    private var announcedFinalStretch: Boolean = false
+
+    // --- Signal Trap Engine (EventBus + Petty AI + Pool + Exit Manager) ---
+    private val signalTrapConfig = SignalTrapConfig()
+    private val signalTrapBus = SignalTrapEventBus()
+    private val trafficPool = TrafficAI.TrafficCarPool(GameConstants.TRAFFIC_POOL_CAPACITY)
+    private var activeSignal: SignalDirection = SignalDirection.NONE
+    private var signalJustCancelled: Boolean = false
+    private var signalBlinkTimer: Float = 0f
+    private var signalBlinkOn: Boolean = false
+    private var exitObjective: ExitObjective? = null
+    private var exitSequenceIdx: Int = 0
+    private var postExitMergeTimer: Float = 0f
+    private var postExitMergeSide: Int = 1
+    private var reactionPip: PettyReactionPip? = null
+    private var exitStamp: ExitResultStamp? = null
+    private var baitedCount: Int = 0
+    private var exitsCleared: Int = 0
+    private var exitsMissed: Int = 0
+    private var lastBaitTimeSec: Float = -10f
+    private var lastCrashTimeSec: Float = -10f
+    private var lastSignalSideCue: String? = null
+    private var tireScreechCooldown: Float = 0f
+    private var lastHudEmitNs: Long = 0L
+    private var prevHudSignal: SignalDirection = SignalDirection.NONE
+    private var prevHudBlockers: Int = 0
+    private var prevHudExitsCount: Int = 0
+
+    // Pass A & B: Closed Loop, Pro Car-Nav, Nitro Pool, Progressive Damage & Police Interceptors
+    private val policePool = PoliceAI.PoliceInterceptorPool(GameConstants.POLICE_POOL_CAPACITY)
+    private var currentLap: Int = 1
+    private var totalLaps: Int = GameConstants.DEFAULT_TOTAL_LAPS
+    private var endlessMode: Boolean = false
+    private var lapStartTimeSec: Float = 0f
+    private var bestLapSec: Float = 0f
+    private var lapTimeCreditSec: Float = 0f
+    private var bypassSurgeTimer: Float = 0f
+    private var rerouteTimer: Float = 0f
+    private var damageFlashAlpha: Float = 0f
+    private var wreckSlowMo: Boolean = false
+    private var wreckSlowMoTimer: Float = 0f
+    private var bustedSlowMo: Boolean = false
+    private var bustedSlowMoTimer: Float = 0f
+    private var heatScore: Float = 0f
+    private var heatLevel: Int = 0
+    private var maxHeatReached: Int = 0
+    private var prevHeatLevel: Int = 0
+    private var bustBeepTimer: Float = 0f
+    private var scrapeDmgAccum: Float = 0f
+    private var lastNavSegIdx: Int = -1
+    private var cachedNavCurvePreview: List<Float> = emptyList()
+    private var stealthGraceTimer: Float = 0f
 
     companion object {
-        private val BLOCKING_HAZARDS = setOf(
-            RoadHazardKind.LANDSLIDE,
-            RoadHazardKind.BARRICADE,
-            RoadHazardKind.ROADWORK_ZONE,
-            RoadHazardKind.CATTLE
-        )
-        private val TRAFFIC_PALETTE = listOf(
-            Color(0xFFDDE3EB),
-            Color(0xFFC43B3B),
-            Color(0xFF2B6CB0),
-            Color(0xFFE0A32E),
-            Color(0xFF3E4C59),
-            Color(0xFF2F855A)
-        )
         private val GEAR_TOP_FRAC = floatArrayOf(0.24f, 0.40f, 0.56f, 0.72f, 0.86f, 1.04f)
-        private val DOG_PACK_COUNTRIES = setOf("VIETNAM", "THAILAND", "INDONESIA")
     }
 
     init {
@@ -142,112 +197,65 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadPersistentData() {
-        val sound = prefs.getBoolean("sound", true)
-        val engineOn = prefs.getBoolean("engine_enabled", true)
-        val musicOn = prefs.getBoolean("music_enabled", true)
-        val haptics = prefs.getBoolean("haptics", true)
-        val sfxVol = prefs.getFloat("sfx_volume", 0.85f).coerceIn(0f, 1f)
-        val engineVol = prefs.getFloat("engine_volume", 0.80f).coerceIn(0f, 1f)
-        val musicVol = prefs.getFloat("music_volume", 0.72f).coerceIn(0f, 1f)
-        val hapticInt = prefs.getFloat("haptic_intensity", 0.85f).coerceIn(0f, 1f)
-        val calmMode = prefs.getBoolean("calm_mode", false)
-        val graphicsQualityName = prefs.getString("graphics_quality", RashGraphicsQuality.AUTO.name)
-        val graphicsQuality = RashGraphicsQuality.entries.firstOrNull { it.name == graphicsQualityName }
-            ?: RashGraphicsQuality.AUTO
-        val difficultyName = prefs.getString("difficulty", RashDifficulty.STREET.name)
-        val difficulty = RashDifficulty.entries.firstOrNull { it.name == difficultyName }
-            ?: RashDifficulty.STREET
-        sfx.soundEnabled = sound
-        sfx.engineEnabled = engineOn
-        sfx.hapticsEnabled = haptics
-        sfx.sfxVolume = sfxVol
-        sfx.engineVolume = engineVol
-        sfx.hapticIntensity = hapticInt
-        // Single AudioFocus owner coordinates both Music and SFX/Engine
+        val cfg = prefsRepo.loadSettings()
+        sfx.soundEnabled = cfg.soundEnabled
+        sfx.engineEnabled = cfg.engineEnabled
+        sfx.hapticsEnabled = cfg.hapticsEnabled
+        sfx.sfxVolume = cfg.sfxVolume
+        sfx.engineVolume = cfg.engineVolume
+        sfx.hapticIntensity = cfg.hapticIntensity
+        // Single AudioFocus owner coordinates Music and SFX/Engine
         music.onAudioFocusStateChanged = { pausedByFocus, duck ->
             sfx.audioFocusPaused = pausedByFocus
             sfx.audioFocusDuckFactor = duck
         }
+        sfx.onImpactDuck = { d -> music.impactDuck = d }
         val gp = garageProfile
-        music.musicEnabled = musicOn
-        music.musicVolume = musicVol
+        music.musicEnabled = cfg.musicEnabled
+        music.musicVolume = cfg.musicVolume
         music.setTrack(gp)
         music.intensity = MusicIntensity.MENU
         music.start()
 
-        val winStreak = prefs.getInt("win_streak", 0).coerceAtLeast(0)
-        val dayKey = currentDayKey()
-        val storedDay = prefs.getInt("bounty_day", -1)
-        val bountySpec = dailyBountyForDay(dayKey)
-        val bountyProg = if (storedDay == dayKey) prefs.getInt("bounty_prog", 0) else 0
-        val bountyDone = if (storedDay == dayKey) prefs.getBoolean("bounty_done", false) else false
-        if (storedDay != dayKey) {
-            prefs.edit()
-                .putInt("bounty_day", dayKey)
-                .putInt("bounty_prog", 0)
-                .putBoolean("bounty_done", false)
-                .apply()
-        }
-
-        val cash = prefs.getInt("cash", 400)
-        val totalTakedowns = prefs.getInt("total_takedowns", 0)
-        val topSpeedEver = prefs.getInt("top_speed_ever", 0)
-        val bikeId = prefs.getInt("bike_id", 0)
-        val ownedBikesRaw = prefs.getStringSet("owned_bikes", setOf("0")) ?: setOf("0")
-        val ownedBikes = ownedBikesRaw.mapNotNull { it.toIntOrNull() }.toSet().ifEmpty { setOf(0) }
-        val opId = prefs.getInt("operator_id", 0)
-        val ownedOpsRaw = prefs.getStringSet("owned_operators", setOf("0")) ?: setOf("0")
-        val ownedOps = ownedOpsRaw.mapNotNull { it.toIntOrNull() }.toSet().ifEmpty { setOf(0) }
-        val weaponName = prefs.getString("weapon", RashWeapon.FISTS.name) ?: RashWeapon.FISTS.name
-        val weapon = RashWeapon.entries.firstOrNull { it.name == weaponName } ?: RashWeapon.FISTS
-        val ownedWeaponsRaw = prefs.getStringSet("owned_weapons", setOf(RashWeapon.FISTS.name)) ?: setOf(RashWeapon.FISTS.name)
-        val ownedWeapons = ownedWeaponsRaw.mapNotNull { n -> RashWeapon.entries.firstOrNull { it.name == n } }.toSet()
-            .plus(RashWeapon.FISTS)
-
-        val engineLvl = prefs.getInt("engine_lvl", 0).coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL)
-        val armorLvl = prefs.getInt("armor_lvl", 0).coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL)
-        val nitroLvl = prefs.getInt("nitro_lvl", 0).coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL)
-
-        val records = loadTrackRecords()
+        val econ = prefsRepo.loadEconomy()
+        val records = prefsRepo.loadTrackRecords()
         curTrack = RashCatalog.tracks[0]
         simSegments = RashCatalog.buildSegments(curTrack)
         simForks = RashCatalog.buildForks(curTrack)
-        val controlConfig = loadControlConfig()
-        val riderProfile = loadRiderProfile(records)
+        val controlConfig = prefsRepo.loadControlConfig()
+        val riderProfile = prefsRepo.loadRiderProfile()
 
         _state.update {
             it.copy(
-                soundEnabled = sound,
-                engineEnabled = engineOn,
-                musicEnabled = musicOn,
-                hapticsEnabled = haptics,
-                sfxVolume = sfxVol,
-                engineVolume = engineVol,
-                musicVolume = musicVol,
+                soundEnabled = cfg.soundEnabled,
+                engineEnabled = cfg.engineEnabled,
+                musicEnabled = cfg.musicEnabled,
+                hapticsEnabled = cfg.hapticsEnabled,
+                sfxVolume = cfg.sfxVolume,
+                engineVolume = cfg.engineVolume,
+                musicVolume = cfg.musicVolume,
                 nowPlayingTrack = garageProfile.title,
                 nowPlayingGenre = garageProfile.genre.name.replace('_', ' '),
-                hapticIntensity = hapticInt,
-                calmMode = calmMode,
-                graphicsQuality = graphicsQuality,
-                difficulty = difficulty,
-                winStreak = winStreak,
-                dailyBountyTitle = bountySpec.first,
-                dailyBountyTarget = bountySpec.second,
-                dailyBountyReward = bountySpec.third,
-                dailyBountyProgress = bountyProg.coerceIn(0, bountySpec.second),
-                dailyBountyDone = bountyDone,
-                cash = cash,
-                totalTakedowns = totalTakedowns,
-                topSpeedEver = topSpeedEver,
-                playerBikeId = if (bikeId in ownedBikes) bikeId else 0,
-                ownedBikeIds = ownedBikes,
-                selectedOperatorId = if (opId in ownedOps) opId else 0,
-                ownedOperatorIds = ownedOps,
-                equippedWeapon = if (weapon in ownedWeapons) weapon else RashWeapon.FISTS,
-                ownedWeapons = ownedWeapons,
-                engineLevel = engineLvl,
-                armorLevel = armorLvl,
-                nitroLevel = nitroLvl,
+                hapticIntensity = cfg.hapticIntensity,
+                calmMode = cfg.calmMode,
+                graphicsQuality = cfg.graphicsQuality,
+                difficulty = cfg.difficulty,
+                winStreak = econ.winStreak,
+                cash = econ.cash,
+                totalTakedowns = econ.totalTakedowns,
+                topSpeedEver = econ.topSpeedEver,
+                playerBikeId = econ.bikeId,
+                ownedBikeIds = econ.ownedBikeIds,
+                selectedOperatorId = econ.operatorId,
+                ownedOperatorIds = econ.ownedOperatorIds,
+                equippedWeapon = econ.weapon,
+                ownedWeapons = econ.ownedWeapons,
+                engineLevel = econ.engineLevel,
+                tiresLevel = econ.tiresLevel,
+                handlingLevel = econ.handlingLevel,
+                brakesLevel = econ.brakesLevel,
+                armorLevel = econ.armorLevel,
+                nitroLevel = econ.nitroLevel,
                 trackRecords = records,
                 segments = simSegments,
                 forks = simForks,
@@ -257,144 +265,20 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 riderProfile = riderProfile
             )
         }
-    }
-
-    private fun loadRiderProfile(records: Map<Int, TrackRecord>): RashRiderProfile {
-        val statusName = prefs.getString("prof_lic_status", RashLicenseStatus.VALID.name)
-        val pts = prefs.getInt("prof_lic_pts", 0).coerceAtLeast(0)
-        val savedStatus = RashLicenseStatus.entries.firstOrNull { it.name == statusName } ?: RashLicenseStatus.VALID
-        val status = RashStoryline.statusForPoints(pts, savedStatus == RashLicenseStatus.CONFISCATED)
-        val totalWins = prefs.getInt("prof_wins", 0).coerceAtLeast(0)
-        val totalTakedowns = prefs.getInt("total_takedowns", 0).coerceAtLeast(0)
-        val unlockedCount = records.values.count { it.unlocked }
-        val chapter = RashStoryline.computeChapterNumber(unlockedCount, totalWins, totalTakedowns)
-            .coerceAtLeast(prefs.getInt("prof_story_ch", 1))
-        val logRaw = prefs.getString("prof_log", "") ?: ""
-        val logList = if (logRaw.isBlank()) emptyList() else logRaw.split("||").filter { it.isNotBlank() }.take(10)
-        return RashRiderProfile(
-            riderName = (prefs.getString("prof_name", "KAI MERCER") ?: "KAI MERCER").take(18),
-            licenseNumber = prefs.getString("prof_lic_no", "APX-8492-NY") ?: "APX-8492-NY",
-            totalRaces = prefs.getInt("prof_races", 0).coerceAtLeast(0),
-            totalWins = totalWins,
-            totalPodiums = prefs.getInt("prof_podiums", 0).coerceAtLeast(0),
-            totalWrecks = prefs.getInt("prof_wrecks", 0).coerceAtLeast(0),
-            totalArrests = prefs.getInt("prof_arrests", 0).coerceAtLeast(0),
-            totalHitsLanded = prefs.getInt("prof_hits", 0).coerceAtLeast(0),
-            totalNearMisses = prefs.getInt("prof_near_misses", 0).coerceAtLeast(0),
-            totalShortcuts = prefs.getInt("prof_shortcuts", 0).coerceAtLeast(0),
-            illegalRacesRun = prefs.getInt("prof_illegal_runs", 0).coerceAtLeast(0),
-            illegalRacesWon = prefs.getInt("prof_illegal_wins", 0).coerceAtLeast(0),
-            totalBailPaid = prefs.getInt("prof_bail_paid", 0).coerceAtLeast(0),
-            totalCashEarnedCareer = prefs.getInt("prof_cash_earned", 0).coerceAtLeast(0),
-            licensePoints = pts,
-            licenseStatus = status,
-            storyChapter = chapter,
-            recentActivityLog = logList
-        )
-    }
-
-    private fun persistRiderProfile(p: RashRiderProfile) {
-        prefs.edit()
-            .putString("prof_name", p.riderName)
-            .putString("prof_lic_no", p.licenseNumber)
-            .putInt("prof_races", p.totalRaces)
-            .putInt("prof_wins", p.totalWins)
-            .putInt("prof_podiums", p.totalPodiums)
-            .putInt("prof_wrecks", p.totalWrecks)
-            .putInt("prof_arrests", p.totalArrests)
-            .putInt("prof_hits", p.totalHitsLanded)
-            .putInt("prof_near_misses", p.totalNearMisses)
-            .putInt("prof_shortcuts", p.totalShortcuts)
-            .putInt("prof_illegal_runs", p.illegalRacesRun)
-            .putInt("prof_illegal_wins", p.illegalRacesWon)
-            .putInt("prof_bail_paid", p.totalBailPaid)
-            .putInt("prof_cash_earned", p.totalCashEarnedCareer)
-            .putInt("prof_lic_pts", p.licensePoints)
-            .putString("prof_lic_status", p.licenseStatus.name)
-            .putInt("prof_story_ch", p.storyChapter)
-            .putString("prof_log", p.recentActivityLog.take(10).joinToString("||"))
-            .apply()
-    }
-
-    private fun loadControlConfig(): RashControlConfig {
-        val modeName = prefs.getString("ctrl_steer_mode", RashSteerMode.JOYSTICK.name)
-        val joyStyleName = prefs.getString("ctrl_joy_style", RashJoystickStyle.FLOATING.name)
-        val handName = prefs.getString("ctrl_handedness", RashHandedness.STANDARD.name)
-        return RashControlConfig(
-            steerMode = RashSteerMode.entries.firstOrNull { it.name == modeName } ?: RashSteerMode.JOYSTICK,
-            joystickStyle = RashJoystickStyle.entries.firstOrNull { it.name == joyStyleName } ?: RashJoystickStyle.FLOATING,
-            handedness = RashHandedness.entries.firstOrNull { it.name == handName } ?: RashHandedness.STANDARD,
-            steerSensitivity = prefs.getFloat("ctrl_sensitivity", 1.0f).coerceIn(0.60f, 1.65f),
-            steerDeadzone = prefs.getFloat("ctrl_deadzone", 0.08f).coerceIn(0f, 0.22f),
-            controlScale = prefs.getFloat("ctrl_scale", 1.0f).coerceIn(0.80f, 1.25f),
-            hudOpacity = prefs.getFloat("ctrl_opacity", 0.90f).coerceIn(0.45f, 1.0f),
-            roadDragEnabled = prefs.getBoolean("ctrl_road_drag", true),
-            joystickBrakePull = prefs.getBoolean("ctrl_joy_brake", true),
-            invertTilt = prefs.getBoolean("ctrl_invert_tilt", false),
-            tiltZeroOffsetDeg = prefs.getFloat("ctrl_tilt_zero", 0f).coerceIn(-35f, 35f),
-            steerYOffsetDp = prefs.getFloat("ctrl_steer_y", 0f).coerceIn(-24f, 20f),
-            actionYOffsetDp = prefs.getFloat("ctrl_action_y", 0f).coerceIn(-24f, 20f)
-        )
-    }
-
-    private fun persistControlConfig(cfg: RashControlConfig) {
-        prefs.edit()
-            .putString("ctrl_steer_mode", cfg.steerMode.name)
-            .putString("ctrl_joy_style", cfg.joystickStyle.name)
-            .putString("ctrl_handedness", cfg.handedness.name)
-            .putFloat("ctrl_sensitivity", cfg.steerSensitivity)
-            .putFloat("ctrl_deadzone", cfg.steerDeadzone)
-            .putFloat("ctrl_scale", cfg.controlScale)
-            .putFloat("ctrl_opacity", cfg.hudOpacity)
-            .putBoolean("ctrl_road_drag", cfg.roadDragEnabled)
-            .putBoolean("ctrl_joy_brake", cfg.joystickBrakePull)
-            .putBoolean("ctrl_invert_tilt", cfg.invertTilt)
-            .putFloat("ctrl_tilt_zero", cfg.tiltZeroOffsetDeg)
-            .putFloat("ctrl_steer_y", cfg.steerYOffsetDp)
-            .putFloat("ctrl_action_y", cfg.actionYOffsetDp)
-            .apply()
-    }
-
-    private fun currentDayKey(): Int = (System.currentTimeMillis() / 86_400_000L).toInt()
-
-    private fun dailyBountyForDay(dayKey: Int): Triple<String, Int, Int> = when (abs(dayKey) % 3) {
-        0 -> Triple("3 TAKEDOWNS", 3, 450)
-        1 -> Triple("8 NEAR MISSES", 8, 420)
-        else -> Triple("TOP-3 FINISH", 1, 500)
-    }
-
-    private fun loadTrackRecords(): Map<Int, TrackRecord> {
-        val map = mutableMapOf<Int, TrackRecord>()
-        val unlockedOpeners = mutableSetOf<String>()
-        for (i in RashCatalog.tracks.indices) {
-            val tr = RashCatalog.tracks[i]
-            val bestPlace = prefs.getInt("tr_place_$i", 0)
-            val bestTime = prefs.getFloat("tr_time_$i", 0f)
-            val prevPlace = prefs.getInt("tr_place_${i - 1}", 0)
-            val isRegionOpener = unlockedOpeners.add(tr.worldRegion)
-            val unlocked = i == 0 || isRegionOpener || (prevPlace in 1..3) || bestPlace > 0
-            map[i] = TrackRecord(bestPlace = bestPlace, bestTimeSec = bestTime, unlocked = unlocked)
+        sfx.setEngineSpec(RashCatalog.bikeById(econ.bikeId).engine)
+        viewModelScope.launch {
+            delay(220L)
+            sfx.playAppBoot()
         }
-        return map
     }
 
-    private fun persistEconomy() {
-        val s = _state.value
-        prefs.edit()
-            .putInt("cash", s.cash)
-            .putInt("total_takedowns", s.totalTakedowns)
-            .putInt("top_speed_ever", s.topSpeedEver)
-            .putInt("bike_id", s.playerBikeId)
-            .putStringSet("owned_bikes", s.ownedBikeIds.map { it.toString() }.toSet())
-            .putInt("operator_id", s.selectedOperatorId)
-            .putStringSet("owned_operators", s.ownedOperatorIds.map { it.toString() }.toSet())
-            .putString("weapon", s.equippedWeapon.name)
-            .putStringSet("owned_weapons", s.ownedWeapons.map { it.name }.toSet())
-            .putInt("engine_lvl", s.engineLevel)
-            .putInt("armor_lvl", s.armorLevel)
-            .putInt("nitro_lvl", s.nitroLevel)
-            .apply()
-    }
+    private fun persistRiderProfile(p: RashRiderProfile) = prefsRepo.saveRiderProfile(p)
+
+    private fun persistControlConfig(cfg: RashControlConfig) = prefsRepo.saveControlConfig(cfg)
+
+    private fun loadTrackRecords(): Map<Int, TrackRecord> = prefsRepo.loadTrackRecords()
+
+    private fun persistEconomy() = prefsRepo.saveEconomy(_state.value)
 
     private fun isRaceLoopActive(s: RashUiState): Boolean =
         s.screen == RashScreen.RACE && s.overlay == RashOverlay.None
@@ -419,7 +303,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 var lastNs = System.nanoTime()
                 while (isActive && !appPausedFlow.value && isRaceLoopActive(_state.value)) {
                     val frameStartNs = System.nanoTime()
-                    val rawDt = ((frameStartNs - lastNs) / 1_000_000_000f).coerceIn(0.008f, 0.033f)
+                    val rawDt = ((frameStartNs - lastNs) / 1_000_000_000f).coerceIn(0.004f, GameConstants.MAX_CLAMP_DT)
                     lastNs = frameStartNs
                     stepFrame(rawDt)
 
@@ -448,11 +332,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun stepFrame(realDt: Float) {
-        val s = _state.value
-        if (s.screen != RashScreen.RACE || s.overlay != RashOverlay.None) {
+        val hud = _state.value
+        if (hud.screen != RashScreen.RACE || hud.overlay != RashOverlay.None) {
             sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
             return
         }
+        val s = liveRenderState
 
         // Hit-stop punch for heavy melee crits and takedowns
         if (hitStopTimer > 0f) {
@@ -471,11 +356,18 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val inSlowMo = slowMoTimer > 0f
-        if (inSlowMo) {
+        val inSlowMo = slowMoTimer > 0f || wreckSlowMo || bustedSlowMo
+        if (slowMoTimer > 0f) {
             slowMoTimer = (slowMoTimer - realDt).coerceAtLeast(0f)
         }
-        val rawDt = if (inSlowMo && !s.calmMode) realDt * 0.30f else realDt
+        val rawDt = min(
+            GameConstants.MAX_CLAMP_DT,
+            when {
+                wreckSlowMo || bustedSlowMo -> realDt * 0.35f
+                inSlowMo && !s.calmMode -> realDt * 0.30f
+                else -> realDt
+            }
+        )
 
         if (cachedBike.id != s.playerBikeId) cachedBike = RashCatalog.bikeById(s.playerBikeId)
         if (cachedOp.id != s.selectedOperatorId) cachedOp = RashCatalog.operatorById(s.selectedOperatorId)
@@ -483,8 +375,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val op = cachedOp
         val diff = s.difficulty
         val topSpeed = bike.baseTopSpeed + s.engineLevel * 8.5f + op.speedBonusMph
-        val accel = bike.baseAccel + s.engineLevel * 5.2f
-        val handling = bike.baseHandling + s.engineLevel * 0.04f
+        val accelRate = bike.baseAccel + s.engineLevel * 6.5f
+        val handling = bike.baseHandling + s.handlingLevel * 0.09f + s.engineLevel * 0.01f
+        val tireGripMult = bike.baseGrip + s.tiresLevel * 0.085f
+        val brakeDecel = 175f * (bike.brakeMult + s.brakesLevel * 0.14f)
         val nitroDurFactor = bike.baseNitro + s.nitroLevel * 0.14f
         var driftCharge = s.driftCharge
 
@@ -497,21 +391,37 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         var crashTimer = s.crashTimer
         var crashSpin = s.crashSpin
         var attackAnim = (s.attackAnim - realDt * (if (inSlowMo) 1.15f else 2.25f)).coerceAtLeast(0f)
-        var copHeat = s.copHeat
         var bustMeter = s.bustMeter
-        var shakeAmp = (s.shakeAmp - rawDt * (if (crashTimer > 0f) 1.35f else 2.4f)).coerceAtLeast(0f)
-        val flashAlpha = 0f
-        val flashColor = s.flashColor
+        var shakeAmp = (s.shakeAmp - rawDt * (if (crashTimer > 0f || wreckSlowMo) 1.35f else 2.4f)).coerceAtLeast(0f)
+        impactFlashAlpha = (impactFlashAlpha - rawDt * 2.6f).coerceAtLeast(0f)
+        damageFlashAlpha = (damageFlashAlpha - realDt * 2.4f).coerceAtLeast(0f)
+        if (impactFlashAlpha <= 0.02f && damageFlashAlpha <= 0.02f) hitSideFlash = 0
+        impactBlurAmt = (impactBlurAmt - rawDt * 1.85f).coerceAtLeast(0f)
+        healFlashAlpha = (healFlashAlpha - rawDt * 1.75f).coerceAtLeast(0f)
+        // Damped spring recovery for camera roll jolt from impacts
+        impactRollVel += (-impactRollOffset * 48f - impactRollVel * 11.5f) * rawDt
+        impactRollOffset = (impactRollOffset + impactRollVel * rawDt).coerceIn(-6.5f, 6.5f)
+        if (abs(impactRollOffset) < 0.03f && abs(impactRollVel) < 0.08f) {
+            impactRollOffset = 0f
+            impactRollVel = 0f
+        }
+        val flashAlpha = max(impactFlashAlpha, damageFlashAlpha * 0.45f)
+        val flashColor = impactFlashColor
         var raceTakedowns = s.raceTakedowns
         var raceNearMisses = s.raceNearMisses
         var raceCash = s.raceCashEarned
         var totalTakedowns = s.totalTakedowns
         var topSpeedEver = s.topSpeedEver
         var raceTime = s.raceTimeSec + rawDt
+        if (bypassSurgeTimer > 0f) bypassSurgeTimer = (bypassSurgeTimer - rawDt).coerceAtLeast(0f)
+        if (rerouteTimer > 0f) rerouteTimer = (rerouteTimer - realDt).coerceAtLeast(0f)
+        if (stealthGraceTimer > 0f) stealthGraceTimer = (stealthGraceTimer - rawDt).coerceAtLeast(0f)
 
         if (hornCooldown > 0f) hornCooldown -= rawDt
         if (invulnTimer > 0f) invulnTimer = (invulnTimer - rawDt).coerceAtLeast(0f)
         waterSplashTimer = (waterSplashTimer - rawDt * 1.4f).coerceAtLeast(0f)
+        oilSlipTimer = (oilSlipTimer - rawDt).coerceAtLeast(0f)
+        shiftCutTimer = (shiftCutTimer - rawDt).coerceAtLeast(0f)
         lightningFlash = 0f
         if ((curTrack.biome.weather == RashWeather.RAIN || curTrack.index == 3) && !s.calmMode) {
             lightningCooldown -= rawDt
@@ -548,20 +458,22 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val activeBanner = if (bannerTimer > 0f) s.eventBanner else null
         val activeBannerSub = if (bannerTimer > 0f) s.eventBannerSub else null
 
-        val segIdx = (playerZ / RashCatalog.segmentLengthMeters).toInt().coerceIn(0, simSegments.lastIndex)
-        val segFrac = ((playerZ / RashCatalog.segmentLengthMeters) - segIdx).coerceIn(0f, 1f)
-        val prevSegIdx = (segIdx - 1).coerceAtLeast(0)
-        val nextSegIdx = (segIdx + 1).coerceAtMost(simSegments.lastIndex)
-        val next2SegIdx = (segIdx + 2).coerceAtMost(simSegments.lastIndex)
+        val segCount = simSegments.size.coerceAtLeast(1)
+        val rawSegIdx = (playerZ / RashCatalog.segmentLengthMeters).toInt()
+        val segIdx = ((rawSegIdx % segCount) + segCount) % segCount
+        val segFrac = ((playerZ / RashCatalog.segmentLengthMeters) - rawSegIdx).coerceIn(0f, 1f)
+        val prevSegIdx = (segIdx - 1 + segCount) % segCount
+        val nextSegIdx = (segIdx + 1) % segCount
+        val next2SegIdx = (segIdx + 2) % segCount
         val seg = simSegments[segIdx]
         val nextSeg = simSegments[nextSegIdx]
         val next2Seg = simSegments[next2SegIdx]
         val prevSeg = simSegments[prevSegIdx]
-        // Smooth interpolated road slope (dy/dz) and vertical crest curvature
+        // Smooth interpolated road slope (dy/dz) and vertical crest curvature across seamless closed loop
         val slopeHere = (nextSeg.elevation - prevSeg.elevation) / (2f * RashCatalog.segmentLengthMeters)
         val slopeAhead = (next2Seg.elevation - seg.elevation) / (2f * RashCatalog.segmentLengthMeters)
         val roadSlope = (slopeHere + (slopeAhead - slopeHere) * segFrac).coerceIn(-0.45f, 0.45f)
-        val crestRate = (slopeAhead - slopeHere) / RashCatalog.segmentLengthMeters // negative over hill crests
+        val crestRate = (slopeAhead - slopeHere) / RashCatalog.segmentLengthMeters
         prevRoadSlope = roadSlope
 
         // Multi-path branching fork state, commitment & surface overrides
@@ -596,9 +508,26 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val effDirtAmount = (curTrack.dirtAmount + (activeBranchSpec?.extraDirt ?: 0f)).coerceIn(0f, 1f)
         val effTrackGrip = (curTrack.gripMult + (activeBranchSpec?.gripDelta ?: 0f)).coerceIn(0.60f, 1.12f)
 
-        val effectiveBrake = brakeHeld || joystickBraking
-        val isNitro = nitroHeld && nitroFuel > 0.04f && crashTimer <= 0f && !effectiveBrake
-        val offRoad = abs(playerX) > 1.00f
+        val controlLocked = wreckSlowMo || bustedSlowMo || crashTimer > 0f
+        val effectiveBrake = !controlLocked && (brakeHeld || joystickBraking)
+        val isNitro = !controlLocked && nitroHeld && nitroFuel > 0.01f && !effectiveBrake && countdownTimer <= 0f
+        val effectiveGas = !controlLocked && (gasHeld || isNitro) && !effectiveBrake
+        val (baseMinBoundX, baseMaxBoundX) = GameConstants.computePlayerLateralBounds(exitObjective, playerZ)
+        if (postExitMergeTimer > 0f) {
+            postExitMergeTimer = (postExitMergeTimer - rawDt).coerceAtLeast(0f)
+            if (postExitMergeSide > 0 && playerX > baseMaxBoundX) {
+                playerX = (playerX - rawDt * 0.65f).coerceAtLeast(baseMaxBoundX)
+            } else if (postExitMergeSide < 0 && playerX < baseMinBoundX) {
+                playerX = (playerX + rawDt * 0.65f).coerceAtMost(baseMinBoundX)
+            }
+        }
+        val minLaneBoundX = if (postExitMergeTimer > 0f && postExitMergeSide < 0) {
+            min(baseMinBoundX, playerX)
+        } else baseMinBoundX
+        val maxLaneBoundX = if (postExitMergeTimer > 0f && postExitMergeSide > 0) {
+            max(baseMaxBoundX, playerX)
+        } else baseMaxBoundX
+        val offRoad = playerX < minLaneBoundX - 0.01f || playerX > maxLaneBoundX + 0.01f
 
         var playerY = s.playerY
         var playerVy = s.playerVy
@@ -609,38 +538,82 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         var tireSlip = s.tireSlip
         var isScrapingRail = false
         var drafting = false
+        var draftingHeavyTruck = false
         var gripLoad = 0f
         var dragForceG = 0f
         val dirtBonus = if (effDirtAmount > 0.30f) 1f + (bike.offRoadMult - 1f) * effDirtAmount else 1f
         val hydroplanePenalty = if (curTrack.biome.wetAsphalt && !effInTunnel && speed > 135f) {
-            (((speed - 135f) / 145f).coerceIn(0f, 1f)) * 0.09f
+            ((((speed - 135f) / 145f).coerceIn(0f, 1f)) * 0.09f / tireGripMult.coerceAtLeast(0.8f))
         } else 0f
-        val surfaceGrip = when {
-            offRoad -> (0.52f * bike.offRoadMult * effTrackGrip).coerceIn(0.40f, 1.05f)
-            curTrack.biome.wetAsphalt && !effInTunnel -> ((0.88f - hydroplanePenalty) * effTrackGrip * dirtBonus).coerceIn(0.56f, 1.05f)
-            effOnBridge -> (0.90f * effTrackGrip).coerceAtLeast(0.66f)
-            else -> (effTrackGrip * dirtBonus).coerceIn(0.68f, 1.08f)
+        val baseSurfaceGrip = when {
+            offRoad -> (0.52f * bike.offRoadMult * effTrackGrip * tireGripMult).coerceIn(0.42f, 1.32f)
+            curTrack.biome.wetAsphalt && !effInTunnel -> ((0.88f - hydroplanePenalty) * effTrackGrip * dirtBonus * tireGripMult).coerceIn(0.60f, 1.32f)
+            effOnBridge -> (0.90f * effTrackGrip * tireGripMult).coerceAtLeast(0.70f)
+            else -> (effTrackGrip * dirtBonus * tireGripMult).coerceIn(0.70f, 1.38f)
         }
+        val surfaceGrip = if (oilSlipTimer > 0f && !offRoad) (baseSurfaceGrip * 0.48f).coerceAtLeast(0.36f) else baseSurfaceGrip
 
-        // Slipstream aerodynamic wake detection behind traffic cars or rivals!
-        if (crashTimer <= 0f && speed > 78f && playerY < 0.25f) {
-            drafting = simTraffic.any { t ->
+        // Live aerodynamic slipstream wake detection (reuses previous frame's immutable traffic snapshot)
+        if (crashTimer <= 0f && !wreckSlowMo && !bustedSlowMo && speed > 58f && playerY < 0.25f) {
+            val liveTraffic = s.traffic
+            for (ti in liveTraffic.indices) {
+                val t = liveTraffic[ti]
+                if (t.oncoming || t.aiState == PettyAiState.WRECKED) continue
                 val dz = t.z - playerZ
-                !t.oncoming && dz in 6.5f..36f && abs(t.x - playerX) < 0.24f
-            } || simRivals.any { r ->
-                val dz = r.z - playerZ
-                !r.wrecked && dz in 6.5f..32f && abs(r.x - playerX) < 0.22f
+                val dx = abs(t.x - playerX)
+                if (t.kind == TrafficKind.HEAVY_TRUCK && dz in 6.5f..40f && dx < 0.34f) {
+                    drafting = true
+                    draftingHeavyTruck = true
+                    break
+                } else if (dz in 6.0f..28f && dx < 0.25f) {
+                    drafting = true
+                }
             }
         }
+        if (drafting) {
+            val chargeRate = if (draftingHeavyTruck) 0.78f else 0.55f
+            val nitroTrickle = if (draftingHeavyTruck) 0.09f else 0.045f
+            draftCharge = (draftCharge + rawDt * chargeRate).coerceAtMost(1f)
+            nitroFuel = (nitroFuel + rawDt * nitroTrickle).coerceIn(0f, 1f)
+        } else {
+            draftCharge = (draftCharge - rawDt * 1.4f).coerceAtLeast(0f)
+        }
 
-        if (crashTimer > 0f) {
+        if (wreckSlowMo) {
+            wreckSlowMoTimer -= realDt
+            crashSpin += 340f * realDt
+            speed = (speed - 52f * realDt).coerceAtLeast(0f)
+            lateralVel *= 0.88f
+            lean *= 0.86f
+            leanVel = 0f
+            pitch *= 0.88f
+            tireSlip = 0.82f
+            shakeAmp = max(shakeAmp, 0.18f)
+            if (Random.nextFloat() < 0.45f) {
+                emitSparks(0.5f + (Random.nextFloat() - 0.5f) * 0.16f, 0.74f, 3, Color(0xFFFF8826))
+            }
+            if (wreckSlowMoTimer <= 0f) {
+                finishFail("WRECKED", raceCash)
+                return
+            }
+        } else if (bustedSlowMo) {
+            bustedSlowMoTimer -= realDt
+            speed = (speed - 78f * realDt).coerceAtLeast(0f)
+            lateralVel *= 0.82f
+            lean *= 0.84f
+            leanVel = 0f
+            pitch *= 0.85f
+            tireSlip = 0.28f
+            if (bustedSlowMoTimer <= 0f) {
+                finishFail("BUSTED", raceCash)
+                return
+            }
+        } else if (crashTimer > 0f) {
             crashTimer -= rawDt
             crashSpin += rawDt * 4.5f
             if (crashTimer > 0.36f) {
-                // Phase 1-2: natural high-friction asphalt/dirt skid down to near rest
                 speed = (speed - 115f * rawDt).coerceAtLeast(14f)
             } else {
-                // Phase 3-4: bike picked up, smooth clutch-roll launch acceleration back into race
                 speed = (speed + 38f * rawDt).coerceAtMost(36f)
             }
             playerX = (playerX * (1f - rawDt * 2.2f)).coerceIn(-1.12f, 1.12f)
@@ -648,7 +621,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 playerY = (playerY - rawDt * 5.2f).coerceAtLeast(0f)
                 playerVy = 0f
             }
-            // Grounded slide sparks (on asphalt) or dust clouds (on dirt tracks) while sliding on side
             if (crashTimer in 0.52f..1.16f && Random.nextFloat() < 0.36f) {
                 val sparkCol = if (curTrack.dirtAmount > 0.45f) Color(0xFFD8A979) else Color(0xFFFFB74D)
                 emitSparks(0.5f + (Random.nextFloat() - 0.5f) * 0.12f, 0.78f, 2, sparkCol)
@@ -661,80 +633,84 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             if (crashTimer <= 0f) {
                 crashSpin = 0f
                 invulnTimer = 1.65f
-                suspVel = -0.85f // subtle saddle-settle compression
+                suspVel = -0.85f
                 if (hp <= 0) {
-                    finishFail("WRECKED", raceCash)
+                    wreckSlowMo = true
+                    wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
+                    sfx.playWreckedClosure()
                     return
                 }
             }
         } else {
-            // 1. Real 6-Speed Gearbox & Torque Curve
-            val gearMaxMph = topSpeed * GEAR_TOP_FRAC[(gear - 1).coerceIn(0, 5)]
-            val prevGearMin = if (gear <= 1) 0f else topSpeed * GEAR_TOP_FRAC[gear - 2] * 0.78f
-            rpm = ((speed - prevGearMin) / (gearMaxMph - prevGearMin).coerceAtLeast(18f)).coerceIn(0.18f, 1.0f)
-
-            if (rpm >= 0.96f && gear < 6 && !effectiveBrake && playerY <= 0.05f) {
+            // 1. Smooth automatic transmission readout scaled to equipped car's true top speed
+            val maxPossibleMph = topSpeed + GameConstants.NITRO_TOP_SPEED_BONUS_MPH
+            val gearMaxMph = maxPossibleMph * GEAR_TOP_FRAC[(gear - 1).coerceIn(0, 5)]
+            val prevGearMin = if (gear <= 1) 0f else maxPossibleMph * GEAR_TOP_FRAC[gear - 2] * 0.78f
+            rpm = ((speed - prevGearMin) / (gearMaxMph - prevGearMin).coerceAtLeast(18f)).coerceIn(0.18f, 0.96f)
+            if (rpm >= 0.92f && gear < 6 && !effectiveBrake) {
                 gear++
-                shiftFlash = 1f
-                sfx.playUpshiftPop()
-                emitSparks(0.5f, 0.79f, 2, Color(0xFFFFB74D)) // crisp exhaust backfire pop
+                shiftFlash = 0.72f
+                shiftCutTimer = 0.068f
+                sfx.playUpshiftPop(cachedBike.engine)
             } else if (rpm < 0.28f && gear > 1) {
                 gear--
             }
 
-            // 2. Real Longitudinal Forces: Engine Torque, Quadratic Aero Drag (v^2), Rolling Resistance, Hill sin(theta) Gravity!
-            val vMps = speed * 0.44704f
-            val bikeMassKg = bike.massKg.coerceIn(130f, 450f)
-            val cdA = when {
-                drafting -> 0.22f // 38% slipstream aero wake drag reduction!
-                effectiveBrake -> 0.48f // rider sits upright air-braking
-                else -> 0.34f      // tucked MotoGP stance
-            }
-            val aeroDragMps2 = (0.5f * 1.225f * cdA * vMps * vMps) / bikeMassKg
-            val rollingMps2 = (if (offRoad) 0.065f else 0.015f) * 9.81f * (if (playerY > 0.05f) 0f else 1f)
-            val hillGravityMps2 = -9.81f * (roadSlope / sqrt(1f + roadSlope * roadSlope))
-            val dragAndHillMphS = (-aeroDragMps2 - rollingMps2 + hillGravityMps2) / 0.44704f
-            dragForceG = (aeroDragMps2 / 9.81f).coerceIn(0f, 1.5f)
-
-            val effectiveTop = when {
-                isNitro -> topSpeed + 42f
-                drafting -> topSpeed + 18f
-                offRoad -> topSpeed * 0.62f
-                effectiveBrake -> 0f
-                else -> topSpeed
-            }
-            val torqueMult = (0.72f + 0.52f * (1f - abs(rpm - 0.72f))).coerceIn(0.55f, 1.24f)
-            val tractionFactor = if (playerY > 0.08f) 0.12f else surfaceGrip
+            // 2. Per-car Torque Curve, Quadratic Aero Drag, Slipstream Drag Reduction & Slope Gravity
             val prevSpeed = speed
+            val cruiseSpeedMph = 50f
+            val baseMaxSpeed = topSpeed
+            val bypassBonus = if (bypassSurgeTimer > 0f) 20f else 0f
+            val maxSedanSpeed = baseMaxSpeed + (if (isNitro) GameConstants.NITRO_TOP_SPEED_BONUS_MPH else 0f) + bypassBonus
+            val minBrakeSpeed = 12f
+            val speedRatio = (speed / maxSedanSpeed.coerceAtLeast(60f)).coerceIn(0f, 1.3f)
+            val aeroDragMult = if (draftingHeavyTruck) 0.50f else if (drafting) 0.66f else 1.0f
+            val aeroDragMphS = speedRatio * speedRatio * 24f * aeroDragMult
+            val slopeGravityMphS = (-roadSlope * 42f).coerceIn(-16f, 18f)
+            val gearTorqueMult = when (gear) {
+                1 -> 1.24f
+                2 -> 1.16f
+                3 -> 1.08f
+                4 -> 1.02f
+                5 -> 0.97f
+                else -> 0.93f
+            }
+            val shiftTorqueCut = if (shiftCutTimer > 0f && !isNitro) 0.42f else 1.0f
+            val rpmBand = (0.86f + 0.30f * kotlin.math.sin((rpm.coerceIn(0.18f, 0.98f) - 0.14f) * Math.PI.toFloat())).coerceIn(0.84f, 1.18f)
+            dragForceG = (aeroDragMphS / 32f).coerceIn(0f, 0.72f)
 
             if (isNitro) {
-                nitroFuel = (nitroFuel - rawDt / (2.5f * nitroDurFactor)).coerceAtLeast(0f)
-                speed += ((accel + 78f) * tractionFactor + dragAndHillMphS * 0.28f) * rawDt
+                nitroFuel = (nitroFuel - rawDt * (0.28f / nitroDurFactor.coerceAtLeast(0.8f))).coerceAtLeast(0f)
+                val nitroThrust = (112f + s.nitroLevel * 9f) * (1.06f - speedRatio * 0.22f)
+                speed = (speed + (nitroThrust + slopeGravityMphS * 0.45f) * rawDt).coerceAtMost(maxSedanSpeed)
+                shakeAmp = max(shakeAmp, 0.042f)
             } else {
-                // Nitro does NOT auto-refill — players must collect glowing nitro canisters from the road!
-                if (effectiveBrake && playerY <= 0.05f) {
-                    // Progressive ABS brakes scaled by road surface grip (crisp & controllable!)
-                    val brakeForce = 195f * surfaceGrip * bike.brakeMult
-                    speed = (speed - brakeForce * rawDt + dragAndHillMphS * 0.40f * rawDt).coerceAtLeast(0f)
-                } else if (speed < effectiveTop) {
-                    val draftBoost = if (drafting) 18f else 0f
-                    val gearPunch = if (shiftFlash > 0.55f) 0.68f else 1.0f
-                    val launchBoost = if (speed < 95f) 1.22f else 1.0f
-                    val engineDrive = (accel * torqueMult * gearPunch * launchBoost + draftBoost) * tractionFactor
-                    speed += (engineDrive + dragAndHillMphS * 0.30f) * rawDt
-                } else {
-                    // Smooth engine braking + aero drag above peak speed
-                    val engineBrake = -15f - (gear - 1) * 2.0f
-                    speed += (engineBrake + dragAndHillMphS * 0.55f) * rawDt
+                when {
+                    effectiveBrake -> {
+                        val absGripScale = (0.72f + surfaceGrip * 0.30f).coerceIn(0.65f, 1.16f)
+                        speed = (speed - (brakeDecel * absGripScale + aeroDragMphS * 0.6f) * rawDt).coerceAtLeast(minBrakeSpeed)
+                    }
+                    effectiveGas -> {
+                        val driveAccel = accelRate * gearTorqueMult * rpmBand * shiftTorqueCut * (1.04f - speedRatio * 0.18f)
+                        val draftPull = if (draftingHeavyTruck) 14f else if (drafting) 7f else 0f
+                        speed = (speed + (driveAccel + draftPull + slopeGravityMphS - aeroDragMphS * 0.28f) * rawDt).coerceAtMost(maxSedanSpeed)
+                    }
+                    speed < cruiseSpeedMph -> {
+                        speed = (speed + (38f + slopeGravityMphS * 0.5f) * rawDt).coerceAtMost(cruiseSpeedMph)
+                    }
+                    else -> {
+                        val rollingAndEngineBrake = if (speed > baseMaxSpeed + 1f) 18f else 12f
+                        speed = (speed - (rollingAndEngineBrake + aeroDragMphS * 0.85f - slopeGravityMphS * 0.6f) * rawDt).coerceAtLeast(cruiseSpeedMph)
+                    }
                 }
             }
-            // Hold firmly revving on starting grid until GO!, then launch explosively!
-            val launchCap = if (countdownTimer > 0.25f) 10f else (effectiveTop + 14f).coerceAtLeast(speed - 6f)
+            val launchCap = if (countdownTimer > 0.25f) 8f else maxSedanSpeed
             speed = speed.coerceIn(0f, launchCap)
             val accelG = ((speed - prevSpeed) / rawDt.coerceAtLeast(0.005f)) / 95f
 
-            // Weight transfer pitch (dynamic wheelie squat on hard accel/nitro, stoppie dive on hard braking!)
-            val desiredPitch = (accelG * 1.05f + if (isNitro) 0.52f else if (effectiveBrake && speed > 28f) -0.92f else 0f).coerceIn(-1f, 1f)
+            // Weight transfer pitch (rear squat on gas/nitro/upshift, nose dive on brake)
+            val shiftKick = if (shiftCutTimer > 0f) -0.22f else 0f
+            val desiredPitch = (accelG * 0.92f + shiftKick + if (isNitro) 0.55f else if (effectiveGas) 0.30f else if (effectiveBrake && speed > 18f) -0.84f else 0f).coerceIn(-1f, 1f)
             pitch += (desiredPitch - pitch) * min(1f, rawDt * 10.2f)
 
             // 3. Crest Airtime & Ballistic Suspension Gravity!
@@ -747,32 +723,41 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 pushBanner("AIRTIME!", "${curTrack.displaySpeed(speed)} ${curTrack.speedUnitLabel} CREST", Color(0xFF62E6FF), 0.75f)
             }
             if (playerY > 0f || playerVy > 0f) {
-                playerVy -= 14.5f * bike.gravityMult * rawDt
+                playerVy -= 15.8f * bike.gravityMult * rawDt
                 playerY += playerVy * rawDt
                 if (playerY <= 0f) {
                     val hardLand = abs(playerVy)
                     playerY = 0f
                     playerVy = 0f
                     if (hardLand > 2.0f) {
-                        suspVel -= hardLand * 0.45f // compress forks & rear shock on landing!
-                        shakeAmp = max(shakeAmp, (hardLand * 0.045f).coerceAtMost(0.18f))
-                        pitch = -0.45f
+                        suspVel -= hardLand * 0.52f // compress suspension realistically on landing!
+                        shakeAmp = max(shakeAmp, (hardLand * 0.048f).coerceAtMost(0.20f))
+                        pitch = -0.48f
+                        if (effectiveGas && hardLand < 7.2f) {
+                            speed = (speed + 3.5f).coerceAtMost(topSpeed + 28f)
+                        }
                         emitSparks(0.5f, 0.80f, 6, Color(0xFFFFD54F))
-                        sfx.playRashKick()
+                        sfx.playSuspensionLand((hardLand / 5.5f).coerceIn(0.40f, 1.10f))
                     }
                 }
             }
 
-            // Smooth suspension spring-damper physics (zero random white-noise chatter!)
+            // Smooth suspension spring-damper physics + sharp-turn red/white apex rumble curb vibration!
+            val onApexCurb = playerY <= 0.05f && abs(seg.curve) > 2.65f &&
+                ((seg.curve > 0f && playerX < -0.74f) || (seg.curve < 0f && playerX > 0.74f))
             val roadBump = when {
                 playerY > 0.05f -> 0f
-                offRoad && speed > 40f -> kotlin.math.sin(playerZ * 1.1f) * 0.014f
-                seg.onBridge && (playerZ % 20f) < 1.2f -> -0.012f
+                onApexCurb && speed > 36f -> kotlin.math.sin(playerZ * 2.6f) * 0.022f
+                offRoad && speed > 40f -> kotlin.math.sin(playerZ * 1.1f) * 0.016f
+                seg.onBridge && (playerZ % 20f) < 1.2f -> -0.014f
                 else -> 0f
             }
-            val suspTarget = roadBump + pitch * 0.018f
-            suspVel += ((suspTarget - suspOffset) * 58f - suspVel * 12.5f) * rawDt
-            suspOffset = (suspOffset + suspVel * rawDt).coerceIn(-0.08f, 0.08f)
+            if (onApexCurb && speed > 50f) {
+                shakeAmp = max(shakeAmp, 0.024f)
+            }
+            val suspTarget = roadBump + pitch * 0.022f
+            suspVel += ((suspTarget - suspOffset) * 62f - suspVel * 11.8f) * rawDt
+            suspOffset = (suspOffset + suspVel * rawDt).coerceIn(-0.085f, 0.085f)
 
             // 4. Critically Damped Superbike Counter-Steering & Planted High-Speed Grip (ZERO wobble!)
             val ctrl = s.controlConfig
@@ -834,7 +819,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     driftCharge = 0f
                     val driftBonus = (30 * oddsMultiplier).toInt()
                     raceCash += driftBonus
-                    speed = (speed + 8.5f).coerceAtMost(effectiveTop + 20f)
+                    speed = (speed + 8.5f).coerceAtMost(topSpeed + 20f)
                     sfx.playSlipstreamPass()
                     emitSparks(0.5f + (if (lean > 0f) 0.06f else -0.06f), 0.78f, 6, Color(0xFFE8741E))
                     emitPopup("DRIFT BURST!", "+$$driftBonus", Color(0xFFE5B23A))
@@ -843,43 +828,58 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 driftCharge = (driftCharge - rawDt * 0.52f).coerceAtLeast(0f)
             }
 
-            // Knee-slider / footpeg metallic sparks when dragging hard past full lean
-            if (playerY <= 0.05f && abs(lean) > 0.84f && speed > 92f && Random.nextFloat() < 0.40f) {
-                val leanSpark = if (driftCharge > 0.45f) Color(0xFFFFC966) else Color(0xFFFF9A4A)
-                emitSparks(0.5f + (if (lean > 0f) 0.045f else -0.045f), 0.78f, 1, leanSpark)
-            }
-
-            // Off-road gravel roost
-            if (offRoad && playerY <= 0.05f && speed > 60f) {
-                shakeAmp = max(shakeAmp, 0.03f)
-                if (Random.nextFloat() < 0.45f) {
-                    emitSparks(0.5f, 0.79f, 2, Color(0xFFD4A36A))
+            // Strictly clamped lateral bounds so player sedan NEVER overlaps concrete Jersey barriers
+            if (playerX <= minLaneBoundX || playerX >= maxLaneBoundX) {
+                val sideSign = if (playerX >= maxLaneBoundX) 1f else -1f
+                val hardScrape = abs(lateralVel) > 0.42f
+                playerX = playerX.coerceIn(minLaneBoundX, maxLaneBoundX)
+                if (lateralVel * sideSign > 0f) lateralVel = -sideSign * 0.25f
+                speed = (speed * (1f - 0.10f * rawDt)).coerceAtLeast(24f)
+                isScrapingRail = hardScrape
+                shakeAmp = max(shakeAmp, if (hardScrape) 0.055f else 0.025f)
+                emitSparks(0.5f + sideSign * 0.08f, 0.76f, 2, Color(0xFFFFD166))
+                if (hardScrape && speed > 45f && invulnTimer <= 0f) {
+                    scrapeDmgAccum += rawDt * 4.5f
+                    if (scrapeDmgAccum >= 1f) {
+                        val dmgPts = scrapeDmgAccum.toInt().coerceAtMost(2)
+                        scrapeDmgAccum -= dmgPts
+                        hp = (hp - dmgPts).coerceAtLeast(0)
+                        invulnTimer = 0.55f
+                        damageFlashAlpha = max(damageFlashAlpha, 0.26f)
+                        hitSideFlash = sideSign.toInt()
+                        if (hp <= 0 && !wreckSlowMo) {
+                            wreckSlowMo = true
+                            wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
+                            sfx.playWreckedClosure()
+                            pushBanner("VEHICLE WRECKED!", "BARRIER IMPACT", Color(0xFFF43F5E), 1.80f)
+                        }
+                    }
                 }
-            }
-
-            // 5. Forgiving Steel W-Beam Guardrail Slide (glides parallel with sparks instead of harsh wall bounce!)
-            if (abs(playerX) >= 1.12f) {
-                val sideSign = if (playerX > 0f) 1f else -1f
-                playerX = sideSign * 1.11f
-                if (lateralVel * sideSign > 0f) lateralVel = -sideSign * 0.18f
-                speed = (speed * (1f - 0.28f * rawDt)).coerceAtLeast(45f)
-                isScrapingRail = true
-                shakeAmp = max(shakeAmp, 0.055f)
-                emitSparks(0.5f + sideSign * 0.08f, 0.73f, 3, Color(0xFFFFC145))
-                if (Random.nextFloat() < 0.14f) sfx.playRashChainClang()
+            } else {
+                scrapeDmgAccum = 0f
             }
         }
 
-        // Slipstream slingshot pass boost & cash whoosh when pulling out cleanly from a draft!
-        if (prevDrafting && !drafting && speed > 102f && crashTimer <= 0f) {
-            val slingBonus = (25 * oddsMultiplier).toInt()
+        // Slipstream slingshot pass boost & cash burst when pulling out cleanly from a draft!
+        if (prevDrafting && !drafting && (speed > 75f || draftCharge >= 0.30f) && crashTimer <= 0f && !wreckSlowMo && !bustedSlowMo) {
+            val wasTruck = prevDraftingHeavyTruck
+            val slingBonus = ((if (wasTruck) 65 else 35) * oddsMultiplier).toInt()
+            val nitroGain = if (wasTruck) 0.10f else 0.06f
+            val speedKick = if (wasTruck) 11f else 7.5f
             raceCash += slingBonus
-            speed = (speed + 7.5f).coerceAtMost(topSpeed + 46f)
+            nitroFuel = (nitroFuel + nitroGain).coerceIn(0f, 1f)
+            speed = (speed + speedKick).coerceAtMost(topSpeed + 46f)
             sfx.playSlipstreamPass()
-            emitSparks(0.5f, 0.76f, 5, Color(0xFF53A9DB))
-            emitPopup("SLINGSHOT!", "+$$slingBonus", Color(0xFF2FB377))
+            emitSparks(0.5f, 0.76f, if (wasTruck) 8 else 5, if (wasTruck) Color(0xFFFACC15) else Color(0xFF53A9DB))
+            emitPopup(
+                if (wasTruck) "TRUCK SLINGSHOT!" else "SLINGSHOT!",
+                "+$$slingBonus • +${(nitroGain * 100f).toInt()}% NITRO",
+                if (wasTruck) Color(0xFFFACC15) else Color(0xFF2FB377)
+            )
+            draftCharge = 0f
         }
         prevDrafting = drafting
+        prevDraftingHeavyTruck = draftingHeavyTruck
 
         // Real physical distance advance (scaled cleanly when taking a shorter shortcut branch!)
         val metersPerSec = speed * 0.44704f
@@ -890,8 +890,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (speed.toInt() > raceTopSpeedMph) raceTopSpeedMph = speed.toInt()
         if (speed.toInt() > topSpeedEver) topSpeedEver = speed.toInt()
         val skyOffset = s.skyOffset - seg.curve * (speed / 160f) * rawDt * 0.72f
-        val comboTimer = (s.comboTimer - rawDt).coerceAtLeast(0f)
-        val comboCount = if (comboTimer > 0f) s.comboCount else 0
+        var comboTimer = (s.comboTimer - rawDt).coerceAtLeast(0f)
+        var comboCount = if (comboTimer > 0f) s.comboCount else 0
 
         // Horn warning for oncoming cars or wandering cattle looming directly ahead
         if (hornCooldown <= 0f && crashTimer <= 0f && speed > 65f) {
@@ -910,410 +910,560 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Spawn & update Traffic cars (scaled by selected difficulty)
-        trafficSpawnAccum += metersPerSec * rawDt
-        val effTrafficDensity = (curTrack.trafficDensity * diff.trafficMult).coerceAtLeast(0.4f)
-        val spawnThreshold = (68f / effTrafficDensity).coerceIn(36f, 96f)
-        if (trafficSpawnAccum >= spawnThreshold) {
-            trafficSpawnAccum = if (spawnTraffic(playerZ, diff)) 0f else spawnThreshold * 0.65f
+        // Hard braking tire screech audio (throttled so it sounds crisp without clipping)
+        if (tireScreechCooldown > 0f) tireScreechCooldown = (tireScreechCooldown - rawDt).coerceAtLeast(0f)
+        if (effectiveBrake && speed > 44f && tireScreechCooldown <= 0f) {
+            tireScreechCooldown = 0.75f
+            sfx.playTireScreech(pan = (lean * 0.35f).coerceIn(-0.4f, 0.4f))
         }
-        val trafficIt = simTraffic.listIterator()
-        while (trafficIt.hasNext()) {
-            val car = trafficIt.next()
-            val dz = car.z - playerZ
-            val newZ = car.z + car.speed * 0.44704f * rawDt
-            if (newZ < playerZ - 35f || newZ > playerZ + 540f) {
-                trafficIt.remove()
-                continue
+        // Tick turn-signal relay blink (1.6Hz automotive cadence) & PIP/stamp timers
+        if (activeSignal != SignalDirection.NONE) {
+            signalBlinkTimer += rawDt
+            if (signalBlinkTimer >= 0.36f) {
+                signalBlinkTimer -= 0.36f
+                signalBlinkOn = !signalBlinkOn
+                sfx.playSignalTick(signalBlinkOn)
             }
-            val carOnSameBranch = car.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || car.branch == activeBranch
-            if (!carOnSameBranch) {
-                trafficIt.set(car.copy(z = newZ))
-                continue
-            }
-            var nearMissed = car.nearMissed
-            val dx = abs(playerX - car.x)
-            // Fair crash check with post-recovery grace window & ultra-high-speed hitbox forgiveness!
-            val hitWidth = if (speed > 215f) 0.19f else 0.21f
-            if (crashTimer <= 0f && invulnTimer <= 0f && dz in -3.8f..3.8f && dx < hitWidth) {
-                val tierExtra = ((curTrack.difficultyTier - 1) * 1.5f).toInt()
-                val rawDmg = (if (car.oncoming) 18 else 13) + tierExtra
-                val heavyMitigation = if (bike.massKg >= 300f) 0.82f else 1.0f
-                val dmg = (rawDmg * heavyMitigation * diff.damageMult).toInt().coerceAtLeast(6)
-                hp = (hp - dmg).coerceAtLeast(0)
-                crashTimer = 1.28f
-                shakeAmp = 0.78f
-                if (!s.calmMode) {
-                    hitStopTimer = 0.05f
-                    slowMoTimer = 0.65f
-                }
-                emitSparks(0.5f + (car.x - playerX) * 0.25f, 0.72f, 22, Color(0xFFFFAA33))
-                sfx.playRashCrash()
-                pushBanner(if (hp <= 0) "BIKE WRECKED!" else "IMPACT!", "-$dmg INTEGRITY", Color(0xFFFF4F42), 0.95f)
-                trafficIt.remove()
-                continue
-            }
-            // Near miss adrenaline reward + crisp bullet-time nudge at blistering speed!
-            if (!nearMissed && crashTimer <= 0f && dz < -1.5f && dz > -10f && dx in 0.24f..0.48f && speed > 85f) {
-                nearMissed = true
-                raceNearMisses++
-                val missCash = (25 * oddsMultiplier).toInt()
-                raceCash += missCash
-                if (speed > 125f && !s.calmMode && slowMoTimer < 0.12f) {
-                    slowMoTimer = 0.20f
-                    shakeAmp = max(shakeAmp, 0.12f)
-                }
-                sfx.playRashNearMiss()
-                emitPopup("NEAR MISS", "+$$missCash", Color(0xFF5EE8FF))
-            }
-            trafficIt.set(car.copy(z = newZ, nearMissed = nearMissed))
+        } else {
+            signalBlinkTimer = 0f
+            signalBlinkOn = false
+        }
+        reactionPip = reactionPip?.let { p ->
+            val rem = p.remainingSec - rawDt
+            if (rem <= 0f) null else p.copy(remainingSec = rem)
+        }
+        exitStamp = exitStamp?.let { st ->
+            val rem = st.remainingSec - rawDt
+            if (rem <= 0f) null else st.copy(remainingSec = rem)
         }
 
-        // Update Real-World Road Hazards (Potholes, Cattle, Pedestrians, Landslides, Barricades, Traffic Signals)
-        val hazIt = simHazards.listIterator()
+        // Update Exit / Bypass Loop Tension Countdown & immediate <= 0m resolution
+        var exitDistM = 0
+        exitObjective?.let { ex ->
+            val distToExit = ex.exitZ - playerZ
+            if (distToExit <= 0f) {
+                val inExitLane = if (ex.isRightSide) playerX > 0.72f else playerX < -0.72f
+                val quality = when {
+                    !inExitLane -> MergeQuality.MISSED_EXIT
+                    (raceTime - lastBaitTimeSec < 5.0f) || (raceTime - lastCrashTimeSec < 4.0f) -> MergeQuality.AGGRESSIVE_CUT
+                    else -> MergeQuality.CLEAN_MERGE
+                }
+                val cashDelta = (quality.bonusCash * oddsMultiplier).toInt()
+                if (quality == MergeQuality.MISSED_EXIT) {
+                    exitsMissed++
+                    comboCount = 0
+                    raceCash = (raceCash + cashDelta).coerceAtLeast(0)
+                    rerouteTimer = GameConstants.REROUTE_BANNER_SEC
+                    sfx.playGpsReroute()
+                    sfx.playExitResult(false)
+                    emitPopup("REROUTING...", "$cashDelta", quality.accent)
+                    pushBanner("REROUTING...", "MISSED BYPASS • STAY ON LOOP", quality.accent, 1.60f)
+                } else {
+                    exitsCleared++
+                    shortcutsTaken++
+                    comboCount = (comboCount + 1).coerceAtMost(9)
+                    comboTimer = 6.0f
+                    val bypassBonus = 150
+                    raceCash += cashDelta + bypassBonus
+                    lapTimeCreditSec += 3.5f
+                    bypassSurgeTimer = 2.4f
+                    postExitMergeTimer = 1.6f
+                    postExitMergeSide = if (ex.isRightSide) 1 else -1
+                    sfx.playExitResult(true)
+                    val headline = if (comboCount >= 2) {
+                        "BYPASS LOOP! STREAK x$comboCount"
+                    } else {
+                        "EXIT COMPLETED / CLEAN MERGE!"
+                    }
+                    emitPopup(headline, "+$${cashDelta + bypassBonus} • -3.5s", quality.accent)
+                    pushBanner(headline, "+$${cashDelta + bypassBonus} • ${ex.exitName}", quality.accent, 2.0f)
+                }
+                exitStamp = ExitResultStamp(quality, ex.exitName, cashDelta, 2.0f)
+                signalTrapBus.emit(
+                    SignalTrapEvent.OnExitResult(
+                        success = quality != MergeQuality.MISSED_EXIT,
+                        rating = quality,
+                        exitName = ex.exitName,
+                        cashDelta = cashDelta
+                    )
+                )
+                lastSignalSideCue = null
+                exitSequenceIdx++
+                exitObjective = SignalTrapAiEngine.buildNextExit(
+                    currentZ = playerZ,
+                    trackLength = curTrack.lengthMeters,
+                    isLeftHandTraffic = curTrack.isLeftHandTraffic,
+                    sequenceIdx = exitSequenceIdx,
+                    config = signalTrapConfig.copy(exitIntervalMinM = 445f, exitIntervalMaxM = 455f)
+                )
+                exitDistM = exitObjective?.let { nextEx -> (nextEx.exitZ - playerZ).toInt().coerceAtLeast(1) } ?: 0
+            } else {
+                exitDistM = distToExit.toInt().coerceAtLeast(1)
+                if (distToExit <= 510f) {
+                    val milestone = when {
+                        distToExit <= 55f -> 50
+                        distToExit <= 205f -> 200
+                        distToExit <= 505f -> 500
+                        else -> ex.lastAnnouncedMilestoneM
+                    }
+                    if (milestone < ex.lastAnnouncedMilestoneM) {
+                        val sideWord = if (ex.isRightSide) "RIGHT" else "LEFT"
+                        exitObjective = ex.copy(lastAnnouncedMilestoneM = milestone)
+                        lastSignalSideCue = "EXIT ${ex.exitNumber} ON $sideWord"
+                        signalTrapBus.emit(
+                            SignalTrapEvent.OnExitApproaching(
+                                distanceMeters = distToExit,
+                                exitLaneIndex = ex.exitLaneIndex,
+                                exitName = ex.exitName,
+                                isRightSide = ex.isRightSide
+                            )
+                        )
+                        if (milestone == 200) {
+                            pushBanner("EXIT ${ex.exitNumber} • ${milestone}M", "MERGE $sideWord • ${ex.exitName}", Color(0xFF4ADE80), 1.15f)
+                        } else if (milestone == 50) {
+                            pushBanner("EXIT NOW!", ex.exitName, Color(0xFFE3F24A), 0.90f)
+                        }
+                    }
+                }
+            }
+        }
+
+        val activeBlockersNow = trafficPool.stepAll(
+            dt = rawDt,
+            playerX = playerX,
+            playerZ = playerZ,
+            playerSpeedMph = speed,
+            playerBraking = effectiveBrake,
+            playerSignal = activeSignal,
+            signalJustCancelled = signalJustCancelled,
+            track = curTrack,
+            config = signalTrapConfig,
+            exitObjective = exitObjective,
+            playerY = playerY,
+            onVaultOver = { vaulted ->
+                val bonus = 120
+                raceCash += bonus
+                raceNearMisses++
+                nitroFuel = (nitroFuel + 0.09f).coerceIn(0f, 1f)
+                sfx.playSlipstreamPass()
+                emitSparks(0.5f, 0.72f, 10, Color(0xFF4BE3FF))
+                emitPopup("CAR VAULT!", "+$$bonus • AIR CLEAR", Color(0xFF4BE3FF))
+                pushBanner("VAULTED!", "CLEARED ${vaulted.kind.name.replace('_', ' ')}", Color(0xFF4BE3FF), 1.0f)
+            },
+            onEngaged = { engaged ->
+                handlePettyBlockEngaged(engaged, playerX)
+            },
+            onBaited = { baited ->
+                baitedCount++
+                lastBaitTimeSec = raceTime
+                val baitCash = (MergeQuality.BAITED_ESCAPE.bonusCash * oddsMultiplier).toInt()
+                raceCash += baitCash
+                comboCount = (comboCount + 1).coerceAtMost(9)
+                comboTimer = 4.5f
+                sfx.playBaitedWhoosh(((baited.x - playerX) * 1.2f).coerceIn(-0.8f, 0.8f))
+                reactionPip = PettyReactionPip(
+                    aiVehicleId = baited.id,
+                    driverLine = SignalTrapAiEngine.pickBaitLine(baited.id),
+                    isBaited = true,
+                    remainingSec = signalTrapConfig.pipDurationSec,
+                    maxSec = signalTrapConfig.pipDurationSec,
+                    carColor = baited.color,
+                    kind = baited.kind
+                )
+                signalTrapBus.emit(
+                    SignalTrapEvent.OnPettyBlockEngaged(
+                        aiVehicleId = baited.id,
+                        carColor = baited.color,
+                        kind = baited.kind,
+                        isBaited = true
+                    )
+                )
+                emitPopup("BAITED!", "+$$baitCash", Color(0xFF22D3EE))
+            },
+            onCollision = { car, pushSide ->
+                val isPettyTarget = car.pettyEngagedOnce || car.aiState == PettyAiState.WRECKED
+                val nearExit = exitObjective != null && (exitObjective!!.exitZ - playerZ) in 0f..350f
+                val pan = ((car.x - playerX) * 1.4f).coerceIn(-0.9f, 0.9f)
+                lastCrashTimeSec = raceTime
+                signalTrapBus.emit(
+                    SignalTrapEvent.OnVehicleCollision(
+                        x = car.x,
+                        z = car.z,
+                        impulse = (speed / 100f).coerceIn(0.6f, 1.8f),
+                        isWreck = true
+                    )
+                )
+                val massRatio = when (car.kind) {
+                    TrafficKind.HEAVY_TRUCK -> 1.45f
+                    TrafficKind.VAN -> 1.22f
+                    TrafficKind.SUV, TrafficKind.PICKUP -> 1.14f
+                    else -> 0.94f
+                }
+                val isSideSwipe = abs(playerX - car.x) >= 0.11f || abs(lateralVel) >= 0.30f || isNitro || isPettyTarget
+                val selfDmg = if (isSideSwipe) {
+                    val base = if (isNitro) 1 else (2 + (speed / 72f).toInt()).coerceIn(1, GameConstants.SIDE_SWIPE_SELF_DAMAGE_MAX)
+                    (base * massRatio).toInt().coerceIn(1, 14)
+                } else {
+                    val relSpd = (speed - car.speed).coerceAtLeast(10f)
+                    val momentumLoss = (relSpd * 0.34f * massRatio).coerceIn(8f, 44f)
+                    speed = (speed - momentumLoss).coerceAtLeast(20f)
+                    (5 + (relSpd * 0.22f * massRatio).toInt()).coerceIn(6, 26)
+                }
+                val koCash = if (nearExit) 500 else if (isPettyTarget) 250 else 150
+                val koHeadline = if (nearExit) "EXIT SAVED +$koCash" else "SIGNAL DENIED +$koCash"
+                raceCash += koCash
+                raceTakedowns++
+                totalTakedowns++
+                heatScore = (heatScore + (if (isPettyTarget) 0.38f else 0.30f)).coerceAtMost(3.4f)
+                if (!s.calmMode) hitStopTimer = 0.042f
+                shakeAmp = max(shakeAmp, (if (isSideSwipe) 0.34f else 0.56f) * massRatio.coerceAtMost(1.25f))
+                lateralVel += pushSide * (if (isSideSwipe) 0.48f else 0.32f) * massRatio
+                impactRollVel += pushSide * 8.5f * massRatio
+                emitSparks(0.5f + (car.x - playerX) * 0.26f, 0.70f, 22, Color(0xFFFF8826))
+                sfx.playCollisionImpact(
+                    severity = if (isSideSwipe) 0.65f else 0.96f,
+                    isTakedown = false,
+                    pan = pan
+                )
+                emitPopup(koHeadline, if (isPettyTarget) "BLOCKER SPUN!" else "SIDE-SWIPE!", Color(0xFFF59E0B))
+                pushBanner(koHeadline, if (nearExit) "PATH TO EXIT CLEARED!" else "PETTY BLOCKER SPUN OUT!", Color(0xFFF59E0B), 1.15f)
+                if (invulnTimer <= 0f && !wreckSlowMo && !bustedSlowMo) {
+                    hp = (hp - selfDmg).coerceAtLeast(0)
+                    invulnTimer = 1.15f
+                    damageFlashAlpha = max(damageFlashAlpha, if (isSideSwipe) 0.32f else 0.68f)
+                    hitSideFlash = if (pan < 0f) -1 else 1
+                    if (hp <= 0) {
+                        wreckSlowMo = true
+                        wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
+                        sfx.playWreckedClosure()
+                        pushBanner("VEHICLE WRECKED!", "CRITICAL INTEGRITY FAILURE", Color(0xFFF43F5E), 1.80f)
+                    }
+                }
+            },
+            onNearMiss = { car ->
+                raceNearMisses++
+                comboCount = (comboCount + 1).coerceAtMost(9)
+                comboTimer = 4.2f
+                val isTruck = car.kind == TrafficKind.HEAVY_TRUCK
+                val baseCash = if (isTruck) 60 else 30
+                val comboMult = 1f + (comboCount - 1) * 0.15f
+                val missCash = (baseCash * comboMult * oddsMultiplier).toInt()
+                val nitroGain = if (isTruck) 0.10f else 0.07f
+                raceCash += missCash
+                nitroFuel = (nitroFuel + nitroGain).coerceIn(0f, 1f)
+                if (speed > 120f && !s.calmMode && slowMoTimer < 0.12f) {
+                    slowMoTimer = 0.18f
+                    shakeAmp = max(shakeAmp, 0.10f)
+                }
+                sfx.playRashNearMiss(pan = ((car.x - playerX) * 1.6f).coerceIn(-0.95f, 0.95f))
+                emitPopup(
+                    if (isTruck) "RIG PASS!" else "NEAR MISS",
+                    "+$$missCash • +${(nitroGain * 100f).toInt()}% NITRO",
+                    if (isTruck) Color(0xFFFACC15) else Color(0xFF5EE8FF)
+                )
+            }
+        )
+        val trafficSnap = trafficPool.currentList()
+        signalJustCancelled = false
+
+        // ── Live Creative Road Hazards & Set-Piece Impediments ──
         var upcomingHazardLabel: String? = null
         var upcomingHazardDist = Float.MAX_VALUE
         var upcomingHazardColor = Color(0xFFFFB74D)
-        while (hazIt.hasNext()) {
-            val hz = hazIt.next()
+        for (hi in simHazards.indices) {
+            var hz = simHazards[hi]
             val dz = hz.z - playerZ
-            if (dz < -40f) {
-                hazIt.remove()
-                continue
-            }
-            val hzOnSameBranch = hz.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || hz.branch == activeBranch
-            if (!hzOnSameBranch) {
-                continue
-            }
-            // Animate wandering cattle, jaywalking pedestrians & darting dog packs across lanes when close
-            var nx = hz.x
-            var nvx = hz.vx
-            if (dz in 0f..140f && (hz.kind == RoadHazardKind.CATTLE || hz.kind == RoadHazardKind.PEDESTRIAN || hz.kind == RoadHazardKind.DOG_PACK)) {
-                nx += nvx * rawDt
-                if (nx > 0.92f || nx < -0.92f) {
-                    nvx = -nvx
-                    nx = nx.coerceIn(-0.92f, 0.92f)
-                }
-            }
-            val nextPhase = (hz.signalPhase + rawDt) % 9.5f
-            var triggered = hz.triggered
-            val dx = abs(playerX - nx)
+            if (dz < -20f || dz > 260f) continue
+            val sameBranch = hz.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || hz.branch == activeBranch
 
-            val warnRange = (145f + (speed - 120f).coerceAtLeast(0f) * 0.65f).coerceAtMost(240f)
-            if (!triggered && dz in 28f..warnRange && dz < upcomingHazardDist) {
-                var candLabel: String? = null
-                var candColor = Color(0xFFFFB74D)
-                when (hz.kind) {
-                    RoadHazardKind.CATTLE -> { candLabel = "HERD"; candColor = Color(0xFFFFB74D) }
-                    RoadHazardKind.LANDSLIDE -> { candLabel = "LANDSLIDE"; candColor = Color(0xFFFF8F2B) }
-                    RoadHazardKind.STUNT_RAMP -> { candLabel = "STUNT RAMP"; candColor = Color(0xFF4BE3FF) }
-                    RoadHazardKind.OIL_SLICK -> { candLabel = "OIL SLICK"; candColor = Color(0xFFA78BFA) }
-                    RoadHazardKind.ROADWORK_ZONE -> { candLabel = "ROADWORK"; candColor = Color(0xFFFF9F1C) }
-                    RoadHazardKind.BARRICADE -> { candLabel = "BARRICADE"; candColor = Color(0xFFFF4D5E) }
-                    RoadHazardKind.DOG_PACK -> { candLabel = "STRAY PACK"; candColor = Color(0xFFFFCA62) }
-                    RoadHazardKind.WATER_PUDDLE -> { candLabel = "WATER"; candColor = Color(0xFF5EE8FF) }
-                    RoadHazardKind.SPEED_BREAKER -> { candLabel = "BUMP"; candColor = Color(0xFFFFD54F) }
-                    RoadHazardKind.TRAFFIC_SIGNAL -> if (nextPhase >= 6.0f) { candLabel = "RED SIGNAL"; candColor = Color(0xFFFF3852) }
-                    else -> Unit
-                }
-                if (candLabel != null) {
-                    upcomingHazardDist = dz
-                    upcomingHazardLabel = candLabel
-                    upcomingHazardColor = candColor
-                }
+            // Animate crossing hazards (cattle, pedestrians, dog packs)
+            if (hz.vx != 0f && !hz.triggered) {
+                var nx = hz.x + hz.vx * rawDt
+                var nvx = hz.vx
+                if (nx > 0.88f) { nx = 0.88f; nvx = -abs(nvx) }
+                if (nx < -0.88f) { nx = -0.88f; nvx = abs(nvx) }
+                hz = hz.copy(x = nx, vx = nvx)
+            }
+            if (hz.kind == RoadHazardKind.TRAFFIC_SIGNAL) {
+                val nextPhase = (hz.signalPhase + rawDt) % 10f
+                hz = hz.copy(signalPhase = nextPhase)
             }
 
-            if (!triggered && dz in -2.6f..2.6f) {
-                when (hz.kind) {
-                    RoadHazardKind.POTHOLE -> {
-                        if (dx < 0.15f && playerY < 0.08f && crashTimer <= 0f) {
-                            triggered = true
-                            suspVel -= 2.4f
-                            wobbleAmp = max(wobbleAmp, 0.30f)
-                            shakeAmp = max(shakeAmp, 0.16f)
-                            speed = (speed * 0.88f).coerceAtLeast(25f)
-                            hp = (hp - 5).coerceAtLeast(1)
-                            emitSparks(0.5f, 0.82f, 8, Color(0xFFFFD54F))
-                            sfx.playRashKick()
-                            emitPopup("POTHOLE!", "-5 HP • JOLT", Color(0xFFFFB74D))
+            if (sameBranch && !hz.triggered && dz in 10f..115f && dz < upcomingHazardDist) {
+                val label = when (hz.kind) {
+                    RoadHazardKind.STUNT_RAMP -> "STUNT RAMP"
+                    RoadHazardKind.BARRICADE -> "BARRICADE"
+                    RoadHazardKind.CHICANE_GATE -> "CHICANE GATE"
+                    RoadHazardKind.SPIKE_STRIP -> "SPIKE STRIP"
+                    RoadHazardKind.LANDSLIDE -> "BOULDERS"
+                    RoadHazardKind.OIL_SLICK -> "OIL SLICK"
+                    RoadHazardKind.WATER_PUDDLE -> "WATER POOL"
+                    RoadHazardKind.SPEED_BREAKER -> "SPEED BUMP"
+                    RoadHazardKind.ROADWORK_ZONE -> "ROADWORK"
+                    RoadHazardKind.CATTLE -> "CROSSING"
+                    RoadHazardKind.DOG_PACK -> "DOGS AHEAD"
+                    RoadHazardKind.PEDESTRIAN -> "PEDESTRIAN"
+                    RoadHazardKind.POTHOLE -> "POTHOLE"
+                    RoadHazardKind.TRAFFIC_SIGNAL -> "SIGNAL TRAP"
+                }
+                val col = when (hz.kind) {
+                    RoadHazardKind.STUNT_RAMP -> Color(0xFF4BE3FF)
+                    RoadHazardKind.OIL_SLICK -> Color(0xFFA78BFA)
+                    RoadHazardKind.WATER_PUDDLE -> Color(0xFF38BDF8)
+                    RoadHazardKind.SPIKE_STRIP, RoadHazardKind.BARRICADE, RoadHazardKind.CHICANE_GATE -> Color(0xFFF43F5E)
+                    else -> Color(0xFFFACC15)
+                }
+                upcomingHazardDist = dz
+                upcomingHazardLabel = label
+                upcomingHazardColor = col
+            }
+
+            // Player collision checks (jumping > 0.72m safely clears road impediments!)
+            if (sameBranch && !hz.triggered && countdownTimer <= 0f && !wreckSlowMo && !bustedSlowMo && dz in -2.6f..3.6f) {
+                val hitHalfW = when (hz.kind) {
+                    RoadHazardKind.SPEED_BREAKER, RoadHazardKind.TRAFFIC_SIGNAL -> 1.1f
+                    RoadHazardKind.SPIKE_STRIP -> 0.44f
+                    RoadHazardKind.STUNT_RAMP -> 0.34f
+                    RoadHazardKind.CHICANE_GATE -> 0.36f
+                    RoadHazardKind.BARRICADE, RoadHazardKind.ROADWORK_ZONE -> 0.34f
+                    RoadHazardKind.OIL_SLICK, RoadHazardKind.WATER_PUDDLE -> 0.36f
+                    RoadHazardKind.LANDSLIDE -> 0.32f
+                    else -> 0.28f
+                }
+                if (abs(playerX - hz.x) <= hitHalfW) {
+                    when (hz.kind) {
+                        RoadHazardKind.STUNT_RAMP -> {
+                            hz = hz.copy(triggered = true)
+                            playerVy = ((5.2f + speed / 50f).coerceIn(5.2f, 8.8f) * cachedBike.jumpMult)
+                            pitch = 0.55f
+                            nitroFuel = (nitroFuel + 0.08f).coerceAtMost(1f)
+                            val bonus = 60
+                            raceCash += bonus
+                            sfx.playSuspensionLand(0.65f)
+                            emitSparks(0.5f, 0.80f, 8, Color(0xFF4BE3FF))
+                            emitPopup("STUNT LAUNCH!", "+$$bonus • AIRTIME", Color(0xFF4BE3FF))
+                            pushBanner("AIR LAUNCH!", "CLEAR IMPEDIMENTS OVERHEAD", Color(0xFF4BE3FF), 0.95f)
                         }
-                    }
-                    RoadHazardKind.CATTLE -> {
-                        if (dx < 0.20f && playerY < 1.15f && crashTimer <= 0f && invulnTimer <= 0f) {
-                            triggered = true
-                            hp = (hp - 18).coerceAtLeast(0)
-                            crashTimer = 1.22f
-                            shakeAmp = 0.72f
-                            if (!s.calmMode) {
-                                hitStopTimer = 0.045f
-                                slowMoTimer = 0.60f
+                        RoadHazardKind.OIL_SLICK -> {
+                            if (playerY <= 0.45f) {
+                                hz = hz.copy(triggered = true)
+                                oilSlipTimer = 1.65f
+                                tireSlip = 0.92f
+                                lateralVel += (if (lean >= 0f) -1f else 1f) * 0.55f
+                                shakeAmp = max(shakeAmp, 0.08f)
+                                sfx.playTireScreech(pan = (playerX * 0.35f).coerceIn(-0.4f, 0.4f))
+                                emitPopup("OIL SLIP!", "LOW GRIP", Color(0xFFA78BFA))
                             }
-                            sfx.playRashCrash()
-                            pushBanner("HERD SWERVE!", "-18 INTEGRITY", Color(0xFFFF4F42), 1.0f)
-                        } else if (dx in 0.20f..0.44f && speed > 75f && crashTimer <= 0f) {
-                            triggered = true
-                            val dodgeCash = (45 * oddsMultiplier).toInt()
-                            raceCash += dodgeCash
-                            raceNearMisses++
-                            sfx.playRashNearMiss()
-                            emitPopup("CLOSE CALL!", "HERD +$$dodgeCash", Color(0xFF5EE8FF))
                         }
-                    }
-                    RoadHazardKind.PEDESTRIAN -> {
-                        if (dx < 0.17f && playerY < 1.2f && crashTimer <= 0f && invulnTimer <= 0f) {
-                            triggered = true
-                            hp = (hp - 15).coerceAtLeast(0)
-                            copHeat = (copHeat + 0.55f).coerceAtMost(1.0f)
-                            raceSignalsJumped++
-                            racePenaltyPoints += 2
-                            crashTimer = 1.18f
-                            shakeAmp = 0.64f
-                            if (!s.calmMode) slowMoTimer = 0.52f
-                            sfx.playRashSiren()
-                            pushBanner("CROSSWALK HIT!", "POLICE ALERTED! +2 PTS", Color(0xFFFF3852), 1.2f)
-                        } else if (dx in 0.17f..0.40f && speed > 70f && crashTimer <= 0f) {
-                            triggered = true
-                            raceCash += 30
-                            emitPopup("DODGED!", "+$30", Color(0xFF62F5A8))
-                        }
-                    }
-                    RoadHazardKind.LANDSLIDE -> {
-                        if (dx < 0.24f && playerY < 0.85f && crashTimer <= 0f && invulnTimer <= 0f) {
-                            triggered = true
-                            hp = (hp - 16).coerceAtLeast(0)
-                            crashTimer = 1.20f
-                            shakeAmp = 0.76f
-                            if (!s.calmMode) {
-                                hitStopTimer = 0.045f
-                                slowMoTimer = 0.62f
+                        RoadHazardKind.WATER_PUDDLE -> {
+                            if (playerY <= 0.45f) {
+                                hz = hz.copy(triggered = true)
+                                waterSplashTimer = 0.75f
+                                speed = (speed * 0.92f).coerceAtLeast(24f)
+                                emitSparks(0.5f, 0.82f, 6, Color(0xFF38BDF8))
+                                emitPopup("AQUAPLANE!", "HYDRO SPLASH", Color(0xFF38BDF8))
                             }
-                            suspVel -= 2.2f
-                            emitSparks(0.5f, 0.78f, 20, Color(0xFFD9B07C))
-                            sfx.playRashCrash()
-                            pushBanner("LANDSLIDE!", "-16 INTEGRITY", Color(0xFFFF8F2B), 1.0f)
                         }
-                    }
-                    RoadHazardKind.BARRICADE -> {
-                        if (dx < 0.28f && playerY < 0.95f && crashTimer <= 0f) {
-                            triggered = true
-                            hp = (hp - 10).coerceAtLeast(1)
-                            copHeat = 1.0f
-                            raceSignalsJumped++
-                            racePenaltyPoints += 2
-                            shakeAmp = max(shakeAmp, 0.20f)
-                            speed = (speed * 0.84f).coerceAtLeast(35f)
-                            emitSparks(0.5f, 0.76f, 16, Color(0xFFFF3852))
-                            sfx.playRashChainClang()
-                            sfx.playRashSiren()
-                            pushBanner("CHECKPOINT BREACHED!", "PURSUIT ENGAGED • +2 PTS", Color(0xFFFF3852), 1.4f)
+                        RoadHazardKind.SPEED_BREAKER -> {
+                            if (playerY <= 0.45f) {
+                                hz = hz.copy(triggered = true)
+                                suspVel += 1.05f
+                                pitch = 0.28f
+                                if (speed > 95f) {
+                                    playerVy = max(playerVy, 2.2f)
+                                    speed = (speed * 0.94f).coerceAtLeast(28f)
+                                }
+                                shakeAmp = max(shakeAmp, 0.09f)
+                                sfx.playSuspensionLand(0.5f)
+                            }
                         }
-                    }
-                    RoadHazardKind.TRAFFIC_SIGNAL -> {
-                        // Signal cycle: 0..4.5s GREEN, 4.5..6.0s AMBER, 6.0..9.5s RED
-                        val isRed = nextPhase >= 6.0f
-                        if (isRed && speed > 55f) {
-                            triggered = true
-                            copHeat = 1.0f
-                            raceSignalsJumped++
-                            racePenaltyPoints += 2
-                            sfx.playRashSiren()
-                            pushBanner("SIGNAL JUMPED!", "+2 LICENSE PTS", Color(0xFFFF3852), 1.3f)
-                        } else if (speed > 155f) {
-                            triggered = true
-                            speedTrapsHit++
-                            racePenaltyPoints += 1
-                            raceCash += 40
-                            sfx.playRadarFlash()
-                            emitPopup("SPEED TRAP!", "${curTrack.displaySpeed(speed)} ${curTrack.speedUnitLabel} +1 PT", Color(0xFF7BE8FF))
-                        } else if (nextPhase < 4.5f && speed > 70f) {
-                            triggered = true
-                            raceCash += 30
-                            emitPopup("GREEN WAVE!", "+$30", Color(0xFF62F5A8))
+                        RoadHazardKind.POTHOLE -> {
+                            if (playerY <= 0.35f) {
+                                hz = hz.copy(triggered = true)
+                                suspVel -= 1.25f
+                                speed = (speed * 0.92f).coerceAtLeast(24f)
+                                shakeAmp = max(shakeAmp, 0.14f)
+                                if (invulnTimer <= 0f) {
+                                    hp = (hp - (4 * diff.damageMult).toInt().coerceAtLeast(2)).coerceAtLeast(0)
+                                    invulnTimer = 0.45f
+                                    damageFlashAlpha = max(damageFlashAlpha, 0.24f)
+                                }
+                            }
                         }
-                    }
-                    RoadHazardKind.OIL_SLICK -> {
-                        if (dx < 0.22f && playerY < 0.08f && crashTimer <= 0f) {
-                            triggered = true
-                            tireSlip = 1.0f
-                            lateralVel += if (playerX >= nx) 0.55f else -0.55f
-                            wobbleAmp = max(wobbleAmp, 0.26f)
-                            sfx.playTireScreech()
-                            emitPopup("OIL SLICK!", "SLIDE!", Color(0xFFA78BFA))
+                        RoadHazardKind.SPIKE_STRIP -> {
+                            if (playerY <= 0.55f) {
+                                hz = hz.copy(triggered = true)
+                                oilSlipTimer = 1.9f
+                                speed = (speed * 0.76f).coerceAtLeast(22f)
+                                shakeAmp = max(shakeAmp, 0.26f)
+                                emitSparks(0.5f, 0.78f, 14, Color(0xFFF43F5E))
+                                sfx.playTireScreech(pan = 0f)
+                                if (invulnTimer <= 0f) {
+                                    val dmg = (14 * diff.damageMult).toInt().coerceAtLeast(6)
+                                    hp = (hp - dmg).coerceAtLeast(0)
+                                    invulnTimer = 0.85f
+                                    damageFlashAlpha = max(damageFlashAlpha, 0.55f)
+                                    emitPopup("SPIKE HIT!", "-$dmg HP • SHREDDED", Color(0xFFF43F5E))
+                                }
+                            }
                         }
-                    }
-                    RoadHazardKind.SPEED_BREAKER -> {
-                        if (dx < 0.36f && playerY <= 0.08f && speed > 55f && crashTimer <= 0f) {
-                            triggered = true
-                            playerVy = max(playerVy, 3.2f)
-                            suspVel -= 1.6f
-                            sfx.playAirLaunch()
-                            emitPopup("BUMP!", "AIRBORNE", Color(0xFFFFD54F))
+                        RoadHazardKind.BARRICADE,
+                        RoadHazardKind.CHICANE_GATE,
+                        RoadHazardKind.LANDSLIDE,
+                        RoadHazardKind.ROADWORK_ZONE,
+                        RoadHazardKind.CATTLE,
+                        RoadHazardKind.DOG_PACK,
+                        RoadHazardKind.PEDESTRIAN -> {
+                            if (playerY <= 0.72f) {
+                                hz = hz.copy(triggered = true)
+                                val pushDir = if (playerX >= hz.x) 1f else -1f
+                                lateralVel += pushDir * 0.95f
+                                impactRollVel += pushDir * 10f
+                                speed = (speed * 0.78f).coerceAtLeast(22f)
+                                shakeAmp = max(shakeAmp, 0.24f)
+                                emitSparks(0.5f, 0.76f, 14, Color(0xFFFFB74D))
+                                sfx.playRashPunch(pan = (pushDir * 0.3f))
+                                if (invulnTimer <= 0f) {
+                                    val baseDmg = when (hz.kind) {
+                                        RoadHazardKind.LANDSLIDE, RoadHazardKind.CHICANE_GATE -> 13
+                                        RoadHazardKind.BARRICADE, RoadHazardKind.ROADWORK_ZONE -> 10
+                                        else -> 8
+                                    }
+                                    val dmg = (baseDmg * diff.damageMult).toInt().coerceAtLeast(4)
+                                    hp = (hp - dmg).coerceAtLeast(0)
+                                    invulnTimer = 0.80f
+                                    damageFlashAlpha = max(damageFlashAlpha, 0.48f)
+                                    emitPopup("IMPACT!", "-$dmg HP", Color(0xFFF43F5E))
+                                }
+                                if (hp <= 0 && !wreckSlowMo) {
+                                    wreckSlowMo = true
+                                    wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
+                                    sfx.playWreckedClosure()
+                                    pushBanner("VEHICLE WRECKED!", "IMPEDIMENT IMPACT", Color(0xFFF43F5E), 1.80f)
+                                }
+                            } else {
+                                // Clean jump clear over hazard!
+                                hz = hz.copy(triggered = true)
+                                val clearBonus = 85
+                                raceCash += clearBonus
+                                emitPopup("CLEAN JUMP!", "+$$clearBonus", Color(0xFF4ADE80))
+                            }
                         }
-                    }
-                    RoadHazardKind.WATER_PUDDLE -> {
-                        if (dx < 0.28f && playerY < 0.12f && crashTimer <= 0f) {
-                            triggered = true
-                            waterSplashTimer = 1.0f
-                            speed = (speed * 0.94f).coerceAtLeast(28f)
-                            sfx.playWaterSplash()
-                            emitPopup("SPLASH!", "HYDROPLANE", Color(0xFF5EE8FF))
-                        }
-                    }
-                    RoadHazardKind.ROADWORK_ZONE -> {
-                        if (dx < 0.26f && playerY < 0.85f && crashTimer <= 0f) {
-                            triggered = true
-                            hp = (hp - 8).coerceAtLeast(1)
-                            speed = (speed * 0.88f).coerceAtLeast(30f)
-                            shakeAmp = max(shakeAmp, 0.16f)
-                            emitSparks(0.5f, 0.78f, 10, Color(0xFFFF9F1C))
-                            sfx.playRashChainClang()
-                            emitPopup("ROADWORK!", "-8 HP", Color(0xFFFF9F1C))
-                        } else if (dx in 0.26f..0.46f && speed > 65f && crashTimer <= 0f) {
-                            triggered = true
-                            raceCash += 35
-                            emitPopup("CLEAN PASS!", "ROADWORK +$35", Color(0xFF62F5A8))
-                        }
-                    }
-                    RoadHazardKind.DOG_PACK -> {
-                        if (dx < 0.20f && playerY < 0.95f && crashTimer <= 0f) {
-                            triggered = true
-                            hp = (hp - 12).coerceAtLeast(1)
-                            speed = (speed * 0.90f).coerceAtLeast(28f)
-                            shakeAmp = max(shakeAmp, 0.18f)
-                            sfx.playRashCrash()
-                            emitPopup("STRAY PACK!", "-12 HP", Color(0xFFFF6B57))
-                        } else if (dx in 0.20f..0.42f && speed > 65f && crashTimer <= 0f) {
-                            triggered = true
-                            val dodgeCash = (40 * oddsMultiplier).toInt()
-                            raceCash += dodgeCash
-                            raceNearMisses++
-                            sfx.playRashNearMiss()
-                            emitPopup("CLOSE CALL!", "PACK +$$dodgeCash", Color(0xFF5EE8FF))
-                        }
-                    }
-                    RoadHazardKind.STUNT_RAMP -> {
-                        if (dx < 0.30f && playerY <= 0.18f && crashTimer <= 0f) {
-                            triggered = true
-                            playerVy = max(playerVy, 5.4f)
-                            val stuntCash = (75 * oddsMultiplier).toInt()
-                            raceCash += stuntCash
-                            if (!s.calmMode) slowMoTimer = 0.42f
-                            sfx.playAirLaunch()
-                            pushBanner("BIG AIR!", "STUNT RAMP +$$stuntCash", Color(0xFF4BE3FF), 1.0f)
-                        }
+                        RoadHazardKind.TRAFFIC_SIGNAL -> Unit
                     }
                 }
             }
-            hazIt.set(hz.copy(x = nx, vx = nvx, signalPhase = nextPhase, triggered = triggered))
+            simHazards[hi] = hz
         }
 
-        // --- 1. Road Nitro Cell Pickups (ONLY source of nitro refill!) ---
-        pickupSpawnAccum += metersPerSec * rawDt
-        val pickupSpacing = when (diff) {
-            RashDifficulty.CHILL -> 125f
-            RashDifficulty.STREET -> 150f
-            RashDifficulty.OVERDRIVE -> 175f
-            RashDifficulty.CYBER -> 195f
-            RashDifficulty.NIGHTMARE -> 215f
+        // Pooled 3D Powerups: Nitro Canisters + Health Repair Pills + Lose-Police Stealth Pills
+        var maxPickupZ = playerZ + 95f
+        for (i in simPickups.indices) {
+            if (simPickups[i].z > maxPickupZ) maxPickupZ = simPickups[i].z
         }
-        if (pickupSpawnAccum >= pickupSpacing && simPickups.size < 8) {
-            pickupSpawnAccum = 0f
-            spawnNitroPickup(playerZ + 185f + Random.nextFloat() * 145f, diff)
-        }
-        val pickupIt = simPickups.listIterator()
-        while (pickupIt.hasNext()) {
-            val pk = pickupIt.next()
+        val lanes = GameConstants.LANE_CENTERS_NORM
+        val hpFrac = hp.toFloat() / s.playerMaxHp.coerceAtLeast(1).toFloat()
+        for (i in simPickups.indices) {
+            var pk = simPickups[i]
             val dz = pk.z - playerZ
-            if (dz < -26f) {
-                pickupIt.remove()
-                continue
-            }
-            val pkSameBranch = pk.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || pk.branch == activeBranch
-            if (!pkSameBranch) continue
-            var px = pk.x
-            val dx = abs(playerX - px)
-            // Subtle magnetic pull as bike approaches closely for super crisp collection feel
-            if (dz in 0f..16f && dx < 0.44f && crashTimer <= 0f) {
-                px += (playerX - px) * min(1f, rawDt * 8.5f)
-            }
-            if (!pk.collected && dz in -5.5f..6.5f && abs(playerX - px) < 0.34f && crashTimer <= 0f) {
-                val gain = pk.fuelValue
-                nitroFuel = (nitroFuel + gain).coerceAtMost(1f)
-                val pct = (gain * 100f).toInt()
-                val bonusCash = (20 * oddsMultiplier).toInt()
-                raceCash += bonusCash
-                sfx.playNitroPickup()
-                emitSparks(0.5f + (px - playerX) * 0.25f, 0.72f, 12, Color(0xFF53A9DB))
-                emitPopup("N₂O +$pct%", "+$$bonusCash", Color(0xFF53A9DB))
-                pickupIt.remove()
-                continue
-            }
-            if (px != pk.x) pickupIt.set(pk.copy(x = px))
-        }
-
-        // --- 2. Dynamic Highway Dispatch Events (grounded traffic, pursuit & N2O supply) ---
-        if (activeCoincidence != null) {
-            val ev = activeCoincidence!!
-            val left = ev.timeLeft - rawDt
-            if (left <= 0f) {
-                activeCoincidence = null
-                oddsMultiplier = 1.0f
-            } else {
-                activeCoincidence = ev.copy(timeLeft = left)
-                oddsMultiplier = ev.cashMult
-            }
-        } else if (countdownTimer <= 0f) {
-            coincidenceCooldown -= rawDt
-            if (coincidenceCooldown <= 0f) {
-                coincidenceCooldown = (14f + Random.nextFloat() * 9.0f - diff.tier * 0.6f).coerceAtLeast(10.5f)
-                val ev = rollCoincidenceEvent(diff)
-                activeCoincidence = ev
-                oddsMultiplier = ev.cashMult
-                pushBanner(
-                    ev.label,
-                    "×${String.format(java.util.Locale.US, "%.1f", ev.cashMult)} PAYOUT",
-                    ev.accent,
-                    1.65f
+            if (pk.collected || dz < -16f) {
+                val laneIdx = (pk.id + i + currentLap) % lanes.size
+                val nextZ = max(playerZ + 115f, maxPickupZ + 98f + (pk.id % 3) * 28f)
+                maxPickupZ = nextZ
+                val nextKind = chooseNextPickupKind(i, hpFrac, heatLevel)
+                pk = pk.copy(
+                    x = lanes[laneIdx],
+                    z = nextZ,
+                    collected = false,
+                    fuelValue = GameConstants.NITRO_PICKUP_REFILL,
+                    healFraction = GameConstants.HEALTH_PICKUP_FRACTION,
+                    kind = nextKind
                 )
-                when (ev.kind) {
-                    CoincidenceKind.TRAFFIC_SURGE -> {
-                        repeat(3) { spawnTraffic(playerZ - 140f + it * 70f, diff) }
-                        emitPopup("CONGESTION", "WEAVE TRAFFIC", ev.accent)
-                    }
-                    CoincidenceKind.NITRO_CACHE -> {
-                        for (k in 0..2) {
-                            spawnNitroPickup(playerZ + 115f + k * 64f, diff)
+                pickupsDirty = true
+            } else {
+                var px = pk.x
+                val dx = abs(playerX - px)
+                if (dz in 0f..16f && dx < 0.44f && !wreckSlowMo && !bustedSlowMo) {
+                    px += (playerX - px) * min(1f, rawDt * 8.2f)
+                }
+                if (dz in -4.6f..5.0f && abs(playerX - px) < 0.34f && !wreckSlowMo && !bustedSlowMo) {
+                    when (pk.kind) {
+                        PickupKind.NITRO -> {
+                            val gain = pk.fuelValue
+                            nitroFuel = (nitroFuel + gain).coerceIn(0f, 1f)
+                            val pct = (gain * 100f).toInt()
+                            val bonusCash = 50
+                            raceCash += bonusCash
+                            sfx.playNitroPickup()
+                            emitSparks(0.5f + (px - playerX) * 0.25f, 0.72f, 14, Color(0xFF22D3EE))
+                            emitPopup("NITRO +$pct%", "+$$bonusCash", Color(0xFF22D3EE))
                         }
-                        emitPopup("N₂O SUPPLY", "CANISTERS AHEAD", ev.accent)
-                    }
-                    CoincidenceKind.COP_AMBUSH -> {
-                        copHeat = max(copHeat, 0.68f)
-                        radioCallout = "DISPATCH: INTERCEPTORS INBOUND"
-                        radioTimer = 3.2f
-                        sfx.playRashSiren()
-                        for (ci in simRivals.indices) {
-                            val cr = simRivals[ci]
-                            if (cr.isCop) {
-                                simRivals[ci] = cr.copy(
-                                    wrecked = false,
-                                    hp = cr.maxHp,
-                                    wreckTimer = 0f,
-                                    z = playerZ + if (ci % 2 == 0) -22f else 28f,
-                                    x = if (ci % 2 == 0) -0.58f else 0.58f,
-                                    speed = max(speed, 95f)
-                                )
-                            }
+                        PickupKind.HEALTH -> {
+                            val healAmt = (s.playerMaxHp * pk.healFraction).toInt().coerceAtLeast(18)
+                            hp = (hp + healAmt).coerceAtMost(s.playerMaxHp)
+                            healFlashAlpha = 0.85f
+                            damageFlashAlpha = 0f
+                            val bonusCash = 50
+                            raceCash += bonusCash
+                            sfx.playHealthPickup()
+                            emitSparks(0.5f + (px - playerX) * 0.25f, 0.72f, 16, Color(0xFF22C55E))
+                            emitPopup("REPAIR +$healAmt HP", "+$$bonusCash", Color(0xFF4ADE80))
+                            pushBanner("INTEGRITY RESTORED!", "+$healAmt HP • ARMOR PATCHED", Color(0xFF4ADE80), 1.15f)
+                        }
+                        PickupKind.LOSE_POLICE -> {
+                            val clearedUnits = policePool.evadeActiveUnits()
+                            val hadHeat = heatLevel > 0 || bustMeter > 0.05f || clearedUnits > 0
+                            heatScore = 0f
+                            heatLevel = 0
+                            prevHeatLevel = 0
+                            bustMeter = 0f
+                            bustBeepTimer = 0f
+                            bustedSlowMo = false
+                            stealthGraceTimer = GameConstants.STEALTH_PILL_GRACE_SEC
+                            val bonusCash = if (hadHeat) GameConstants.POLICE_EVADED_BONUS_CASH else 150
+                            raceCash += bonusCash
+                            sfx.playStealthPickup()
+                            emitSparks(0.5f + (px - playerX) * 0.25f, 0.72f, 20, Color(0xFFFACC15))
+                            emitPopup("POLICE LOST!", "+$$bonusCash • ${GameConstants.STEALTH_PILL_GRACE_SEC.toInt()}S STEALTH", Color(0xFFFACC15))
+                            pushBanner(
+                                if (hadHeat) "PURSUIT CLEARED!" else "STEALTH SHIELD!",
+                                "HEAT RESET • ${GameConstants.STEALTH_PILL_GRACE_SEC.toInt()}S RADAR JAMMED",
+                                Color(0xFFFACC15),
+                                1.50f
+                            )
                         }
                     }
+                    val laneIdx = (pk.id + i + currentLap + 1) % lanes.size
+                    val nextZ = max(playerZ + 120f, maxPickupZ + 102f + (pk.id % 3) * 28f)
+                    maxPickupZ = nextZ
+                    val nextKind = chooseNextPickupKind(i, hp.toFloat() / s.playerMaxHp.coerceAtLeast(1).toFloat(), heatLevel)
+                    pk = pk.copy(
+                        x = lanes[laneIdx],
+                        z = nextZ,
+                        collected = false,
+                        fuelValue = GameConstants.NITRO_PICKUP_REFILL,
+                        healFraction = GameConstants.HEALTH_PICKUP_FRACTION,
+                        kind = nextKind
+                    )
+                    pickupsDirty = true
+                } else if (px != pk.x) {
+                    pk = pk.copy(x = px)
+                    pickupsDirty = true
                 }
             }
+            simPickups[i] = pk
         }
+
+        // Dispatch ambush events unused in Signal Trap
+        activeCoincidence = null
+        oddsMultiplier = 1.0f
 
         // Update gunfire warning & muzzle flash decay
         if (gunfireAlertTimer > 0f) gunfireAlertTimer = (gunfireAlertTimer - rawDt).coerceAtLeast(0f)
         if (muzzleFlashAlpha > 0f) muzzleFlashAlpha = (muzzleFlashAlpha - rawDt * 7.5f).coerceAtLeast(0f)
 
         // Update AI Rivals & Police Interceptors
+        var copHeat = (heatScore / 3.0f).coerceIn(0f, 1f)
         var anyCopClose = false
         var latestKillFeedEntry: String? = null
         var copShootingCandidate: RivalRider? = null
@@ -1363,7 +1513,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             else -> speed + 3f * diff.copHeatMult
                         }
                         val minCopSpd = if (speed < 75f) max(30f, speed * 0.92f) else 88f
-                        chaseBase.coerceIn(minCopSpd, (topSpeed + 26f) * diff.aiSpeedMult.coerceAtMost(1.25f))
+                        val maxCopSpd = ((topSpeed + 26f) * diff.aiSpeedMult.coerceAtMost(1.25f)).coerceAtLeast(minCopSpd)
+                        chaseBase.coerceIn(minCopSpd, maxCopSpd)
                     } else {
                         // Gentle patrol pacing near player so police presence feels real
                         if (dz > 120f) max(38f, speed * 0.85f) else max(46f, speed * 0.98f)
@@ -1426,7 +1577,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     raceCash += multBounty
                     if (!s.calmMode) slowMoTimer = 0.56f
                     shakeAmp = 0.22f
-                    sfx.playRashTakedown()
+                    sfx.playRashTakedown(pan = ((r.x - playerX) * 1.2f).coerceIn(-0.85f, 0.85f))
                     latestKillFeedEntry = "${op.callsign} WRECKED ${r.name} • TRAFFIC"
                     pushBanner(if (r.isBoss) "BOSS WRECKED!" else "TAKEDOWN!", "${r.name} +$$multBounty", Color(0xFFFFB74D), 1.3f)
                     emitSparks(0.5f + (r.x - playerX) * 0.3f, 0.66f, 20, Color(0xFFFF9800))
@@ -1460,9 +1611,19 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         swingSide = if (playerX >= newX) 1 else -1
                         val hitDmg = ((if (r.isCop) 14 else 10) * diff.damageMult).toInt().coerceAtLeast(5)
                         hp = (hp - hitDmg).coerceAtLeast(0)
-                        shakeAmp = max(shakeAmp, 0.10f)
-                        sfx.playRashPunch()
-                        emitSparks(0.5f, 0.72f, 10, Color(0xFFFFC107))
+                        val shoveDir = swingSide.toFloat()
+                        lateralVel += shoveDir * (if (r.isCop) 0.92f else 0.68f)
+                        leanVel += shoveDir * (if (r.isCop) 1.25f else 0.85f)
+                        wobbleAmp = max(wobbleAmp, if (r.isCop) 0.34f else 0.24f)
+                        impactRollVel += shoveDir * (if (r.isCop) 13f else 9.5f)
+                        impactBlurAmt = max(impactBlurAmt, if (r.isCop) 0.56f else 0.40f)
+                        hitSideFlash = if (newX < playerX) -1 else 1
+                        impactFlashAlpha = max(impactFlashAlpha, if (r.isCop) 0.32f else 0.24f)
+                        impactFlashColor = Color(0xFFFF3848)
+                        shakeAmp = max(shakeAmp, if (r.isCop) 0.28f else 0.20f)
+                        speed = (speed * (if (r.isCop) 0.94f else 0.96f)).coerceAtLeast(20f)
+                        sfx.playRashPunch(pan = ((newX - playerX) * 1.3f).coerceIn(-0.85f, 0.85f))
+                        emitSparks(0.5f + (if (newX < playerX) -0.18f else 0.18f), 0.72f, 12, Color(0xFFFFC107))
                         if (hp <= 0) {
                             crashTimer = 1.42f
                         }
@@ -1475,13 +1636,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 telegraph = 0f
             }
 
-            // Gentle bike-to-bike rubbing sparks (only on same branch!)
+            // Gentle bike-to-bike rubbing sparks & lateral momentum exchange (only on same branch!)
             if (rSameBranch && crashTimer <= 0f && abs(dz) < 3.6f && abs(newX - playerX) < 0.30f) {
                 val pushDir = if (playerX >= newX) 1f else -1f
-                playerX = (playerX + pushDir * 0.08f).coerceIn(-1.12f, 1.12f)
-                newX = (newX - pushDir * 0.08f).coerceIn(-1.12f, 1.12f)
-                emitSparks(0.5f, 0.72f, 3, Color(0xFFFFD54F))
-                shakeAmp = max(shakeAmp, 0.05f)
+                playerX = (playerX + pushDir * 0.09f).coerceIn(-1.12f, 1.12f)
+                lateralVel += pushDir * 0.42f
+                impactRollVel += pushDir * 5.2f
+                wobbleAmp = max(wobbleAmp, 0.16f)
+                newX = (newX - pushDir * 0.09f).coerceIn(-1.12f, 1.12f)
+                emitSparks(0.5f, 0.72f, 4, Color(0xFFFFD54F))
+                shakeAmp = max(shakeAmp, 0.08f)
             }
 
             simRivals[i] = r.copy(
@@ -1500,296 +1664,456 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // --- 3. Rare warning shots strictly during active high-heat police pursuits ---
-        val copPursuit = copHeat >= 0.45f || activeCoincidence?.kind == CoincidenceKind.COP_AMBUSH
-        if (countdownTimer <= 0f && crashTimer <= 0f && (copPursuit || copShootingCandidate != null)) {
-            gunshotCooldown -= rawDt
-            if (gunshotCooldown <= 0f) {
-                gunshotCooldown = (5.8f + Random.nextFloat() * 4.8f) / diff.copHeatMult.coerceIn(0.85f, 1.35f)
-                val fromLeft = if (copShootingCandidate != null) copShootingCandidate.x < playerX else Random.nextBoolean()
-                val startX = if (fromLeft) 0.14f + Random.nextFloat() * 0.16f else 0.70f + Random.nextFloat() * 0.16f
-                val startY = 0.56f + Random.nextFloat() * 0.14f
-                val hitChance = when {
-                    s.calmMode -> 0.10f
-                    else -> 0.22f * diff.damageMult.coerceAtMost(1.30f)
-                }
-                val isHit = invulnTimer <= 0f && Random.nextFloat() < hitChance
-                val endX = if (isHit) 0.48f + (Random.nextFloat() - 0.5f) * 0.06f else 0.30f + Random.nextFloat() * 0.40f
-                val endY = if (isHit) 0.72f + (Random.nextFloat() - 0.5f) * 0.06f else 0.62f + Random.nextFloat() * 0.24f
-                val tracerColor = if (Random.nextBoolean()) Color(0xFFFFB84D) else Color(0xFFD9303E)
-                simTracers.add(
-                    BulletTracer(
-                        id = nextFxId++,
-                        fromX = startX,
-                        fromY = startY,
-                        toX = endX,
-                        toY = endY,
-                        life = 0.24f,
-                        maxLife = 0.24f,
-                        color = tracerColor,
-                        isHit = isHit
-                    )
-                )
-                muzzleFlashAlpha = if (s.calmMode) 0.32f else 0.90f
-                muzzleFlashX = startX
-                muzzleFlashY = startY
-                gunfireAlertTimer = 0.80f
-                sfx.playGunshot(isHit)
-                if (isHit) {
-                    val bulletDmg = ((6 + diff.tier * 2) * (if (bike.massKg >= 300f) 0.8f else 1f)).toInt().coerceIn(5, 15)
-                    hp = (hp - bulletDmg).coerceAtLeast(1)
-                    shakeAmp = max(shakeAmp, if (s.calmMode) 0.08f else 0.22f)
-                    emitSparks(endX, endY, 10, Color(0xFFFFC966))
-                    emitPopup("GRAZED!", "-$bulletDmg HP", Color(0xFFD9303E))
-                } else {
-                    val evadeCash = (35 * oddsMultiplier).toInt()
-                    raceCash += evadeCash
-                    emitSparks(endX, endY, 5, tracerColor)
-                    emitPopup("CLOSE CALL!", "+$$evadeCash", Color(0xFFE5B23A))
-                }
+        // ── Heat Level Accumulation, Police Interceptor Pool & BUSTED Meter ──
+        if (countdownTimer <= 0f && !wreckSlowMo && !bustedSlowMo && stealthGraceTimer <= 0f) {
+            if (speed > GameConstants.HEAT_SPEED_THRESHOLD_MPH) {
+                val excess = ((speed - GameConstants.HEAT_SPEED_THRESHOLD_MPH) / 60f).coerceIn(0f, 1.8f)
+                heatScore = (heatScore + rawDt * (0.055f + excess * 0.095f) * diff.copHeatMult).coerceAtMost(3.4f)
+            }
+            if (isNitro && trafficSnap.any { abs(it.z - playerZ) < 18f }) {
+                heatScore = (heatScore + rawDt * 0.085f).coerceAtMost(3.4f)
             }
         }
-
-        // Update police heat & busted timer (scaled by difficulty)
-        if (anyCopClose) {
-            bustMeter = (bustMeter + rawDt * 0.24f * diff.copHeatMult).coerceAtMost(1f)
-            sirenChirpTimer -= rawDt
-            if (sirenChirpTimer <= 0f) {
-                sirenChirpTimer = 0.9f
-                sfx.playRashSiren()
-            }
-            if (bustMeter >= 1f) {
-                finishFail("BUSTED", raceCash)
-                return
-            }
-        } else {
-            bustMeter = (bustMeter - rawDt * 0.22f).coerceAtLeast(0f)
-            // Dynamic NFS 6 evasion: heat cools gently when breaking away cleanly above 105 mph, faster above 150 mph!
-            val coolRate = (when {
-                speed > 150f -> 0.085f
-                speed > 105f -> 0.042f
-                else -> 0.015f
-            }) * op.evasionMult / diff.copHeatMult.coerceIn(0.70f, 1.45f)
-            copHeat = (copHeat - rawDt * coolRate).coerceAtLeast(0f)
-        }
-
-        // NFS 6: Hot Pursuit 2 Heat Escalation, Air Support Chopper & Pursuit Evasion Bounty!
-        val curHeatStars = when {
-            copHeat >= 0.80f -> 3
-            copHeat >= 0.48f -> 2
-            copHeat >= 0.22f -> 1
+        heatLevel = when {
+            heatScore >= 2.20f -> 3
+            heatScore >= 1.15f -> 2
+            heatScore >= 0.35f -> 1
             else -> 0
         }
-        if (radioTimer > 0f) {
-            radioTimer = (radioTimer - rawDt).coerceAtLeast(0f)
-            if (radioTimer <= 0f) radioCallout = null
-        }
-        if (curHeatStars > prevHeatStars) {
-            radioTimer = 3.2f
-            radioCallout = when (curHeatStars) {
-                1 -> "DISPATCH: SUSPECT ${curTrack.displaySpeed(speed)} ${curTrack.speedUnitLabel}"
-                2 -> "UNIT 4: INTERCEPTORS DEPLOYED"
-                else -> "AIR SUPPORT: CHOPPER OVERHEAD!"
+        if (heatLevel > maxHeatReached) maxHeatReached = heatLevel
+        if (heatLevel > prevHeatLevel) {
+            sfx.playPoliceRadio(heatLevel)
+            sirenChirpTimer = 0f
+            val sub = when (heatLevel) {
+                1 -> "INTERCEPTOR UNIT DISPATCHED"
+                2 -> "DUAL CRUISERS FLANKING"
+                else -> "ALL UNITS • BOX MANEUVER!"
             }
-            if (curHeatStars == 3) sfx.playRashSiren() else sfx.playPoliceRadioBeep(isEvaded = false)
-        } else if (curHeatStars == 0 && prevHeatStars > 0) {
-            // Classic HP2 EVADED bonus when breaking free from pursuit!
-            raceCash += 140
-            radioCallout = "PURSUIT EVADED! +$140"
-            radioTimer = 2.6f
-            sfx.playPoliceRadioBeep(isEvaded = true)
-            emitPopup("ESCAPED!", "+$140", Color(0xFF62F5A8))
+            pushBanner("HEAT LEVEL $heatLevel", sub, Color(0xFFEF4444), 1.65f)
         }
-        prevHeatStars = curHeatStars
+        prevHeatLevel = heatLevel
 
-        // Scan 80..200m down the highway for sharp blind corners (HP2 curve chevrons)
+        val (anyCopWithinCapture, closestCopDistM) = policePool.stepAll(
+            dt = rawDt,
+            heatLevel = heatLevel,
+            playerX = playerX,
+            playerZ = playerZ,
+            playerSpeedMph = speed,
+            playerNitro = isNitro,
+            playerLateralVel = lateralVel,
+            onTakedown = { wreckedCop ->
+                raceTakedowns++
+                totalTakedowns++
+                raceCopsHit++
+                raceCash += GameConstants.POLICE_TAKEDOWN_BONUS_CASH
+                heatScore = (heatScore + 0.45f).coerceAtMost(3.4f)
+                if (!s.calmMode) hitStopTimer = 0.045f
+                shakeAmp = max(shakeAmp, 0.50f)
+                val pan = ((wreckedCop.x - playerX) * 1.4f).coerceIn(-0.9f, 0.9f)
+                emitSparks(0.5f + (wreckedCop.x - playerX) * 0.28f, 0.70f, 26, Color(0xFFFF8826))
+                sfx.playCollisionImpact(1.0f, isTakedown = true, pan = pan)
+                emitPopup("POLICE TAKEDOWN", "+$${GameConstants.POLICE_TAKEDOWN_BONUS_CASH}", Color(0xFF38BDF8))
+                pushBanner("POLICE TAKEDOWN!", "+$${GameConstants.POLICE_TAKEDOWN_BONUS_CASH}", Color(0xFF38BDF8), 1.45f)
+            },
+            onPlayerImpact = { cop, selfDmg, pushDir ->
+                val pan = ((cop.x - playerX) * 1.4f).coerceIn(-0.9f, 0.9f)
+                lateralVel += pushDir * 0.62f
+                speed = (speed * 0.88f).coerceAtLeast(14f)
+                heatScore = (heatScore + 0.20f).coerceAtMost(3.4f)
+                shakeAmp = max(shakeAmp, 0.36f)
+                sfx.playCollisionImpact(0.76f, isTakedown = false, pan = pan)
+                if (selfDmg > 0 && invulnTimer <= 0f && !wreckSlowMo && !bustedSlowMo) {
+                    hp = (hp - selfDmg).coerceAtLeast(0)
+                    invulnTimer = 1.15f
+                    damageFlashAlpha = max(damageFlashAlpha, 0.52f)
+                    hitSideFlash = if (pan < 0f) -1 else 1
+                    if (hp <= 0) {
+                        wreckSlowMo = true
+                        wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
+                        sfx.playWreckedClosure()
+                        pushBanner("VEHICLE WRECKED!", "INTERCEPTOR IMPACT", Color(0xFFF43F5E), 1.80f)
+                    }
+                }
+            },
+            onEvadedAll = {
+                raceCash += GameConstants.POLICE_EVADED_BONUS_CASH
+                sfx.playPoliceRadio(0)
+                emitPopup("PURSUIT EVADED", "+$${GameConstants.POLICE_EVADED_BONUS_CASH}", Color(0xFF4ADE80))
+                pushBanner("PURSUIT EVADED!", "+$${GameConstants.POLICE_EVADED_BONUS_CASH} • CLEAR", Color(0xFF4ADE80), 1.50f)
+            }
+        )
+        val policeSnap = policePool.currentList()
+        var closestRearCopM = 999f
+        for (pi in policeSnap.indices) {
+            val pu = policeSnap[pi]
+            if (pu.state == PolicePursuitState.WRECKED || pu.state == PolicePursuitState.EVADED) continue
+            val pdz = pu.z - playerZ
+            if (pdz in -58f..-3.0f && abs(pdz) < closestRearCopM) {
+                closestRearCopM = abs(pdz)
+            }
+        }
+        val rearPoliceAlertM = if (closestRearCopM < 900f) closestRearCopM.toInt().coerceAtLeast(1) else 0
+
+        // Cool down Heat slowly when outrunning police at safe cruising pace
+        if (heatLevel > 0 && !anyCopWithinCapture && closestCopDistM > 78f && speed <= 80f && !isNitro) {
+            heatScore = (heatScore - rawDt * 0.14f).coerceAtLeast(0f)
+        }
+
+        // Proximity-scaled siren wail & high-tension BUSTED capture logic
+        if (heatLevel > 0 && !wreckSlowMo && !bustedSlowMo) {
+            sirenChirpTimer -= rawDt
+            if (sirenChirpTimer <= 0f && policeSnap.any { it.state != PolicePursuitState.WRECKED }) {
+                sirenChirpTimer = (1.50f - heatLevel * 0.18f).coerceAtLeast(0.90f)
+                sfx.playSirenDistanceScaled(closestCopDistM, heatLevel)
+            }
+            val playerPinned = anyCopWithinCapture && speed < GameConstants.POLICE_BUST_SPEED_THRESHOLD_MPH
+            if (playerPinned) {
+                bustMeter = (bustMeter + rawDt / GameConstants.POLICE_BUST_FILL_SEC).coerceIn(0f, 1f)
+                bustBeepTimer -= rawDt
+                if (bustBeepTimer <= 0f) {
+                    bustBeepTimer = (0.48f - bustMeter * 0.26f).coerceAtLeast(0.18f)
+                    sfx.playBustedWarningBeep(bustMeter)
+                }
+                if (bustMeter >= 1f) {
+                    bustedSlowMo = true
+                    bustedSlowMoTimer = GameConstants.BUSTED_SLOWMO_SEC
+                    sfx.playBustedClosure()
+                    pushBanner("BUSTED!", "BOXED IN BY INTERCEPTORS", Color(0xFFEF4444), 1.60f)
+                }
+            } else if (speed > GameConstants.POLICE_ESCAPE_SPEED_MPH || (!anyCopWithinCapture && closestCopDistM > GameConstants.POLICE_BUST_ESCAPE_M)) {
+                bustMeter = (bustMeter - rawDt / GameConstants.POLICE_BUST_DRAIN_SEC).coerceAtLeast(0f)
+                bustBeepTimer = 0f
+            }
+        } else if (heatLevel == 0) {
+            bustMeter = (bustMeter - rawDt * 1.2f).coerceAtLeast(0f)
+            bustBeepTimer = 0f
+        }
+        copHeat = (heatScore / 3.0f).coerceIn(0f, 1f)
+        val curHeatStars = heatLevel
+
+        // Scan 80..320m down the highway for sharp bends, hairpins, S-chicanes & Z-bend switchbacks
         var maxCurve = 0f
-        for (look in 8..20) {
-            val idx = (segIdx + look).coerceAtMost(simSegments.lastIndex)
+        var firstStrongSign = 0
+        var reversedStrong = false
+        for (look in 6..24) {
+            val idx = (segIdx + look) % segCount
             val c = simSegments[idx].curve
             if (abs(c) > abs(maxCurve)) maxCurve = c
-        }
-        val sharpCurveAhead = if (abs(maxCurve) > 3.1f) (maxCurve / 4.2f).coerceIn(-1f, 1f) else 0f
-        val chopperSearchX = if (curHeatStars >= 2) kotlin.math.sin(raceTime * 1.25f) * 0.72f else 0f
-
-        // Compute live split distance to the next rival immediately ahead
-        var gapToNextM = 0
-        var minAheadDz = Float.MAX_VALUE
-        for (r in simRivals) {
-            if (r.isCop || r.wrecked) continue
-            val dz = r.z - playerZ
-            if (dz > 2f && dz < minAheadDz) minAheadDz = dz
-        }
-        if (minAheadDz < 450f) gapToNextM = minAheadDz.toInt()
-
-        // Final 500M tension banner
-        if (playerZ > curTrack.lengthMeters - 500f && playerZ < curTrack.lengthMeters - 460f && activeBanner == null) {
-            pushBanner("FINAL 500M!", "BURN YOUR NITRO", Color(0xFFFFCE47), 1.4f)
-        }
-
-        // Check Finish Line!
-        if (!finishFlag && playerZ >= curTrack.lengthMeters) {
-            finishFlag = true
-            completeRace(raceTime, raceTakedowns, raceNearMisses, raceCash, totalTakedowns, topSpeedEver)
-            return
-        }
-
-        // Compute race position + combat proximity targets
-        val racersAhead = simRivals.count { !it.isCop && it.z > playerZ }
-        val position = racersAhead + 1
-        var closestL: RivalRider? = null
-        var closestR: RivalRider? = null
-        var bestLDist = Float.MAX_VALUE
-        var bestRDist = Float.MAX_VALUE
-        for (r in simRivals) {
-            if (r.wrecked) continue
-            if (r.branch != RouteBranch.MAIN && activeBranch != RouteBranch.MAIN && r.branch != activeBranch) continue
-            val dz = r.z - playerZ
-            val dx = r.x - playerX
-            if (dz in -10f..26f && abs(dx) < s.equippedWeapon.reach + 0.24f) {
-                val d = abs(dx) + abs(dz) * 0.04f
-                if (dx <= 0f && d < bestLDist) {
-                    bestLDist = d
-                    closestL = r
-                } else if (dx > 0f && d < bestRDist) {
-                    bestRDist = d
-                    closestR = r
+            if (abs(c) > 3.2f) {
+                val cSign = if (c > 0f) 1 else -1
+                if (firstStrongSign == 0) {
+                    firstStrongSign = cSign
+                } else if (cSign != firstStrongSign) {
+                    reversedStrong = true
                 }
             }
         }
-
-        // Compute directional threat indicators for flanking rivals & chasing police
-        var threatLeft = 0f
-        var threatRight = 0f
-        for (r in simRivals) {
-            if (r.wrecked) continue
-            if (r.branch != RouteBranch.MAIN && activeBranch != RouteBranch.MAIN && r.branch != activeBranch) continue
-            val dz = r.z - playerZ
-            val dx = r.x - playerX
-            if (dz in -22f..18f && abs(dx) < 0.85f) {
-                val proximity = (1f - (abs(dx) / 0.85f)).coerceIn(0f, 1f)
-                val boost = when {
-                    r.telegraphTimer > 0f -> 1.0f
-                    r.isCop && copHeat > 0.25f -> 0.88f
-                    else -> 0.55f
-                }
-                val score = (proximity * boost).coerceIn(0f, 1f)
-                if (dx <= 0f && score > threatLeft) threatLeft = score
-                if (dx > 0f && score > threatRight) threatRight = score
-            }
+        val sharpCurveAhead = if (abs(maxCurve) > 2.85f) (maxCurve / 5.2f).coerceIn(-1f, 1f) else 0f
+        val upcomingTurnLabel: String? = when {
+            reversedStrong && abs(maxCurve) > 4.2f -> if (firstStrongSign > 0) "Z-BEND RIGHT" else "Z-BEND LEFT"
+            reversedStrong -> "S-CHICANE"
+            abs(maxCurve) > 4.6f -> if (maxCurve > 0f) "HAIRPIN RIGHT" else "HAIRPIN LEFT"
+            abs(maxCurve) > 3.0f -> if (maxCurve > 0f) "SHARP RIGHT" else "SHARP LEFT"
+            else -> null
         }
 
-        // Drive live procedural motorcycle engine note & adaptive track-wise music
+        // ── Closed Highway Circuit Lap Gates, Sector Tracking & 3-Lap Victory ──
+        val lapLen = GameConstants.LAP_LENGTH_M
+        val lapZ = playerZ % lapLen
+        val lapRemaining = (lapLen - lapZ).toInt().coerceAtLeast(1)
+        val sectorIndex = ((lapZ / (lapLen / GameConstants.SECTORS_PER_LAP)).toInt() + 1).coerceIn(1, GameConstants.SECTORS_PER_LAP)
+        val lapFromZ = (playerZ / lapLen).toInt() + 1
+        if (lapFromZ > currentLap && !wreckSlowMo && !bustedSlowMo) {
+            val rawLapDuration = ((raceTime - lapStartTimeSec) - lapTimeCreditSec).coerceAtLeast(2.0f)
+            bestLapSec = if (bestLapSec <= 0f) rawLapDuration else min(bestLapSec, rawLapDuration)
+            val completedLapNum = currentLap
+            lapStartTimeSec = raceTime
+            lapTimeCreditSec = 0f
+            currentLap = lapFromZ
+            if (!endlessMode && currentLap > totalLaps && !finishFlag) {
+                finishFlag = true
+                currentLap = totalLaps
+                completeRace(
+                    raceTime = raceTime,
+                    takedowns = raceTakedowns,
+                    nearMisses = raceNearMisses,
+                    combatCash = raceCash,
+                    totalTakedowns = totalTakedowns,
+                    topSpeedEver = topSpeedEver
+                )
+                return
+            } else {
+                sfx.playLapComplete(completedLapNum)
+                val lapSub = if (!endlessMode && currentLap == totalLaps) "FINAL LAP! PUSH HARD" else String.format(java.util.Locale.US, "LAP TIME %.1fs", rawLapDuration)
+                pushBanner("LAP $completedLapNum COMPLETE!", lapSub, Color(0xFF4ADE80), 1.65f)
+            }
+        }
+        val liveLapTimeSec = ((raceTime - lapStartTimeSec) - lapTimeCreditSec).coerceAtLeast(0f)
+
+        // Pro Car-Nav GPS spline lookahead (cached per segment index for zero GC churn)
+        if (segIdx != lastNavSegIdx || cachedNavCurvePreview.isEmpty()) {
+            lastNavSegIdx = segIdx
+            val preview = ArrayList<Float>(12)
+            var accum = 0f
+            for (k in 0..11) {
+                accum += simSegments[(segIdx + k) % segCount].curve * 0.20f
+                preview.add((accum * 0.24f).coerceIn(-1f, 1f))
+            }
+            cachedNavCurvePreview = preview
+        }
+        val isFinalLapFinishApproach = !endlessMode && currentLap == totalLaps && lapRemaining <= 320
+        val navInstruction = when {
+            rerouteTimer > 0f -> "REROUTING..."
+            isFinalLapFinishApproach -> "FINISH ARCH"
+            lapRemaining <= 240 -> "LAP $currentLap GATE"
+            exitObjective != null && exitDistM <= 420 ->
+                if (exitObjective!!.isRightSide) "TAKE BYPASS EXIT" else "TAKE LEFT EXIT"
+            else -> "FOLLOW HIGHWAY"
+        }
+        val navDistanceM = when {
+            isFinalLapFinishApproach || lapRemaining <= 240 -> lapRemaining
+            exitObjective != null && exitDistM <= 420 -> exitDistM
+            else -> lapRemaining
+        }
+
+        // Drive live procedural engine & adaptive music
         val engineRpm = if (countdownTimer > 0f) (0.34f + (kotlin.math.sin(raceTime * 12f) * 0.12f)).coerceIn(0.22f, 0.55f) else rpm
-        sfx.updateEngine(active = true, rpm = engineRpm, gear = gear, nitro = isNitro, inTunnel = effInTunnel, chopper = curHeatStars >= 2)
-        val raceProgress = (playerZ / curTrack.lengthMeters.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        sfx.updateEngine(
+            active = true,
+            rpm = engineRpm,
+            gear = gear,
+            nitro = isNitro,
+            inTunnel = effInTunnel,
+            chopper = curHeatStars >= 2,
+            lowHp = hp < s.playerMaxHp.coerceAtLeast(1) * 0.35f,
+            engine = cachedBike.engine,
+            speedFrac = (speed / topSpeed.coerceAtLeast(80f)).coerceIn(0f, 1.35f),
+            lean = lean,
+            tireSlip = tireSlip,
+            braking = effectiveBrake && speed > 28f,
+            offRoad = offRoad,
+            rainAmount = if (curTrack.biome.weather == RashWeather.RAIN) 1f else 0f,
+            wetAsphalt = curTrack.biome.wetAsphalt,
+            airborne = playerY > 0.08f,
+            slowMo = inSlowMo
+        )
+        val raceProgress = if (endlessMode) (lapZ / lapLen).coerceIn(0f, 1f) else (playerZ / (lapLen * totalLaps)).coerceIn(0f, 1f)
+        if (!endlessMode && raceProgress >= 0.75f && !announcedFinalStretch && countdownTimer <= 0f) {
+            announcedFinalStretch = true
+            sfx.playFinalStretchCue()
+        }
         music.intensity = when {
-            raceProgress >= 0.75f -> MusicIntensity.FINAL_STRETCH
-            curHeatStars >= 2 || s.isBossRace -> MusicIntensity.PURSUIT
+            heatLevel >= 2 -> MusicIntensity.PURSUIT
+            !endlessMode && raceProgress >= 0.75f -> MusicIntensity.FINAL_STRETCH
             else -> MusicIntensity.RACE
         }
-        music.slowMo = slowMoTimer > 0f
+        music.slowMo = inSlowMo
+        music.nitroActive = isNitro
 
         updateFx(rawDt)
         val sparksSnap = snapshotSparksIfDirty()
         val popupsSnap = snapshotPopupsIfDirty()
 
-        _state.update {
-            it.copy(
-                playerX = playerX,
-                playerZ = playerZ,
-                playerSpeed = speed,
-                playerLean = lean,
-                leanDeg = lean * 46f,
-                playerY = playerY,
-                playerVy = playerVy,
-                pitch = pitch,
-                gear = gear,
-                rpm = rpm,
-                shiftFlash = shiftFlash,
-                tireSlip = tireSlip,
-                drafting = drafting,
-                isScrapingRail = isScrapingRail,
-                roadSlope = roadSlope,
-                suspOffset = suspOffset,
-                gripLoad = gripLoad,
-                surfaceGrip = surfaceGrip,
-                dragForceG = dragForceG,
-                inTunnel = effInTunnel,
-                onBridge = effOnBridge,
-                wobbleAmp = wobbleAmp,
-                playerHp = hp,
-                nitroFuel = nitroFuel,
-                driftCharge = driftCharge,
-                isNitroActive = isNitro,
-                isBraking = effectiveBrake,
-                offRoad = offRoad,
-                crashTimer = crashTimer,
-                crashSpin = crashSpin,
-                attackAnim = attackAnim,
-                raceTimeSec = raceTime,
-                position = position,
-                raceTakedowns = raceTakedowns,
-                raceNearMisses = raceNearMisses,
-                raceCashEarned = raceCash,
-                totalTakedowns = totalTakedowns,
-                topSpeedEver = topSpeedEver,
-                copHeat = copHeat,
-                bustMeter = bustMeter,
-                sirenActive = copHeat > 0.25f,
-                shakeAmp = shakeAmp,
-                flashAlpha = flashAlpha,
-                flashColor = flashColor,
-                skyOffset = skyOffset,
-                comboCount = comboCount,
-                comboTimer = comboTimer,
-                eventBanner = activeBanner,
-                eventBannerSub = activeBannerSub,
-                rivals = simRivals.toList(),
-                traffic = simTraffic.toList(),
-                hazards = simHazards.toList(),
-                nitroPickups = simPickups.toList(),
-                bulletTracers = simTracers.toList(),
-                sparks = sparksSnap ?: it.sparks,
-                popups = popupsSnap ?: it.popups,
-                closestLeftRival = closestL,
-                closestRightRival = closestR,
-                activeCoincidence = activeCoincidence,
-                oddsMultiplier = oddsMultiplier,
-                gunfireAlertTimer = gunfireAlertTimer,
-                muzzleFlashAlpha = muzzleFlashAlpha,
-                muzzleFlashX = muzzleFlashX,
-                muzzleFlashY = muzzleFlashY,
-                countdownTimer = countdownTimer,
-                threatLeft = threatLeft,
-                threatRight = threatRight,
-                upcomingHazardLabel = upcomingHazardLabel,
-                upcomingHazardDistM = if (upcomingHazardLabel != null) upcomingHazardDist.toInt() else 0,
-                upcomingHazardColor = upcomingHazardColor,
-                lightningFlash = lightningFlash,
-                waterSplashTimer = waterSplashTimer,
-                heatStars = curHeatStars,
-                speedTrapsHit = speedTrapsHit,
-                slowMoTimer = slowMoTimer,
-                invulnTimer = invulnTimer,
-                steerButtonDir = steerBtnInput,
-                joystickDeflectionX = joystickInputX,
-                joystickDeflectionY = joystickInputY,
-                sharpCurveAhead = sharpCurveAhead,
-                chopperSearchX = chopperSearchX,
-                radioCallout = radioCallout,
-                gapToNextM = gapToNextM,
-                pbDeltaSec = if (it.pbTimeSec > 0f && curTrack.lengthMeters > 0f) {
-                    val expectedTime = it.pbTimeSec * (playerZ / curTrack.lengthMeters).coerceIn(0f, 1.2f)
-                    if (playerZ > 150f) raceTime - expectedTime else null
-                } else null,
-                killFeed = if (latestKillFeedEntry != null) (listOf(latestKillFeedEntry) + it.killFeed).take(3) else it.killFeed,
-                activeBranch = activeBranch,
-                activeForkIndex = activeForkIndex,
-                upcomingFork = upcomingFork,
-                aimedBranch = aimedBranch,
-                shortcutsTaken = shortcutsTaken
-            )
+        val curHud = _state.value
+        val nextState = liveRenderState.copy(
+            screen = curHud.screen,
+            overlay = curHud.overlay,
+            controlConfig = curHud.controlConfig,
+            cameraView = curHud.cameraView,
+            showMap = curHud.showMap,
+            calmMode = curHud.calmMode,
+            graphicsQuality = curHud.graphicsQuality,
+            difficulty = curHud.difficulty,
+            soundEnabled = curHud.soundEnabled,
+            engineEnabled = curHud.engineEnabled,
+            musicEnabled = curHud.musicEnabled,
+            sfxVolume = curHud.sfxVolume,
+            engineVolume = curHud.engineVolume,
+            musicVolume = curHud.musicVolume,
+            hapticsEnabled = curHud.hapticsEnabled,
+            hapticIntensity = curHud.hapticIntensity,
+            playerX = playerX,
+            playerZ = playerZ,
+            playerSpeed = speed,
+            playerLean = lean,
+            leanDeg = lean * 46f,
+            playerY = playerY,
+            playerVy = playerVy,
+            pitch = pitch,
+            gear = gear,
+            rpm = rpm,
+            shiftFlash = shiftFlash,
+            tireSlip = tireSlip,
+            drafting = drafting,
+            isScrapingRail = isScrapingRail,
+            roadSlope = roadSlope,
+            suspOffset = suspOffset,
+            gripLoad = gripLoad,
+            surfaceGrip = surfaceGrip,
+            dragForceG = dragForceG,
+            inTunnel = effInTunnel,
+            onBridge = effOnBridge,
+            wobbleAmp = wobbleAmp,
+            playerHp = hp,
+            nitroFuel = nitroFuel,
+            driftCharge = driftCharge,
+            isNitroActive = isNitro,
+            isGasActive = effectiveGas,
+            isBraking = effectiveBrake,
+            offRoad = offRoad,
+            crashTimer = crashTimer,
+            crashSpin = crashSpin,
+            attackAnim = attackAnim,
+            raceTimeSec = raceTime,
+            position = 1,
+            raceTakedowns = raceTakedowns,
+            raceNearMisses = raceNearMisses,
+            raceCashEarned = raceCash,
+            totalTakedowns = totalTakedowns,
+            topSpeedEver = topSpeedEver,
+            copHeat = copHeat,
+            bustMeter = bustMeter,
+            sirenActive = heatLevel > 0,
+            shakeAmp = shakeAmp,
+            flashAlpha = flashAlpha,
+            flashColor = flashColor,
+            hitSideFlash = hitSideFlash,
+            impactRollOffset = impactRollOffset,
+            impactBlurAmt = impactBlurAmt,
+            healFlashAlpha = healFlashAlpha,
+            skyOffset = skyOffset,
+            comboCount = comboCount,
+            comboTimer = comboTimer,
+            eventBanner = activeBanner,
+            eventBannerSub = activeBannerSub,
+            rivals = if (simRivals.isEmpty()) (if (s.rivals.isEmpty()) s.rivals else emptyList()) else simRivals.toList(),
+            traffic = trafficSnap,
+            hazards = if (simHazards.isEmpty()) (if (s.hazards.isEmpty()) s.hazards else emptyList()) else simHazards.toList(),
+            nitroPickups = if (pickupsDirty) {
+                pickupsDirty = false
+                (if (simPickups.isEmpty()) emptyList() else simPickups.toList()).also { cachedPickupsSnap = it }
+            } else cachedPickupsSnap,
+            bulletTracers = if (simTracers.isEmpty()) (if (s.bulletTracers.isEmpty()) s.bulletTracers else emptyList()) else simTracers.toList(),
+            sparks = sparksSnap ?: s.sparks,
+            popups = popupsSnap ?: s.popups,
+            closestLeftRival = null,
+            closestRightRival = null,
+            activeCoincidence = activeCoincidence,
+            oddsMultiplier = oddsMultiplier,
+            gunfireAlertTimer = gunfireAlertTimer,
+            muzzleFlashAlpha = muzzleFlashAlpha,
+            muzzleFlashX = muzzleFlashX,
+            muzzleFlashY = muzzleFlashY,
+            countdownTimer = countdownTimer,
+            threatLeft = 0f,
+            threatRight = 0f,
+            upcomingHazardLabel = upcomingHazardLabel,
+            upcomingHazardDistM = if (upcomingHazardLabel != null) upcomingHazardDist.toInt() else 0,
+            upcomingHazardColor = upcomingHazardColor,
+            lightningFlash = lightningFlash,
+            waterSplashTimer = waterSplashTimer,
+            heatStars = curHeatStars,
+            speedTrapsHit = speedTrapsHit,
+            slowMoTimer = slowMoTimer,
+            invulnTimer = invulnTimer,
+            steerButtonDir = steerBtnInput,
+            joystickDeflectionX = joystickInputX,
+            joystickDeflectionY = joystickInputY,
+            sharpCurveAhead = sharpCurveAhead,
+            chopperSearchX = 0f,
+            radioCallout = radioCallout,
+            gapToNextM = 0,
+            pbDeltaSec = null,
+            activeBranch = activeBranch,
+            activeForkIndex = activeForkIndex,
+            upcomingFork = upcomingFork,
+            aimedBranch = aimedBranch,
+            shortcutsTaken = shortcutsTaken,
+            signalTrap = SignalTrapTelemetry(
+                activeSignal = activeSignal,
+                signalBlinkOn = signalBlinkOn,
+                exitObjective = exitObjective,
+                exitDistanceM = exitDistM,
+                activeBlockerCount = activeBlockersNow,
+                baitedCount = baitedCount,
+                exitsCleared = exitsCleared,
+                exitsMissed = exitsMissed,
+                reactionPip = reactionPip,
+                exitStamp = exitStamp,
+                lastSideCue = lastSignalSideCue
+            ),
+            currentLap = currentLap,
+            totalLaps = totalLaps,
+            endlessMode = endlessMode,
+            lapTimeSec = liveLapTimeSec,
+            bestLapSec = bestLapSec,
+            sectorIndex = sectorIndex,
+            totalDistanceM = playerZ,
+            navCurvePreview = cachedNavCurvePreview,
+            navInstruction = navInstruction,
+            navDistanceM = navDistanceM,
+            isRerouting = rerouteTimer > 0f,
+            rerouteTimer = rerouteTimer,
+            damageFlashAlpha = damageFlashAlpha,
+            wreckSlowMo = wreckSlowMo,
+            bustedSlowMo = bustedSlowMo,
+            heatLevel = heatLevel,
+            maxHeatReached = maxHeatReached,
+            policeUnits = policeSnap,
+            bestSpeedThisRaceMph = raceTopSpeedMph.coerceAtLeast(speed.toInt()),
+            stealthGraceSec = stealthGraceTimer,
+            draftingHeavyTruck = draftingHeavyTruck,
+            draftCharge = draftCharge,
+            rearPoliceAlertM = rearPoliceAlertM,
+            upcomingTurnLabel = upcomingTurnLabel,
+            oilSlipTimer = oilSlipTimer
+        )
+        // Always update 60 Hz OpenGL render state immediately
+        liveRenderState = nextState
+
+        // Throttle Compose HUD StateFlow emissions to ~20 Hz (50ms) unless an immediate cue occurred
+        val nowNs = System.nanoTime()
+        val totalExitsNow = exitsCleared + exitsMissed
+        val criticalChange = activeSignal != prevHudSignal ||
+            activeBlockersNow != prevHudBlockers ||
+            totalExitsNow != prevHudExitsCount ||
+            heatLevel != s.heatLevel ||
+            wreckSlowMo != s.wreckSlowMo ||
+            bustedSlowMo != s.bustedSlowMo ||
+            sparksSnap != null ||
+            popupsSnap != null ||
+            (countdownTimer <= 0f && s.countdownTimer > 0f) ||
+            shakeAmp > s.shakeAmp + 0.08f ||
+            lastHudEmitNs == 0L
+        if (criticalChange || (nowNs - lastHudEmitNs) >= GameConstants.HUD_EMIT_INTERVAL_NS) {
+            lastHudEmitNs = nowNs
+            prevHudSignal = activeSignal
+            prevHudBlockers = activeBlockersNow
+            prevHudExitsCount = totalExitsNow
+            _state.update { cur ->
+                if (cur.screen != RashScreen.RACE || cur.overlay != RashOverlay.None) {
+                    cur
+                } else {
+                    nextState.copy(
+                        screen = cur.screen,
+                        overlay = cur.overlay,
+                        controlConfig = cur.controlConfig,
+                        cameraView = cur.cameraView,
+                        showMap = cur.showMap,
+                        calmMode = cur.calmMode,
+                        graphicsQuality = cur.graphicsQuality,
+                        difficulty = cur.difficulty,
+                        soundEnabled = cur.soundEnabled,
+                        engineEnabled = cur.engineEnabled,
+                        musicEnabled = cur.musicEnabled,
+                        sfxVolume = cur.sfxVolume,
+                        engineVolume = cur.engineVolume,
+                        musicVolume = cur.musicVolume,
+                        hapticsEnabled = cur.hapticsEnabled,
+                        hapticIntensity = cur.hapticIntensity
+                    )
+                }
+            }
         }
     }
 
@@ -1842,57 +2166,39 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun spawnNitroPickup(zPos: Float, diff: RashDifficulty) {
-        val safeZ = zPos.coerceAtMost((curTrack.lengthMeters - 65f).coerceAtLeast(100f))
-        if (simPickups.any { abs(it.z - safeZ) < 28f }) return
-        val fork = simForks.firstOrNull { safeZ >= (it.commitZ + 12f) && safeZ <= (it.endZ - 24f) }
-        val branch = if (fork != null) {
-            if (activeBranch != RouteBranch.MAIN) activeBranch else if (Random.nextBoolean()) RouteBranch.LEFT else RouteBranch.RIGHT
-        } else RouteBranch.MAIN
-        val fuelVal = when (diff) {
-            RashDifficulty.CHILL -> 0.42f
-            RashDifficulty.STREET -> 0.36f
-            RashDifficulty.OVERDRIVE -> 0.32f
-            RashDifficulty.CYBER -> 0.28f
-            RashDifficulty.NIGHTMARE -> 0.25f
+        RashTrackSpawner.tryCreatePickup(
+            zPos = zPos,
+            trackLength = curTrack.lengthMeters,
+            forks = simForks,
+            activeBranch = activeBranch,
+            existingPickups = simPickups,
+            diff = diff,
+            kind = PickupKind.NITRO,
+            id = nextPickupId++
+        )?.let {
+            simPickups.add(it)
+            pickupsDirty = true
         }
-        val lanes = floatArrayOf(-0.62f, -0.22f, 0.22f, 0.62f)
-        val laneX = lanes[Random.nextInt(lanes.size)]
-        simPickups.add(
-            NitroPickup(
-                id = nextPickupId++,
-                x = laneX,
-                z = safeZ,
-                branch = branch,
-                fuelValue = fuelVal
-            )
-        )
     }
 
-    private fun rollCoincidenceEvent(diff: RashDifficulty): CoincidenceEvent {
-        // Weighted probability roll matching each event's advertised oddsPct!
-        val pool = CoincidenceKind.entries
-        val totalW = pool.sumOf { it.oddsPct }
-        var roll = Random.nextInt(totalW)
-        var picked = pool.first()
-        for (k in pool) {
-            roll -= k.oddsPct
-            if (roll < 0) {
-                picked = k
-                break
-            }
+    private fun spawnHealthPickup(zPos: Float, diff: RashDifficulty) {
+        RashTrackSpawner.tryCreatePickup(
+            zPos = zPos,
+            trackLength = curTrack.lengthMeters,
+            forks = simForks,
+            activeBranch = activeBranch,
+            existingPickups = simPickups,
+            diff = diff,
+            kind = PickupKind.HEALTH,
+            id = nextPickupId++
+        )?.let {
+            simPickups.add(it)
+            pickupsDirty = true
         }
-        val dur = picked.durationSec + (if (diff.tier >= 3 && picked == CoincidenceKind.COP_AMBUSH) 2.0f else 0f)
-        return CoincidenceEvent(
-            id = nextFxId++,
-            kind = picked,
-            label = picked.shortLabel,
-            oddsPct = picked.oddsPct,
-            timeLeft = dur,
-            maxTime = dur,
-            cashMult = picked.cashMult,
-            accent = picked.accent
-        )
     }
+
+    private fun rollCoincidenceEvent(diff: RashDifficulty): CoincidenceEvent =
+        RashTrackSpawner.rollCoincidenceEvent(id = nextFxId++, diff = diff)
 
     private fun emitSparks(x: Float, y: Float, count: Int, color: Color) {
         if (simSparks.size > 60) return
@@ -1927,86 +2233,26 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun spawnTraffic(playerZ: Float, diff: RashDifficulty = _state.value.difficulty): Boolean {
-        val maxCars = (9f * diff.trafficMult).toInt().coerceIn(6, 13)
-        if (simTraffic.size > maxCars) return false
-        val spawnZ = playerZ + 300f + Random.nextFloat() * 140f
-        val spawnFork = simForks.firstOrNull { spawnZ >= (it.commitZ + 14f) && spawnZ <= (it.endZ - 24f) }
-        val spawnBranch = if (spawnFork != null) {
-            if (activeBranch != RouteBranch.MAIN && Random.nextFloat() < 0.72f) activeBranch
-            else if (Random.nextBoolean()) RouteBranch.LEFT else RouteBranch.RIGHT
-        } else {
-            RouteBranch.MAIN
-        }
-        // Never spawn an unavoidable traffic wall directly across a hazard on the same branch!
-        if (simHazards.any { hz ->
-                (hz.branch == RouteBranch.MAIN || spawnBranch == RouteBranch.MAIN || hz.branch == spawnBranch) &&
-                    abs(hz.z - spawnZ) < 34f &&
-                    hz.kind in BLOCKING_HAZARDS
-            }
-        ) {
-            return false
-        }
-        // Keep generous spacing from neighboring cars on the same branch so at least one clean lane is always open
-        if (simTraffic.any { t ->
-                (t.branch == RouteBranch.MAIN || spawnBranch == RouteBranch.MAIN || t.branch == spawnBranch) &&
-                    abs(t.z - spawnZ) < 42f
-            }
-        ) {
-            return false
-        }
-        val maxSameWayStreak = 2
-        val maxOncomingStreak = 3
-        val oncoming = when {
-            trafficSameWayStreak >= maxSameWayStreak -> true
-            trafficOncomingStreak >= maxOncomingStreak -> false
-            else -> Random.nextFloat() < 0.50f
-        }
-        val isLht = curTrack.isLeftHandTraffic
-        // LHT (India, Japan, UK, Australia, HK, etc.): drive LEFT (-x), oncoming approaches RIGHT (+x).
-        // RHT (USA, Europe, Mainland China, S. America, etc.): drive RIGHT (+x), oncoming approaches LEFT (-x).
-        val laneX = if (oncoming) {
-            if (isLht) {
-                if (Random.nextBoolean()) 0.24f else 0.64f
-            } else {
-                if (Random.nextBoolean()) -0.64f else -0.24f
-            }
-        } else {
-            if (isLht) {
-                if (Random.nextBoolean()) -0.64f else -0.24f
-            } else {
-                if (Random.nextBoolean()) 0.24f else 0.64f
-            }
-        }
-        val isUrbanTrack = curTrack.isUrban
-        val kind = if (isUrbanTrack && Random.nextFloat() < 0.48f) {
-            if (Random.nextBoolean()) TrafficKind.TAXI else TrafficKind.POLICE
-        } else {
-            TrafficKind.entries[Random.nextInt(TrafficKind.entries.size)]
-        }
-        val carColor = when (kind) {
-            TrafficKind.TAXI -> Color(0xFFF7B71D) // NYC Taxi Yellow
-            TrafficKind.POLICE -> Color(0xFF14171E) // Police Cruiser Jet Black
-            else -> TRAFFIC_PALETTE[Random.nextInt(TRAFFIC_PALETTE.size)]
-        }
-        if (oncoming) {
+        val car = RashTrackSpawner.tryCreateTrafficCar(
+            playerZ = playerZ,
+            track = curTrack,
+            forks = simForks,
+            activeBranch = activeBranch,
+            existingTraffic = simTraffic,
+            existingHazards = simHazards,
+            diff = diff,
+            oncomingStreak = trafficOncomingStreak,
+            sameWayStreak = trafficSameWayStreak,
+            id = nextTrafficId++
+        ) ?: return false
+        if (car.oncoming) {
             trafficOncomingStreak++
             trafficSameWayStreak = 0
         } else {
             trafficSameWayStreak++
             trafficOncomingStreak = 0
         }
-        simTraffic.add(
-            TrafficCar(
-                id = nextTrafficId++,
-                x = laneX,
-                z = spawnZ,
-                speed = if (oncoming) -(44f + Random.nextFloat() * 18f) else (48f + Random.nextFloat() * 22f),
-                oncoming = oncoming,
-                kind = kind,
-                color = carColor,
-                branch = spawnBranch
-            )
-        )
+        simTraffic.add(car)
         return true
     }
 
@@ -2034,60 +2280,19 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val bossDefeated = RashCatalog.isBossTrack(curTrack.index) && place == 1
         val bossBonus = if (bossDefeated) 250 else 0
 
-        // Update daily bounty progress & reward once per day
         val curS = _state.value
-        val dayKey = currentDayKey()
-        val bountySpec = dailyBountyForDay(dayKey)
-        val bountyDelta = when (abs(dayKey) % 3) {
-            0 -> takedowns
-            1 -> nearMisses
-            else -> if (place in 1..3) 1 else 0
-        }
-        val wasDone = curS.dailyBountyDone
-        val nextProg = (curS.dailyBountyProgress + bountyDelta).coerceAtMost(bountySpec.second)
-        val nowDone = wasDone || nextProg >= bountySpec.second
-        val bountyBonus = if (!wasDone && nowDone) bountySpec.third else 0
-
         val prize = (basePrize * op.cashMult * curS.difficulty.payoutMult).toInt() + streakBonus + bossBonus
-        val illegalBonus = if (raceIsIllegal) ((prize + combatCash) * 0.35f).toInt() else 0
-        val totalEarned = prize + combatCash + bountyBonus + illegalBonus
+        val totalEarned = prize + combatCash
         val newCash = _state.value.cash + totalEarned
-        val prevBestPlace = prefs.getInt("tr_place_${curTrack.index}", 0)
-        val prevBestTime = prefs.getFloat("tr_time_${curTrack.index}", 0f)
-        val isNewBestTime = prevBestTime == 0f || raceTime < prevBestTime
-        val edit = prefs.edit()
-        if (prevBestPlace == 0 || place < prevBestPlace) {
-            edit.putInt("tr_place_${curTrack.index}", place)
-        }
-        if (isNewBestTime) {
-            edit.putFloat("tr_time_${curTrack.index}", raceTime)
-        }
-        edit.putInt("win_streak", nextStreak)
-            .putInt("bounty_day", dayKey)
-            .putInt("bounty_prog", nextProg)
-            .putBoolean("bounty_done", nowDone)
-            .apply()
+        val beatExistingBestTime = prefsRepo.saveRaceResult(curTrack.index, place, raceTime, nextStreak)
         sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
-        sfx.playRashFinish()
+        sfx.playVictoryClosure(place = place, isBossDefeated = bossDefeated, isNewBest = beatExistingBestTime)
         music.intensity = MusicIntensity.MENU
         music.slowMo = false
 
         val updatedRecords = loadTrackRecords()
         val prevProfile = curS.riderProfile
-        val wasConfiscated = prevProfile.licenseStatus == RashLicenseStatus.CONFISCATED
-        val nextPoints = prevProfile.licensePoints + racePenaltyPoints
-        val nextStatus = RashStoryline.statusForPoints(nextPoints, alreadyConfiscated = wasConfiscated)
-        val justConfiscated = !wasConfiscated && nextStatus == RashLicenseStatus.CONFISCATED
         val nextWins = prevProfile.totalWins + if (place == 1) 1 else 0
-        val unlockedCount = updatedRecords.values.count { it.unlocked }
-        val nextChapter = RashStoryline.computeChapterNumber(unlockedCount, nextWins, totalTakedowns)
-            .coerceAtLeast(prevProfile.storyChapter)
-
-        val logLine = buildString {
-            append(if (raceIsIllegal) "ILLEGAL " else "RACE ")
-            append("P$place • ${curTrack.name} • +$${totalEarned}")
-            if (justConfiscated) append(" • LIC CONFISCATED")
-        }
         val nextProfile = prevProfile.copy(
             totalRaces = prevProfile.totalRaces + 1,
             totalWins = nextWins,
@@ -2095,23 +2300,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             totalHitsLanded = prevProfile.totalHitsLanded + raceHitsLanded,
             totalNearMisses = prevProfile.totalNearMisses + nearMisses,
             totalShortcuts = prevProfile.totalShortcuts + shortcutsTaken,
-            illegalRacesRun = prevProfile.illegalRacesRun + if (raceIsIllegal) 1 else 0,
-            illegalRacesWon = prevProfile.illegalRacesWon + if (raceIsIllegal && place in 1..3) 1 else 0,
-            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + totalEarned,
-            licensePoints = nextPoints,
-            licenseStatus = nextStatus,
-            storyChapter = nextChapter,
-            recentActivityLog = (listOf(logLine) + prevProfile.recentActivityLog).take(10)
+            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + totalEarned
         )
         persistRiderProfile(nextProfile)
 
-        val dispatch = RashStoryline.finishDispatch(
-            place = place,
-            isIllegal = raceIsIllegal,
-            bossDefeated = bossDefeated,
-            licenseJustConfiscated = justConfiscated,
-            track = curTrack
-        )
         val breakdown = RaceStatsBreakdown(
             place = place,
             totalRacers = curTrack.rivalCount + 1,
@@ -2122,17 +2314,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             nearMisses = nearMisses,
             shortcutsTaken = shortcutsTaken,
             speedTrapsHit = speedTrapsHit,
-            copsHit = raceCopsHit,
-            signalsJumped = raceSignalsJumped,
-            penaltyPointsAdded = racePenaltyPoints,
-            entryFeePaid = raceEntryFeePaid,
-            bailOrFinePaid = 0,
-            illegalBonusCash = illegalBonus,
-            wasIllegalRace = raceIsIllegal,
-            licenseStatusAfter = nextStatus,
-            licensePointsAfter = nextPoints,
-            licenseJustConfiscated = justConfiscated,
-            storyDispatch = dispatch
+            copsHit = raceCopsHit
         )
 
         _state.update {
@@ -2141,11 +2323,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 totalTakedowns = totalTakedowns,
                 topSpeedEver = topSpeedEver,
                 winStreak = nextStreak,
-                dailyBountyTitle = bountySpec.first,
-                dailyBountyTarget = bountySpec.second,
-                dailyBountyReward = bountySpec.third,
-                dailyBountyProgress = nextProg,
-                dailyBountyDone = nowDone,
                 trackRecords = updatedRecords,
                 riderProfile = nextProfile,
                 overlay = RashOverlay.RaceFinish(
@@ -2156,14 +2333,18 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     raceTimeSec = raceTime,
                     takedowns = takedowns,
                     nearMisses = nearMisses,
-                    prizeCash = prize + illegalBonus,
+                    prizeCash = prize,
                     combatCash = combatCash,
                     totalCashEarned = totalEarned,
                     hasNextTrack = curTrack.index < RashCatalog.tracks.lastIndex && place <= 3,
-                    newBestTime = isNewBestTime && prevBestTime > 0f,
+                    newBestTime = beatExistingBestTime,
                     bossDefeated = bossDefeated,
-                    dailyBountyBonus = bountyBonus,
-                    stats = breakdown
+                    stats = breakdown,
+                    lapsCompleted = totalLaps,
+                    bestLapSec = bestLapSec,
+                    totalDistanceM = liveRenderState.totalDistanceM,
+                    heatReached = maxHeatReached,
+                    isEndlessEligible = true
                 )
             )
         }
@@ -2172,89 +2353,60 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun finishFail(reason: String, combatCash: Int) {
         val curS = _state.value
+        val liveS = liveRenderState
         val prevProfile = curS.riderProfile
         val isBusted = reason == "BUSTED"
-        val wasConfiscated = prevProfile.licenseStatus == RashLicenseStatus.CONFISCATED
         val kept = combatCash / 2
-        val rawBail = if (isBusted) RashStoryline.bailFineCash(curTrack) else 0
-        val availableBeforeBail = (curS.cash + kept).coerceAtLeast(0)
-        val actualBail = if (isBusted) min(rawBail, availableBeforeBail) else 0
-        val newCash = (availableBeforeBail - actualBail).coerceAtLeast(0)
+        val newCash = (curS.cash + kept).coerceAtLeast(0)
 
-        val extraBustPoints = if (isBusted) 4 else 0
-        val nextPoints = if (isBusted) {
-            max(prevProfile.licensePoints + racePenaltyPoints + extraBustPoints, RashStoryline.CONFISCATE_THRESHOLD)
-        } else {
-            prevProfile.licensePoints + racePenaltyPoints
-        }
-        val nextStatus = RashStoryline.statusForPoints(nextPoints, alreadyConfiscated = wasConfiscated || isBusted)
-        val justConfiscated = !wasConfiscated && nextStatus == RashLicenseStatus.CONFISCATED
-
-        val logLine = if (isBusted) {
-            "BUSTED • ${curTrack.name} • -$${actualBail} BAIL • LIC ${nextStatus.badge}"
-        } else {
-            "WRECKED • ${curTrack.name} • +$${kept} SALVAGE"
-        }
         val nextProfile = prevProfile.copy(
             totalRaces = prevProfile.totalRaces + 1,
             totalWrecks = prevProfile.totalWrecks + if (!isBusted) 1 else 0,
             totalArrests = prevProfile.totalArrests + if (isBusted) 1 else 0,
             totalHitsLanded = prevProfile.totalHitsLanded + raceHitsLanded,
-            totalNearMisses = prevProfile.totalNearMisses + curS.raceNearMisses,
+            totalNearMisses = prevProfile.totalNearMisses + liveS.raceNearMisses,
             totalShortcuts = prevProfile.totalShortcuts + shortcutsTaken,
-            illegalRacesRun = prevProfile.illegalRacesRun + if (raceIsIllegal) 1 else 0,
-            totalBailPaid = prevProfile.totalBailPaid + actualBail,
-            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + kept,
-            licensePoints = nextPoints,
-            licenseStatus = nextStatus,
-            recentActivityLog = (listOf(logLine) + prevProfile.recentActivityLog).take(10)
+            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + kept
         )
         persistRiderProfile(nextProfile)
 
-        val dispatch = RashStoryline.failDispatch(
-            reason = reason,
-            isIllegal = raceIsIllegal,
-            licenseJustConfiscated = justConfiscated,
-            track = curTrack
-        )
         val breakdown = RaceStatsBreakdown(
             place = 0,
             totalRacers = curTrack.rivalCount + 1,
-            durationSec = curS.raceTimeSec,
-            topSpeedMph = raceTopSpeedMph.coerceAtLeast(curS.playerSpeed.toInt()),
+            durationSec = liveS.raceTimeSec,
+            topSpeedMph = raceTopSpeedMph.coerceAtLeast(liveS.playerSpeed.toInt()),
             hitsLanded = raceHitsLanded,
-            takedowns = curS.raceTakedowns,
-            nearMisses = curS.raceNearMisses,
+            takedowns = liveS.raceTakedowns,
+            nearMisses = liveS.raceNearMisses,
             shortcutsTaken = shortcutsTaken,
             speedTrapsHit = speedTrapsHit,
-            copsHit = raceCopsHit,
-            signalsJumped = raceSignalsJumped,
-            penaltyPointsAdded = racePenaltyPoints + extraBustPoints,
-            entryFeePaid = raceEntryFeePaid,
-            bailOrFinePaid = actualBail,
-            illegalBonusCash = 0,
-            wasIllegalRace = raceIsIllegal,
-            licenseStatusAfter = nextStatus,
-            licensePointsAfter = nextPoints,
-            licenseJustConfiscated = justConfiscated,
-            storyDispatch = dispatch
+            copsHit = raceCopsHit
         )
 
         sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
         music.intensity = MusicIntensity.MENU
         music.slowMo = false
-        if (isBusted) sfx.playRashSiren() else sfx.playRashCrash()
+        if (isBusted && !bustedSlowMo) sfx.playBustedClosure() else if (!isBusted && !wreckSlowMo) sfx.playWreckedClosure()
+        wreckSlowMo = false
+        bustedSlowMo = false
         _state.update {
             it.copy(
                 cash = newCash,
                 riderProfile = nextProfile,
+                wreckSlowMo = false,
+                bustedSlowMo = false,
                 overlay = RashOverlay.RaceFail(
                     trackName = curTrack.name,
                     reason = reason,
-                    progressPct = (it.progress * 100f).toInt().coerceIn(0, 99),
-                    takedowns = it.raceTakedowns,
+                    progressPct = (liveS.progress * 100f).toInt().coerceIn(0, 99),
+                    takedowns = liveS.raceTakedowns,
                     cashKept = kept,
-                    stats = breakdown
+                    stats = breakdown,
+                    lapsCompleted = (currentLap - 1).coerceAtLeast(0),
+                    totalLaps = totalLaps,
+                    totalDistanceM = liveS.totalDistanceM,
+                    bestSpeedMph = raceTopSpeedMph.coerceAtLeast(liveS.playerSpeed.toInt()),
+                    heatReached = maxHeatReached
                 )
             )
         }
@@ -2263,16 +2415,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Player Controls ---
 
-    internal fun applySteerResponseCurve(raw: Float, deadzone: Float, sensitivity: Float): Float {
-        val sign = if (raw < 0f) -1f else 1f
-        val mag = abs(raw).coerceIn(0f, 1f)
-        val dz = deadzone.coerceIn(0f, 0.25f)
-        if (mag <= dz) return 0f
-        val remapped = ((mag - dz) / (1f - dz).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
-        // Smooth linear+quadratic expo curve: surgical center precision + sharp outer lock
-        val shaped = 0.55f * remapped + 0.45f * remapped * remapped
-        return (sign * shaped * sensitivity.coerceIn(0.60f, 1.65f)).coerceIn(-1f, 1f)
-    }
+    internal fun applySteerResponseCurve(raw: Float, deadzone: Float, sensitivity: Float): Float =
+        RashControlPresets.applySteerResponseCurve(raw, deadzone, sensitivity)
 
     fun onSteerDrag(normalizedOffset: Float) {
         if (!_state.value.controlConfig.roadDragEnabled) return
@@ -2341,6 +2485,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         nitroHeld = active
     }
 
+    fun setGas(active: Boolean) {
+        gasHeld = active
+    }
+
     fun setBrake(active: Boolean) {
         brakeHeld = active
     }
@@ -2383,30 +2531,45 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        val activeBike = RashCatalog.bikeById(s.playerBikeId)
+        val massStability = (230f / activeBike.massKg.coerceIn(18f, 2600f)).coerceIn(0.36f, 1.42f)
+
         if (targetIdx >= 0) {
             val r = simRivals[targetIdx]
             val op = RashCatalog.operatorById(s.selectedOperatorId)
-            val activeBike = RashCatalog.bikeById(s.playerBikeId)
+            val targetWeight = if (r.isCop || r.isBoss) 1.32f else 1.0f
             val dmg = ((if (isKick) 22 else weapon.damage) * op.meleeMult * (0.85f + activeBike.ramPower * 0.18f)).toInt()
-            val knock = (if (isKick) 1.65f else weapon.knockback * 1.35f) * activeBike.ramPower
+            val knock = (if (isKick) 1.75f else weapon.knockback * 1.42f) * activeBike.ramPower
             val newHp = (r.hp - dmg).coerceAtLeast(0)
             val newVx = r.vx + side * knock
-            // Newton's 3rd law recoil kickback against the player bike!
-            lateralVel -= side * (if (isKick) 0.48f else 0.25f)
+            // Realistic Newton's 3rd-law directional counter-impulse, lean kick, camera roll jolt & speed cost
+            val weaponRecoil = when {
+                isKick -> 0.88f
+                weapon == RashWeapon.PIPE -> 0.62f
+                weapon == RashWeapon.CHAIN -> 0.44f
+                else -> 0.38f
+            }
+            val recoilImpulse = weaponRecoil * massStability * targetWeight
+            lateralVel -= side * recoilImpulse
+            leanVel -= side * (if (isKick) 1.38f else 0.90f) * massStability
+            impactRollVel -= side * (if (isKick) 14.5f else 9.5f) * massStability
+            impactBlurAmt = max(impactBlurAmt, if (isKick) 0.24f else 0.16f)
+            wobbleAmp = max(wobbleAmp, if (isKick) 0.20f else 0.12f)
+            val speedLossFrac = if (isKick) 0.965f else 0.980f
+            val postAttackSpeed = (s.playerSpeed * speedLossFrac).coerceAtLeast(0f)
+            val shiftedPlayerX = (s.playerX - side * (if (isKick) 0.045f else 0.024f) * massStability).coerceIn(-1.28f, 1.28f)
             val copAlert = if (r.isCop) 1.0f else min(1f, s.copHeat + curTrack.copAggressive * 0.38f)
             raceHitsLanded++
             if (r.isCop) {
                 raceCopsHit++
-                racePenaltyPoints += if (newHp <= 0) 5 else 3
-            } else if (newHp <= 0 && s.copHeat > 0.25f) {
-                racePenaltyPoints += 1
             }
 
+            val strikePan = ((r.x - s.playerX) * 1.4f).coerceIn(-0.90f, 0.90f)
             when {
-                isKick -> sfx.playRashKick()
-                weapon == RashWeapon.CHAIN -> sfx.playRashChainClang()
-                weapon == RashWeapon.PIPE -> sfx.playRashPipeSmash()
-                else -> sfx.playRashPunch()
+                isKick -> sfx.playRashKick(pan = strikePan)
+                weapon == RashWeapon.CHAIN -> sfx.playRashChainClang(pan = strikePan)
+                weapon == RashWeapon.PIPE -> sfx.playRashPipeSmash(pan = strikePan)
+                else -> sfx.playRashPunch(pan = strikePan)
             }
 
             emitSparks(0.5f + (r.x - s.playerX) * 0.34f, 0.66f, if (newHp <= 0) 20 else 11, weapon.accent)
@@ -2425,21 +2588,22 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     hitStopTimer = 0.055f
                     slowMoTimer = 0.72f
                 }
-                sfx.playRashTakedown()
-                val verb = if (isKick) "BOOT" else weapon.displayName
-                val entry = "${op.callsign} KNOCKED ${r.name} • $verb"
+                impactBlurAmt = max(impactBlurAmt, 0.36f)
+                impactFlashAlpha = max(impactFlashAlpha, 0.16f)
+                impactFlashColor = weapon.accent
+                sfx.playRashTakedown(pan = strikePan)
+                val verb = if (isKick) "KO" else weapon.displayName
+                val entry = "${r.name} • $verb"
                 pushBanner(
-                    when {
-                        r.isBoss -> "BOSS DOWN!"
-                        nextCombo >= 2 -> "${nextCombo}× ELIMINATED!"
-                        else -> "ELIMINATED!"
-                    },
-                    "${r.name} +$$totalBounty",
+                    if (nextCombo >= 2) "${nextCombo}× KO" else "KO!",
+                    "+$$totalBounty",
                     if (r.isBoss) Color(0xFFFFD166) else Color(0xFFFFB74D),
-                    1.3f
+                    1.15f
                 )
                 _state.update {
                     it.copy(
+                        playerX = shiftedPlayerX,
+                        playerSpeed = postAttackSpeed,
                         attackAnim = 1f,
                         attackSide = side,
                         attackIsKick = isKick,
@@ -2450,6 +2614,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         comboTimer = 4.5f,
                         copHeat = copAlert,
                         shakeAmp = 0.62f,
+                        impactRollOffset = impactRollOffset,
+                        impactBlurAmt = impactBlurAmt,
                         rivals = simRivals.toList(),
                         sparks = simSparks.toList(),
                         killFeed = (listOf(entry) + it.killFeed).take(3)
@@ -2460,15 +2626,18 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 if (!s.calmMode) {
                     hitStopTimer = 0.026f
                 }
-                leanVel -= side * (if (isKick) 0.72f else 0.48f)
-                emitPopup(if (isKick) "BOOT!" else weapon.displayName, "-$dmg", weapon.accent)
+                emitPopup("-$dmg", if (isKick) "BOOT" else "HIT", weapon.accent)
                 _state.update {
                     it.copy(
+                        playerX = shiftedPlayerX,
+                        playerSpeed = postAttackSpeed,
                         attackAnim = 1f,
                         attackSide = side,
                         attackIsKick = isKick,
                         copHeat = copAlert,
-                        shakeAmp = 0.18f,
+                        shakeAmp = if (isKick) 0.24f else 0.16f,
+                        impactRollOffset = impactRollOffset,
+                        impactBlurAmt = impactBlurAmt,
                         rivals = simRivals.toList(),
                         sparks = simSparks.toList(),
                         popups = simPopups.toList()
@@ -2476,9 +2645,21 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         } else {
-            // Whiff swing feedback
+            // Realistic body-shift & balance torque even when swinging/kicking into open air
+            lateralVel -= side * (if (isKick) 0.34f else 0.16f) * massStability
+            leanVel -= side * (if (isKick) 0.65f else 0.32f) * massStability
+            impactRollVel -= side * (if (isKick) 6.5f else 3.2f) * massStability
+            val whiffSpeed = (s.playerSpeed * (if (isKick) 0.985f else 0.993f)).coerceAtLeast(0f)
             if (isKick) sfx.playDetentTick() else sfx.playHoldSwap()
-            _state.update { it.copy(attackAnim = 1f, attackSide = side, attackIsKick = isKick) }
+            _state.update {
+                it.copy(
+                    playerSpeed = whiffSpeed,
+                    attackAnim = 1f,
+                    attackSide = side,
+                    attackIsKick = isKick,
+                    impactRollOffset = impactRollOffset
+                )
+            }
         }
     }
 
@@ -2488,19 +2669,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val safeIdx = trackIndex.coerceIn(0, RashCatalog.tracks.lastIndex)
         val targetTrack = RashCatalog.tracks[safeIdx]
         val curS = _state.value
-        val illegal = curS.riderProfile.licenseStatus == RashLicenseStatus.CONFISCATED
-        val entryFee = RashStoryline.entryFeeCash(targetTrack, curS.riderProfile.licenseStatus, curS.cash)
-        if (entryFee > 0 && curS.cash < entryFee) {
-            sfx.playErrorSoft()
-            _state.update {
-                it.copy(entryErrorMessage = "ILLEGAL RACE BUY-IN: $$entryFee CASH NEEDED (OR RACE TRACK 1)")
-            }
-            return
-        }
-        val postEntryCash = (curS.cash - entryFee).coerceAtLeast(0)
-        if (entryFee > 0) {
-            prefs.edit().putInt("cash", postEntryCash).apply()
-        }
 
         curTrack = targetTrack
         val trackMusic = if (cachedTrackMusicIdx == safeIdx && cachedTrackMusic != null) {
@@ -2524,51 +2692,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         raceTopSpeedMph = 0
         raceHitsLanded = 0
         raceCopsHit = 0
-        raceSignalsJumped = 0
-        racePenaltyPoints = 0
-        raceEntryFeePaid = entryFee
-        raceIsIllegal = illegal
+        val diff = curS.difficulty
         simRivals.clear()
-        simTraffic.clear()
+        trafficPool.resetForRace(curTrack, diff)
+        simTraffic = trafficPool.currentList().toMutableList()
         sirenChirpTimer = 0f
         trafficSpawnAccum = 0f
-        val startLht = curTrack.isLeftHandTraffic
-        simTraffic.add(
-            TrafficCar(
-                id = nextTrafficId++,
-                x = if (startLht) 0.24f else -0.24f,
-                z = 215f,
-                speed = -50f,
-                oncoming = true,
-                kind = if (curTrack.isUrban) TrafficKind.TAXI else TrafficKind.SEDAN,
-                color = if (curTrack.isUrban) Color(0xFFF7B71D) else Color(0xFFDDE3EB),
-                branch = RouteBranch.MAIN
-            )
-        )
-        simTraffic.add(
-            TrafficCar(
-                id = nextTrafficId++,
-                x = if (startLht) -0.64f else 0.64f,
-                z = 185f,
-                speed = 50f,
-                oncoming = false,
-                kind = TrafficKind.MUSCLE,
-                color = Color(0xFFC43B3B),
-                branch = RouteBranch.MAIN
-            )
-        )
-        simTraffic.add(
-            TrafficCar(
-                id = nextTrafficId++,
-                x = if (startLht) 0.64f else -0.64f,
-                z = 345f,
-                speed = -52f,
-                oncoming = true,
-                kind = if (curTrack.isUrban) TrafficKind.POLICE else TrafficKind.PICKUP,
-                color = if (curTrack.isUrban) Color(0xFF14171E) else Color(0xFF2B6CB0),
-                branch = RouteBranch.MAIN
-            )
-        )
         trafficOncomingStreak = 1
         trafficSameWayStreak = 0
         simHazards.clear()
@@ -2595,6 +2724,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         joystickInputY = 0f
         joystickBraking = false
         nitroHeld = false
+        gasHeld = false
         brakeHeld = false
         leanVel = 0f
         lateralVel = 0f
@@ -2602,7 +2732,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         suspOffset = 0f
         suspVel = 0f
         wobbleAmp = 0f
+        hitSideFlash = 0
+        impactFlashAlpha = 0f
+        impactRollOffset = 0f
+        impactRollVel = 0f
+        impactBlurAmt = 0f
+        healFlashAlpha = 0f
+        healthPickupAccum = 0f
         prevDrafting = false
+        prevDraftingHeavyTruck = false
+        draftCharge = 0f
         hornCooldown = 0f
         countdownTimer = 1.8f
         lastCountdownSec = 3
@@ -2616,266 +2755,114 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         prevHeatStars = 0
         radioCallout = null
         radioTimer = 0f
+        announcedFinalStretch = false
+        tireScreechCooldown = 0f
+        lastHudEmitNs = 0L
 
         val bike = RashCatalog.bikeById(_state.value.playerBikeId)
         val op = RashCatalog.operatorById(_state.value.selectedOperatorId)
         cachedBike = bike
         cachedOp = op
-        val maxHp = bike.baseArmor + _state.value.armorLevel * 22 + op.armorBonus
+        val maxHp = (bike.baseArmor + _state.value.armorLevel * 22).coerceAtLeast(100)
 
-        // Spawn 7 competitive outlaw rivals tuned for earned Tier 3-5 fights + Regional Boss duels!
-        val tier = curTrack.difficultyTier.coerceIn(1, 5)
-        val isBossRace = RashCatalog.isBossTrack(safeIdx)
-        val bossName = if (isBossRace) RashCatalog.bossNameFor(curTrack.worldRegion) else null
-        val prevBestTime = prefs.getFloat("tr_time_$safeIdx", 0f)
-        val gridSide = if (curTrack.isLeftHandTraffic) -1f else 1f
-        val diff = curS.difficulty
-        for (i in 0 until curTrack.rivalCount) {
-            val isBoss = isBossRace && i == curTrack.rivalCount - 1
-            val lane = gridSide * (if (i % 2 == 0) 0.56f else 0.24f)
-            val baseSpd = (128f + tier * 10.6f + i * 3.8f + (if (isBoss) 8f else 0f)) * diff.aiSpeedMult
-            val startZ = if (i == 0) 9f else if (i == 1) 14f else 18f + (i - 1) * 24f
-            val rivalHp = (((70 + tier * 13) + (if (isBoss) 55 else 0)) * (0.88f + diff.tier * 0.08f)).toInt()
-            simRivals.add(
-                RivalRider(
-                    id = i,
-                    name = if (isBoss) bossName!! else RashCatalog.rivalNames[i % RashCatalog.rivalNames.size],
-                    bikeColor = if (isBoss) Color(0xFFFFC300) else RashCatalog.rivalBikeColors[i % RashCatalog.rivalBikeColors.size],
-                    jacketColor = if (isBoss) Color(0xFF7A0C1B) else RashCatalog.rivalJacketColors[i % RashCatalog.rivalJacketColors.size],
-                    x = lane,
-                    z = startZ,
-                    speed = 0f,
-                    baseSpeed = baseSpd,
-                    hp = rivalHp,
-                    maxHp = rivalHp,
-                    isBoss = isBoss
+        val isBossRace = false
+        val bossName: String? = null
+        val prevBestTime = prefsRepo.getBestTime(safeIdx)
+        oilSlipTimer = 0f
+        simRivals = mutableListOf()
+        simHazards = RashTrackSpawner.buildTrackHazards(curTrack, simForks)
+        simPickups = mutableListOf()
+
+        // Reset Pass A & B loop, police, damage, nav & Nitro canister pool
+        policePool.resetForRace()
+        currentLap = 1
+        totalLaps = GameConstants.DEFAULT_TOTAL_LAPS
+        endlessMode = false
+        lapStartTimeSec = 0f
+        bestLapSec = 0f
+        lapTimeCreditSec = 0f
+        bypassSurgeTimer = 0f
+        rerouteTimer = 0f
+        damageFlashAlpha = 0f
+        wreckSlowMo = false
+        wreckSlowMoTimer = 0f
+        bustedSlowMo = false
+        bustedSlowMoTimer = 0f
+        heatScore = 0f
+        heatLevel = 0
+        maxHeatReached = 0
+        prevHeatLevel = 0
+        bustBeepTimer = 0f
+        scrapeDmgAccum = 0f
+        lastNavSegIdx = -1
+        cachedNavCurvePreview = emptyList()
+        stealthGraceTimer = 0f
+
+        // Pre-populate 6 pooled 3D powerups: Cyan Nitro, Emerald Health Pills, and Gold/Indigo Lose-Police Pills
+        val lanes = GameConstants.LANE_CENTERS_NORM
+        val pickupZs = floatArrayOf(85f, 185f, 290f, 405f, 520f, 640f)
+        val initialKinds = arrayOf(
+            PickupKind.NITRO,
+            PickupKind.HEALTH,
+            PickupKind.NITRO,
+            PickupKind.LOSE_POLICE,
+            PickupKind.NITRO,
+            PickupKind.HEALTH
+        )
+        for (pIdx in 0 until GameConstants.NITRO_PICKUP_CAPACITY) {
+            simPickups.add(
+                NitroPickup(
+                    id = nextPickupId++,
+                    x = lanes[(pIdx * 2 + 1) % lanes.size],
+                    z = pickupZs[pIdx],
+                    branch = RouteBranch.MAIN,
+                    fuelValue = GameConstants.NITRO_PICKUP_REFILL,
+                    healFraction = GameConstants.HEALTH_PICKUP_FRACTION,
+                    collected = false,
+                    kind = initialKinds[pIdx % initialKinds.size]
                 )
             )
         }
-        // Spawn 2 aggressive chasing Police Interceptors flanking both left & right!
-        simRivals.add(
-            RivalRider(
-                id = 98,
-                name = "INTERCEPTOR-1",
-                bikeColor = Color(0xFF1A1E26),
-                jacketColor = Color(0xFF14213D),
-                x = -0.68f,
-                z = 95f,
-                speed = 70f,
-                baseSpeed = 144f + tier * 8f,
-                hp = 108 + tier * 16,
-                maxHp = 108 + tier * 16,
-                isCop = true
-            )
+        cachedPickupsSnap = simPickups.toList()
+        pickupsDirty = false
+
+        // Initialize Signal Trap mode state so the 250m advance gantry sits right ahead on frame 1!
+        activeSignal = SignalDirection.NONE
+        signalJustCancelled = false
+        signalBlinkTimer = 0f
+        signalBlinkOn = false
+        exitSequenceIdx = 0
+        postExitMergeTimer = 0f
+        postExitMergeSide = 1
+        reactionPip = null
+        exitStamp = null
+        baitedCount = 0
+        exitsCleared = 0
+        exitsMissed = 0
+        lastBaitTimeSec = -10f
+        lastCrashTimeSec = -10f
+        lastSignalSideCue = null
+        prevHudSignal = SignalDirection.NONE
+        prevHudBlockers = 0
+        prevHudExitsCount = 0
+        val firstExitConfig = signalTrapConfig.copy(
+            exitIntervalMinM = 285f,
+            exitIntervalMaxM = 315f
         )
-        simRivals.add(
-            RivalRider(
-                id = 99,
-                name = "INTERCEPTOR-2",
-                bikeColor = Color(0xFF121826),
-                jacketColor = Color(0xFF1B2B4B),
-                x = 0.68f,
-                z = 210f,
-                speed = 82f,
-                baseSpeed = 150f + tier * 8f,
-                hp = 116 + tier * 16,
-                maxHp = 116 + tier * 16,
-                isCop = true
-            )
+        exitObjective = SignalTrapAiEngine.buildNextExit(
+            currentZ = 0f,
+            trackLength = curTrack.lengthMeters,
+            isLeftHandTraffic = curTrack.isLeftHandTraffic,
+            sequenceIdx = 0,
+            config = firstExitConfig
         )
 
-        // Generate authentic regional highway hazards across ALL 56 world circuits!
-        var hzId = 1
-        var hzZ = 130f
-        val endZ = curTrack.lengthMeters - 150f
-        while (hzZ < endZ) {
-            val roll = Random.nextFloat()
-            val hasWildlife = curTrack.traits.any {
-                it.label.contains("WILDLIFE", true) ||
-                    it.label.contains("SHEEP", true) ||
-                    it.label.contains("CATTLE", true) ||
-                    it.label.contains("HERD", true)
-            }
-            val hasSpeedTrap = curTrack.traits.any {
-                it.label.contains("SPEED TRAP", true) || it.label.contains("NO LIMIT", true) || it.label.contains("SIGNALS", true)
-            }
-            val kind = when {
-                curTrack.worldRegion == "INDIA" -> when {
-                    (hzId % 7 == 0) -> RoadHazardKind.SPEED_BREAKER
-                    curTrack.biome.wetAsphalt && roll < 0.28f -> RoadHazardKind.WATER_PUDDLE
-                    curTrack.dirtAmount > 0.65f && roll < 0.34f -> RoadHazardKind.POTHOLE
-                    roll < 0.30f -> RoadHazardKind.POTHOLE
-                    roll < 0.52f -> RoadHazardKind.CATTLE
-                    roll < 0.68f -> RoadHazardKind.DOG_PACK
-                    roll < 0.80f -> RoadHazardKind.ROADWORK_ZONE
-                    roll < 0.90f -> RoadHazardKind.PEDESTRIAN
-                    else -> RoadHazardKind.BARRICADE
-                }
-                hasSpeedTrap && hzId % 5 == 0 -> RoadHazardKind.TRAFFIC_SIGNAL
-                hasWildlife && roll < 0.34f -> if (Random.nextBoolean()) RoadHazardKind.CATTLE else RoadHazardKind.DOG_PACK
-                curTrack.worldRegion == "AFRICA" -> when {
-                    curTrack.isUrban && roll < 0.30f -> RoadHazardKind.TRAFFIC_SIGNAL
-                    curTrack.isUrban && roll < 0.56f -> RoadHazardKind.BARRICADE
-                    curTrack.isDesert && roll < 0.34f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.30f -> RoadHazardKind.POTHOLE
-                    roll < 0.56f -> RoadHazardKind.CATTLE
-                    roll < 0.74f -> RoadHazardKind.DOG_PACK
-                    roll < 0.88f -> RoadHazardKind.BARRICADE
-                    else -> RoadHazardKind.STUNT_RAMP
-                }
-                curTrack.worldRegion == "S.AMER" -> when {
-                    (hzId % 7 == 0) -> RoadHazardKind.STUNT_RAMP
-                    curTrack.biome.weather == RashWeather.SNOW && roll < 0.38f -> RoadHazardKind.LANDSLIDE
-                    curTrack.biome.wetAsphalt && roll < 0.32f -> RoadHazardKind.WATER_PUDDLE
-                    roll < 0.32f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.58f -> RoadHazardKind.POTHOLE
-                    roll < 0.76f -> RoadHazardKind.CATTLE
-                    roll < 0.90f -> RoadHazardKind.SPEED_BREAKER
-                    else -> RoadHazardKind.ROADWORK_ZONE
-                }
-                curTrack.worldRegion == "OCEANIA" -> when {
-                    (hzId % 7 == 0) -> RoadHazardKind.STUNT_RAMP
-                    curTrack.country in DOG_PACK_COUNTRIES && roll < 0.28f -> RoadHazardKind.DOG_PACK
-                    curTrack.biome.wetAsphalt && roll < 0.32f -> RoadHazardKind.WATER_PUDDLE
-                    roll < 0.30f -> RoadHazardKind.POTHOLE
-                    roll < 0.56f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.76f -> RoadHazardKind.ROADWORK_ZONE
-                    roll < 0.90f -> RoadHazardKind.PEDESTRIAN
-                    else -> RoadHazardKind.BARRICADE
-                }
-                curTrack.biome.weather == RashWeather.SNOW -> when {
-                    (hzId % 8 == 0) -> RoadHazardKind.STUNT_RAMP
-                    roll < 0.32f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.56f -> RoadHazardKind.POTHOLE
-                    roll < 0.74f -> RoadHazardKind.OIL_SLICK
-                    roll < 0.88f -> RoadHazardKind.BARRICADE
-                    else -> RoadHazardKind.CATTLE
-                }
-                curTrack.biome.isNight -> when {
-                    (hzId % 5 == 0) -> RoadHazardKind.TRAFFIC_SIGNAL
-                    (hzId % 8 == 0) -> RoadHazardKind.BARRICADE
-                    roll < 0.32f -> RoadHazardKind.OIL_SLICK
-                    roll < 0.58f -> RoadHazardKind.WATER_PUDDLE
-                    roll < 0.78f -> RoadHazardKind.ROADWORK_ZONE
-                    else -> RoadHazardKind.STUNT_RAMP
-                }
-                curTrack.dirtAmount > 0.50f -> when {
-                    (hzId % 7 == 0) -> RoadHazardKind.STUNT_RAMP
-                    roll < 0.32f -> RoadHazardKind.POTHOLE
-                    roll < 0.56f -> RoadHazardKind.LANDSLIDE
-                    roll < 0.74f -> RoadHazardKind.CATTLE
-                    roll < 0.88f -> RoadHazardKind.BARRICADE
-                    else -> RoadHazardKind.SPEED_BREAKER
-                }
-                curTrack.biome.wetAsphalt -> when {
-                    (hzId % 6 == 0) -> RoadHazardKind.BARRICADE
-                    roll < 0.32f -> RoadHazardKind.WATER_PUDDLE
-                    roll < 0.56f -> RoadHazardKind.OIL_SLICK
-                    roll < 0.76f -> RoadHazardKind.POTHOLE
-                    roll < 0.90f -> RoadHazardKind.ROADWORK_ZONE
-                    else -> RoadHazardKind.DOG_PACK
-                }
-                else -> when {
-                    (hzId % 6 == 0) -> RoadHazardKind.TRAFFIC_SIGNAL
-                    (hzId % 9 == 0) -> RoadHazardKind.STUNT_RAMP
-                    roll < 0.28f -> RoadHazardKind.ROADWORK_ZONE
-                    roll < 0.52f -> RoadHazardKind.POTHOLE
-                    roll < 0.70f -> RoadHazardKind.BARRICADE
-                    roll < 0.85f -> RoadHazardKind.OIL_SLICK
-                    else -> RoadHazardKind.PEDESTRIAN
-                }
-            }
-            fun addBranchHazard(branch: RouteBranch, hKind: RoadHazardKind) {
-                val hLaneX = when (hKind) {
-                    RoadHazardKind.TRAFFIC_SIGNAL -> 0f
-                    RoadHazardKind.SPEED_BREAKER -> 0f
-                    RoadHazardKind.STUNT_RAMP -> if (Random.nextBoolean()) -0.35f else 0.35f
-                    RoadHazardKind.BARRICADE -> if (Random.nextBoolean()) -0.45f else 0.45f
-                    RoadHazardKind.ROADWORK_ZONE -> if (Random.nextBoolean()) -0.52f else 0.52f
-                    RoadHazardKind.LANDSLIDE -> if (Random.nextBoolean()) -0.68f else 0.68f
-                    RoadHazardKind.OIL_SLICK -> (Random.nextFloat() * 1.1f - 0.55f)
-                    RoadHazardKind.WATER_PUDDLE -> (Random.nextFloat() * 1.2f - 0.6f)
-                    RoadHazardKind.CATTLE -> (Random.nextFloat() * 1.4f - 0.7f)
-                    RoadHazardKind.DOG_PACK -> if (Random.nextBoolean()) -0.78f else 0.78f
-                    RoadHazardKind.PEDESTRIAN -> if (Random.nextBoolean()) -0.82f else 0.82f
-                    RoadHazardKind.POTHOLE -> (Random.nextFloat() * 1.3f - 0.65f)
-                }
-                val hVx = when (hKind) {
-                    RoadHazardKind.CATTLE -> (if (hLaneX < 0f) 0.14f else -0.14f)
-                    RoadHazardKind.PEDESTRIAN -> (if (hLaneX < 0f) 0.28f else -0.28f)
-                    RoadHazardKind.DOG_PACK -> (if (hLaneX < 0f) 0.55f else -0.55f)
-                    else -> 0f
-                }
-                simHazards.add(
-                    RoadHazard(
-                        id = hzId++,
-                        kind = hKind,
-                        x = hLaneX,
-                        z = hzZ,
-                        vx = hVx,
-                        signalPhase = if (hKind == RoadHazardKind.TRAFFIC_SIGNAL) 1.0f else Random.nextFloat() * 9.5f,
-                        branch = branch
-                    )
-                )
-            }
-
-            fun archHazard(arch: BranchArchetype): RoadHazardKind = when (arch) {
-                BranchArchetype.DIRT_SHORTCUT -> when (hzId % 4) {
-                    0 -> RoadHazardKind.STUNT_RAMP
-                    1 -> RoadHazardKind.POTHOLE
-                    2 -> RoadHazardKind.CATTLE
-                    else -> RoadHazardKind.LANDSLIDE
-                }
-                BranchArchetype.EXPRESS_TUNNEL -> when (hzId % 3) {
-                    0 -> RoadHazardKind.OIL_SLICK
-                    1 -> RoadHazardKind.BARRICADE
-                    else -> RoadHazardKind.POTHOLE
-                }
-                BranchArchetype.COAST_CAUSEWAY -> when (hzId % 3) {
-                    0 -> RoadHazardKind.WATER_PUDDLE
-                    1 -> RoadHazardKind.OIL_SLICK
-                    else -> RoadHazardKind.ROADWORK_ZONE
-                }
-                BranchArchetype.CANYON_GORGE -> when (hzId % 3) {
-                    0 -> RoadHazardKind.LANDSLIDE
-                    1 -> RoadHazardKind.STUNT_RAMP
-                    else -> RoadHazardKind.POTHOLE
-                }
-                BranchArchetype.SKY_VIADUCT -> when (hzId % 3) {
-                    0 -> RoadHazardKind.ROADWORK_ZONE
-                    1 -> RoadHazardKind.OIL_SLICK
-                    else -> RoadHazardKind.STUNT_RAMP
-                }
-                BranchArchetype.MAIN_ARTERY -> kind
-            }
-
-            val splitMouth = simForks.any { hzZ in (it.startZ - 20f)..(it.commitZ + 18f) }
-            val insideFork = simForks.firstOrNull { hzZ in (it.commitZ + 18f)..(it.endZ - 32f) }
-            if (insideFork != null) {
-                addBranchHazard(RouteBranch.LEFT, archHazard(insideFork.left.archetype))
-                addBranchHazard(RouteBranch.RIGHT, archHazard(insideFork.right.archetype))
-            } else if (!splitMouth) {
-                addBranchHazard(RouteBranch.MAIN, kind)
-            }
-
-            // Tighter hazard spacing on higher difficulty tiers while staying cleanly dodgeable
-            val gap = (138f - tier * 6.5f + Random.nextFloat() * 74f).coerceAtLeast(94f)
-            hzZ += gap
-        }
-
-        // Seed opening road nitro canisters so players immediately spot glowing pickups ahead!
-        spawnNitroPickup(95f, diff)
-        spawnNitroPickup(210f, diff)
-        spawnNitroPickup(340f, diff)
-        spawnNitroPickup(475f, diff)
-
-        sfx.playCountdownBeep(isGo = false)
-        _state.update {
-            it.copy(
+        sfx.playRaceLaunch()
+        val raceStartState = _state.value.copy(
                 screen = RashScreen.RACE,
                 selectedTrackIndex = safeIdx,
                 trackName = curTrack.name,
-                trackLength = curTrack.lengthMeters,
+                trackLength = GameConstants.LAP_LENGTH_M * GameConstants.DEFAULT_TOTAL_LAPS,
                 segments = simSegments,
                 forks = simForks,
                 activeBranch = RouteBranch.MAIN,
@@ -2883,7 +2870,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 upcomingFork = null,
                 aimedBranch = if (curTrack.isLeftHandTraffic) RouteBranch.LEFT else RouteBranch.RIGHT,
                 shortcutsTaken = 0,
-                playerX = if (curTrack.isLeftHandTraffic) -0.26f else 0.26f,
+                playerX = if (curTrack.isLeftHandTraffic) -0.22f else 0.22f,
                 playerZ = 0f,
                 playerSpeed = 0f,
                 playerLean = 0f,
@@ -2907,47 +2894,32 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 wobbleAmp = 0f,
                 playerHp = maxHp,
                 playerMaxHp = maxHp,
-                nitroFuel = 0.32f,
+                nitroFuel = 0.65f,
                 driftCharge = 0f,
                 isNitroActive = false,
+                isGasActive = false,
                 isBraking = false,
                 offRoad = false,
                 crashTimer = 0f,
                 crashSpin = 0f,
                 attackAnim = 0f,
                 raceTimeSec = 0f,
-                position = curTrack.rivalCount + 1,
-                totalRacers = curTrack.rivalCount + 1,
+                position = 1,
+                totalRacers = 1,
                 raceTakedowns = 0,
                 raceNearMisses = 0,
                 raceCashEarned = 0,
-                cash = postEntryCash,
-                isIllegalRace = illegal,
-                entryFeePaid = entryFee,
-                entryErrorMessage = null,
-                copHeat = if (illegal) 0.24f else 0f,
+                copHeat = 0f,
                 bustMeter = 0f,
-                sirenActive = illegal,
+                sirenActive = false,
                 shakeAmp = 0f,
                 flashAlpha = 0f,
                 skyOffset = 0f,
                 comboCount = 0,
                 comboTimer = 0f,
-                eventBanner = when {
-                    illegal -> "ILLEGAL HEAT • -$${entryFee}"
-                    isBossRace -> "BOSS DUEL"
-                    else -> "GET READY"
-                },
-                eventBannerSub = when {
-                    illegal -> "${curTrack.drivingSideInstruction} • +35% BLACK MARKET PAYOUT"
-                    isBossRace && bossName != null -> "$bossName • ${curTrack.drivingSideInstruction}"
-                    else -> "${curTrack.name} • ${curTrack.drivingSideInstruction}"
-                },
-                eventBannerColor = when {
-                    illegal -> Color(0xFFFF4D6D)
-                    isBossRace -> Color(0xFFFFD166)
-                    else -> curTrack.accent
-                },
+                eventBanner = "GET READY",
+                eventBannerSub = "${curTrack.name} • 3-LAP CIRCUIT",
+                eventBannerColor = curTrack.accent,
                 pbTimeSec = prevBestTime,
                 pbDeltaSec = null,
                 isBossRace = isBossRace,
@@ -2972,20 +2944,178 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 upcomingHazardColor = Color(0xFFFFB74D),
                 lightningFlash = 0f,
                 waterSplashTimer = 0f,
-                heatStars = if (illegal) 1 else 0,
+                heatStars = 0,
                 speedTrapsHit = 0,
                 slowMoTimer = 0f,
                 invulnTimer = 0f,
                 steerButtonDir = 0f,
                 killFeed = emptyList(),
                 nowPlayingTrack = trackMusic.title,
-                nowPlayingGenre = trackMusic.genre.name.replace('_', ' ')
+                nowPlayingGenre = trackMusic.genre.name.replace('_', ' '),
+                signalTrap = SignalTrapTelemetry(
+                    exitObjective = exitObjective,
+                    exitDistanceM = exitObjective?.exitZ?.toInt() ?: 0
+                ),
+                currentLap = 1,
+                totalLaps = GameConstants.DEFAULT_TOTAL_LAPS,
+                endlessMode = false,
+                lapTimeSec = 0f,
+                bestLapSec = 0f,
+                sectorIndex = 1,
+                totalDistanceM = 0f,
+                navCurvePreview = emptyList(),
+                navInstruction = "FOLLOW HIGHWAY",
+                navDistanceM = GameConstants.LAP_LENGTH_M.toInt(),
+                isRerouting = false,
+                rerouteTimer = 0f,
+                damageFlashAlpha = 0f,
+                wreckSlowMo = false,
+                bustedSlowMo = false,
+                heatLevel = 0,
+                maxHeatReached = 0,
+                policeUnits = emptyList(),
+                bestSpeedThisRaceMph = 0,
+                stealthGraceSec = 0f
+            )
+        liveRenderState = raceStartState
+        _state.value = raceStartState
+    }
+
+    /** Resumes straight from 3-Lap Victory modal into continuous Endless Loop Mode. */
+    fun continueEndlessMode() {
+        endlessMode = true
+        finishFlag = false
+        currentLap = (totalLaps + 1).coerceAtLeast(currentLap)
+        lapStartTimeSec = liveRenderState.raceTimeSec
+        lapTimeCreditSec = 0f
+        music.intensity = if (heatLevel >= 2) MusicIntensity.PURSUIT else MusicIntensity.RACE
+        music.slowMo = false
+        music.setPaused(false)
+        sfx.playRaceLaunch()
+        pushBanner("ENDLESS MODE", "KEEP PUSHING • ALL SYSTEMS LIVE", Color(0xFF22D3EE), 1.8f)
+        liveRenderState = liveRenderState.copy(
+            overlay = RashOverlay.None,
+            endlessMode = true,
+            currentLap = currentLap
+        )
+        _state.update {
+            it.copy(
+                overlay = RashOverlay.None,
+                endlessMode = true,
+                currentLap = currentLap,
+                eventBanner = "ENDLESS MODE",
+                eventBannerSub = "KEEP PUSHING • ALL SYSTEMS LIVE",
+                eventBannerColor = Color(0xFF22D3EE)
             )
         }
     }
 
+    private fun handlePettyBlockEngaged(engaged: TrafficCar, playerX: Float) {
+        val pan = ((engaged.x - playerX) * 1.4f).coerceIn(-0.85f, 0.85f)
+        sfx.playPettyHonk(pan)
+        reactionPip = PettyReactionPip(
+            aiVehicleId = engaged.id,
+            driverLine = SignalTrapAiEngine.pickBlockLine(engaged.id, engaged.isRival),
+            isBaited = false,
+            remainingSec = signalTrapConfig.pipDurationSec,
+            maxSec = signalTrapConfig.pipDurationSec,
+            carColor = engaged.color,
+            kind = engaged.kind
+        )
+        signalTrapBus.emit(
+            SignalTrapEvent.OnPettyBlockEngaged(
+                aiVehicleId = engaged.id,
+                carColor = engaged.color,
+                kind = engaged.kind,
+                isBaited = false
+            )
+        )
+        emitPopup("BLOCKED!", "BLUFF OR BRAKE", Color(0xFFF59E0B))
+    }
+
+    /**
+     * Toggles Left/Right turn signal (or cancels if already active).
+     * Immediately locks the closest adjacent-lane sedan into Petty Blocker mode and shows the 1.5s PIP.
+     */
+    fun toggleTurnSignal(dir: SignalDirection) {
+        val next = if (activeSignal == dir) SignalDirection.NONE else dir
+        if (activeSignal != SignalDirection.NONE && next == SignalDirection.NONE) {
+            signalJustCancelled = true
+        }
+        activeSignal = next
+        signalBlinkTimer = 0f
+        signalBlinkOn = next != SignalDirection.NONE
+        sfx.playSignalTick(next != SignalDirection.NONE)
+        signalTrapBus.emit(
+            SignalTrapEvent.OnTurnSignalToggled(
+                dir = if (next == SignalDirection.NONE) dir else next,
+                isActive = next != SignalDirection.NONE
+            )
+        )
+        val curS = _state.value
+        val liveS = liveRenderState
+        var updatedTraffic = curS.traffic
+        var blockerCount = curS.signalTrap.activeBlockerCount
+        if (next != SignalDirection.NONE) {
+            val lockedNow = trafficPool.lockClosestAdjacentBlockerNow(
+                playerX = liveS.playerX,
+                playerZ = liveS.playerZ,
+                playerSpeedMph = liveS.playerSpeed,
+                dir = next
+            ) { engaged ->
+                handlePettyBlockEngaged(engaged, liveS.playerX)
+            }
+            if (lockedNow) {
+                simTraffic = trafficPool.currentList().toMutableList()
+                updatedTraffic = simTraffic.toList()
+                blockerCount = updatedTraffic.count { it.aiState == PettyAiState.SPEED_MATCH_BLOCK }
+            }
+        }
+        _state.update {
+            it.copy(
+                traffic = updatedTraffic,
+                signalTrap = it.signalTrap.copy(
+                    activeSignal = activeSignal,
+                    signalBlinkOn = signalBlinkOn,
+                    activeBlockerCount = blockerCount,
+                    reactionPip = reactionPip
+                )
+            )
+        }
+        liveRenderState = liveRenderState.copy(
+            traffic = updatedTraffic,
+            signalTrap = liveRenderState.signalTrap.copy(
+                activeSignal = activeSignal,
+                signalBlinkOn = signalBlinkOn,
+                activeBlockerCount = blockerCount,
+                reactionPip = reactionPip
+            )
+        )
+    }
+
+    fun toggleMuteAll() {
+        val cur = _state.value
+        val anyOn = cur.soundEnabled || cur.engineEnabled || cur.musicEnabled
+        val next = !anyOn
+        sfx.soundEnabled = next
+        sfx.engineEnabled = next
+        music.musicEnabled = next
+        prefsRepo.saveBoolean("sound", next)
+        prefsRepo.saveBoolean("engine_enabled", next)
+        prefsRepo.saveBoolean("music_enabled", next)
+        _state.update {
+            it.copy(
+                soundEnabled = next,
+                engineEnabled = next,
+                musicEnabled = next
+            )
+        }
+        liveRenderState = _state.value
+        if (next) sfx.playTabClick()
+    }
+
     fun openTracks() {
-        sfx.playDetentTick()
+        sfx.playNavOpen()
         music.setTrack(garageProfile)
         music.intensity = MusicIntensity.MENU
         music.slowMo = false
@@ -2993,7 +3123,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 screen = RashScreen.TRACKS,
                 overlay = RashOverlay.None,
-                entryErrorMessage = null,
                 nowPlayingTrack = garageProfile.title,
                 nowPlayingGenre = garageProfile.genre.name.replace('_', ' ')
             )
@@ -3001,7 +3130,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openGarage() {
-        sfx.playDetentTick()
+        sfx.playNavOpen()
         music.setTrack(garageProfile)
         music.intensity = MusicIntensity.MENU
         music.slowMo = false
@@ -3009,7 +3138,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 screen = RashScreen.GARAGE,
                 overlay = RashOverlay.None,
-                entryErrorMessage = null,
                 nowPlayingTrack = garageProfile.title,
                 nowPlayingGenre = garageProfile.genre.name.replace('_', ' ')
             )
@@ -3017,7 +3145,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openProfile() {
-        sfx.playDetentTick()
+        sfx.playNavOpen()
         music.setTrack(garageProfile)
         music.intensity = MusicIntensity.MENU
         music.slowMo = false
@@ -3025,31 +3153,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 screen = RashScreen.PROFILE,
                 overlay = RashOverlay.None,
-                entryErrorMessage = null,
                 nowPlayingTrack = garageProfile.title,
                 nowPlayingGenre = garageProfile.genre.name.replace('_', ' ')
             )
         }
-    }
-
-    fun openStudio3D() {
-        sfx.playDetentTick()
-        music.setTrack(garageProfile)
-        music.intensity = MusicIntensity.MENU
-        music.slowMo = false
-        _state.update {
-            it.copy(
-                screen = RashScreen.STUDIO_3D,
-                overlay = RashOverlay.None,
-                entryErrorMessage = null,
-                nowPlayingTrack = garageProfile.title,
-                nowPlayingGenre = garageProfile.genre.name.replace('_', ' ')
-            )
-        }
-    }
-
-    fun clearEntryError() {
-        _state.update { it.copy(entryErrorMessage = null) }
     }
 
     fun updateRiderName(rawName: String) {
@@ -3061,40 +3168,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(riderProfile = updated) }
     }
 
-    fun reinstateLicense() {
-        val s = _state.value
-        val prof = s.riderProfile
-        val cost = RashStoryline.reinstateFeeCash(prof.licensePoints, prof.licenseStatus)
-        if (cost <= 0 || s.cash < cost) {
-            sfx.playErrorSoft()
-            return
-        }
-        sfx.playUpgrade()
-        val newCash = (s.cash - cost).coerceAtLeast(0)
-        val entry = "LICENSE REINSTATED • -$${cost} CLERK FINE"
-        val updatedProf = prof.copy(
-            licensePoints = 0,
-            licenseStatus = RashLicenseStatus.VALID,
-            recentActivityLog = (listOf(entry) + prof.recentActivityLog).take(10)
-        )
-        persistRiderProfile(updatedProf)
-        _state.update {
-            it.copy(
-                cash = newCash,
-                riderProfile = updatedProf,
-                entryErrorMessage = null
-            )
-        }
-        persistEconomy()
-    }
-
     fun goHome() {
         sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
-        sfx.playDetentTick()
+        sfx.playNavBack()
         music.setTrack(garageProfile)
         music.intensity = MusicIntensity.MENU
         music.slowMo = false
         nitroHeld = false
+        gasHeld = false
         brakeHeld = false
         draggingSteer = false
         joystickActive = false
@@ -3116,8 +3197,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun togglePause() {
-        sfx.playDetentTick()
         nitroHeld = false
+        gasHeld = false
         brakeHeld = false
         joystickActive = false
         joystickInputX = 0f
@@ -3126,11 +3207,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             when (it.overlay) {
                 RashOverlay.None -> {
+                    sfx.playPauseToggle(paused = true)
                     sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
                     music.setPaused(true)
                     it.copy(overlay = RashOverlay.Paused, joystickDeflectionX = 0f, joystickDeflectionY = 0f)
                 }
                 RashOverlay.Paused -> {
+                    sfx.playPauseToggle(paused = false)
                     music.setPaused(false)
                     it.copy(overlay = RashOverlay.None)
                 }
@@ -3140,7 +3223,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openSettings() {
-        sfx.playDetentTick()
+        sfx.playModalOpen()
         val cur = _state.value.overlay
         if (cur == RashOverlay.Paused) {
             settingsReturnOverlay = RashOverlay.Paused
@@ -3151,14 +3234,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openControls() {
-        sfx.playDetentTick()
+        sfx.playModalOpen()
         val cur = _state.value.overlay
         controlsReturnOverlay = if (cur == RashOverlay.Paused || cur == RashOverlay.Settings) cur else RashOverlay.None
         _state.update { it.copy(overlay = RashOverlay.Controls) }
     }
 
     fun closeOverlay() {
-        sfx.playDetentTick()
         val cur = _state.value.overlay
         val next = when (cur) {
             RashOverlay.Controls -> controlsReturnOverlay.also { controlsReturnOverlay = RashOverlay.None }
@@ -3169,23 +3251,68 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 RashOverlay.None
             }
         }
+        if (cur == RashOverlay.Paused && next == RashOverlay.None) {
+            sfx.playPauseToggle(paused = false)
+        } else {
+            sfx.playModalClose()
+        }
         if (next == RashOverlay.None) {
             music.setPaused(false)
         }
         _state.update { it.copy(overlay = next) }
     }
 
+    fun previewBikeEngine(bikeId: Int) {
+        val bike = RashCatalog.bikeByIdOrNull(bikeId) ?: return
+        sfx.playBikeEnginePreview(bike.engine)
+    }
+
+    fun previewActiveEngine() {
+        sfx.playBikeEnginePreview(cachedBike.engine)
+    }
+
+    fun previewImpactSfx() {
+        sfx.playPreviewImpact()
+    }
+
+    fun previewSirenSfx() {
+        sfx.playPreviewSiren()
+    }
+
+    fun previewBustedSfx() {
+        sfx.playPreviewBusted()
+    }
+
+    fun previewVictorySfx() {
+        sfx.playPreviewVictory()
+    }
+
+    fun previewRadioSfx() {
+        sfx.playPreviewRadio()
+    }
+
+    fun previewBulletSfx() {
+        sfx.playPreviewBullet()
+    }
+
+    fun playUiTabClick() {
+        sfx.playTabClick()
+    }
+
     fun selectOrBuyBike(bikeId: Int) {
         val bike = RashCatalog.bikeByIdOrNull(bikeId) ?: return
         val s = _state.value
         if (bikeId in s.ownedBikeIds) {
-            sfx.playDetentTick()
             cachedBike = bike
+            sfx.setEngineSpec(bike.engine)
+            sfx.playGarageEquip()
+            sfx.playBikeEnginePreview(bike.engine)
             _state.update { it.copy(playerBikeId = bikeId) }
             persistEconomy()
         } else if (s.cash >= bike.price) {
-            sfx.playRashTakedown()
+            sfx.playGaragePurchase()
             cachedBike = bike
+            sfx.setEngineSpec(bike.engine)
             _state.update {
                 it.copy(
                     cash = it.cash - bike.price,
@@ -3203,12 +3330,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val op = RashCatalog.operatorByIdOrNull(operatorId) ?: return
         val s = _state.value
         if (operatorId in s.ownedOperatorIds) {
-            sfx.playDetentTick()
+            sfx.playGarageEquip()
             cachedOp = op
             _state.update { it.copy(selectedOperatorId = operatorId) }
             persistEconomy()
         } else if (s.cash >= op.price) {
-            sfx.playRashTakedown()
+            sfx.playGaragePurchase()
             cachedOp = op
             _state.update {
                 it.copy(
@@ -3226,11 +3353,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun selectOrBuyWeapon(weapon: RashWeapon) {
         val s = _state.value
         if (weapon in s.ownedWeapons) {
-            sfx.playDetentTick()
+            sfx.playGarageEquip()
             _state.update { it.copy(equippedWeapon = weapon) }
             persistEconomy()
         } else if (s.cash >= weapon.price) {
-            sfx.playRashChainClang()
+            sfx.playGaragePurchase()
             _state.update {
                 it.copy(
                     cash = it.cash - weapon.price,
@@ -3248,6 +3375,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val s = _state.value
         val cur = when (stat) {
             "engine" -> s.engineLevel
+            "tires" -> s.tiresLevel
+            "handling" -> s.handlingLevel
+            "brakes" -> s.brakesLevel
             "armor" -> s.armorLevel
             "nitro" -> s.nitroLevel
             else -> return
@@ -3261,6 +3391,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             when (stat) {
                 "engine" -> it.copy(cash = it.cash - cost, engineLevel = cur + 1)
+                "tires" -> it.copy(cash = it.cash - cost, tiresLevel = cur + 1)
+                "handling" -> it.copy(cash = it.cash - cost, handlingLevel = cur + 1)
+                "brakes" -> it.copy(cash = it.cash - cost, brakesLevel = cur + 1)
                 "armor" -> it.copy(cash = it.cash - cost, armorLevel = cur + 1)
                 else -> it.copy(cash = it.cash - cost, nitroLevel = cur + 1)
             }
@@ -3271,7 +3404,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleSound() {
         val next = !_state.value.soundEnabled
         sfx.soundEnabled = next
-        prefs.edit().putBoolean("sound", next).apply()
+        prefsRepo.saveBoolean("sound", next)
         _state.update { it.copy(soundEnabled = next) }
         if (next) sfx.playSfxPreview()
     }
@@ -3279,7 +3412,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleEngine() {
         val next = !_state.value.engineEnabled
         sfx.engineEnabled = next
-        prefs.edit().putBoolean("engine_enabled", next).apply()
+        prefsRepo.saveBoolean("engine_enabled", next)
         _state.update { it.copy(engineEnabled = next) }
         if (next) sfx.playEnginePreview()
     }
@@ -3287,22 +3420,23 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun setEngineVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
         sfx.engineVolume = clamped
-        prefs.edit().putFloat("engine_volume", clamped).apply()
+        prefsRepo.saveFloat("engine_volume", clamped)
         _state.update { it.copy(engineVolume = clamped) }
         sfx.playEnginePreview()
     }
 
     fun toggleMusic() {
         val next = !_state.value.musicEnabled
+        sfx.playTabClick()
         music.musicEnabled = next
-        prefs.edit().putBoolean("music_enabled", next).apply()
+        prefsRepo.saveBoolean("music_enabled", next)
         _state.update { it.copy(musicEnabled = next) }
     }
 
     fun setMusicVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
         music.musicVolume = clamped
-        prefs.edit().putFloat("music_volume", clamped).apply()
+        prefsRepo.saveFloat("music_volume", clamped)
         _state.update { it.copy(musicVolume = clamped) }
     }
 
@@ -3322,6 +3456,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (paused) {
             appPausedFlow.value = true
             nitroHeld = false
+            gasHeld = false
             brakeHeld = false
             draggingSteer = false
             steerInput = 0f
@@ -3331,6 +3466,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             joystickInputY = 0f
             joystickBraking = false
             music.setPaused(true)
+            sfx.setPaused(true)
             sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
             _state.update { s ->
                 if (s.screen == RashScreen.RACE && s.overlay == RashOverlay.None) {
@@ -3350,6 +3486,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 (st.overlay == RashOverlay.Settings && settingsReturnOverlay == RashOverlay.Paused) ||
                 (st.overlay == RashOverlay.Controls && controlsReturnOverlay == RashOverlay.Paused)
             music.setPaused(stayPaused)
+            sfx.setPaused(false)
             appPausedFlow.value = false
         }
     }
@@ -3357,7 +3494,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleHaptics() {
         val next = !_state.value.hapticsEnabled
         sfx.hapticsEnabled = next
-        prefs.edit().putBoolean("haptics", next).apply()
+        prefsRepo.saveBoolean("haptics", next)
         _state.update { it.copy(hapticsEnabled = next) }
         if (next) sfx.playHapticPreview()
     }
@@ -3365,26 +3502,26 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleCalmMode() {
         val next = !_state.value.calmMode
         sfx.playDetentTick()
-        prefs.edit().putBoolean("calm_mode", next).apply()
+        prefsRepo.saveBoolean("calm_mode", next)
         _state.update { it.copy(calmMode = next) }
     }
 
     fun setGraphicsQuality(quality: RashGraphicsQuality) {
         sfx.playDetentTick()
-        prefs.edit().putString("graphics_quality", quality.name).apply()
+        prefsRepo.saveString("graphics_quality", quality.name)
         _state.update { it.copy(graphicsQuality = quality) }
     }
 
     fun setDifficulty(difficulty: RashDifficulty) {
-        sfx.playDetentTick()
-        prefs.edit().putString("difficulty", difficulty.name).apply()
+        sfx.playDifficultyStep(difficulty.tier)
+        prefsRepo.saveString("difficulty", difficulty.name)
         _state.update { it.copy(difficulty = difficulty) }
     }
 
     fun setSfxVolume(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
         sfx.sfxVolume = clamped
-        prefs.edit().putFloat("sfx_volume", clamped).apply()
+        prefsRepo.saveFloat("sfx_volume", clamped)
         _state.update { it.copy(sfxVolume = clamped) }
         sfx.playSfxPreview()
     }
@@ -3392,7 +3529,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun setHapticIntensity(value: Float) {
         val clamped = value.coerceIn(0f, 1f)
         sfx.hapticIntensity = clamped
-        prefs.edit().putFloat("haptic_intensity", clamped).apply()
+        prefsRepo.saveFloat("haptic_intensity", clamped)
         _state.update { it.copy(hapticIntensity = clamped) }
         sfx.playHapticPreview()
     }
@@ -3412,9 +3549,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateControlConfig(transform: (RashControlConfig) -> RashControlConfig) {
-        val next = transform(_state.value.controlConfig)
+        var next = _state.value.controlConfig
+        _state.update { cur ->
+            next = transform(cur.controlConfig)
+            cur.copy(controlConfig = next)
+        }
         persistControlConfig(next)
-        _state.update { it.copy(controlConfig = next) }
+        liveRenderState = liveRenderState.copy(controlConfig = next)
     }
 
     fun setSteerMode(mode: RashSteerMode) {
@@ -3486,54 +3627,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         joystickInputY = 0f
         joystickBraking = false
         steerBtnInput = 0f
-        updateControlConfig { cur ->
-            when (preset) {
-                RashControlPreset.PRO_STICK -> RashControlConfig(
-                    steerMode = RashSteerMode.JOYSTICK,
-                    joystickStyle = RashJoystickStyle.FLOATING,
-                    handedness = RashHandedness.STANDARD,
-                    steerSensitivity = 1.08f,
-                    steerDeadzone = 0.06f,
-                    controlScale = 1.0f,
-                    hudOpacity = 0.88f,
-                    roadDragEnabled = true,
-                    joystickBrakePull = true,
-                    tiltZeroOffsetDeg = cur.tiltZeroOffsetDeg
-                )
-                RashControlPreset.ARCADE_PADS -> RashControlConfig(
-                    steerMode = RashSteerMode.BUTTONS,
-                    handedness = RashHandedness.STANDARD,
-                    steerSensitivity = 1.0f,
-                    steerDeadzone = 0.05f,
-                    controlScale = 1.05f,
-                    hudOpacity = 0.92f,
-                    roadDragEnabled = true,
-                    tiltZeroOffsetDeg = cur.tiltZeroOffsetDeg
-                )
-                RashControlPreset.GYRO_TILT -> RashControlConfig(
-                    steerMode = RashSteerMode.TILT,
-                    handedness = RashHandedness.STANDARD,
-                    steerSensitivity = 1.15f,
-                    steerDeadzone = 0.09f,
-                    controlScale = 1.0f,
-                    hudOpacity = 0.85f,
-                    roadDragEnabled = true,
-                    tiltZeroOffsetDeg = tiltRawDeg.coerceIn(-35f, 35f)
-                )
-                RashControlPreset.LEFTY_PRO -> RashControlConfig(
-                    steerMode = RashSteerMode.JOYSTICK,
-                    joystickStyle = RashJoystickStyle.FLOATING,
-                    handedness = RashHandedness.LEFT_HANDED,
-                    steerSensitivity = 1.08f,
-                    steerDeadzone = 0.06f,
-                    controlScale = 1.0f,
-                    hudOpacity = 0.88f,
-                    roadDragEnabled = true,
-                    joystickBrakePull = true,
-                    tiltZeroOffsetDeg = cur.tiltZeroOffsetDeg
-                )
-            }
-        }
+        updateControlConfig { cur -> RashControlPresets.forPreset(preset, cur, tiltRawDeg) }
     }
 
     fun resetControlDefaults() {
@@ -3560,7 +3654,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         weapon: RashWeapon,
         engineLvl: Int = 0,
         armorLvl: Int = 0,
-        nitroLvl: Int = 0
+        nitroLvl: Int = 0,
+        tiresLvl: Int = 0,
+        handlingLvl: Int = 0,
+        brakesLvl: Int = 0
     ) {
         _state.update {
             it.copy(
@@ -3570,6 +3667,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 equippedWeapon = weapon,
                 ownedWeapons = it.ownedWeapons + weapon,
                 engineLevel = engineLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL),
+                tiresLevel = tiresLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL),
+                handlingLevel = handlingLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL),
+                brakesLevel = brakesLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL),
                 armorLevel = armorLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL),
                 nitroLevel = nitroLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL)
             )
@@ -3578,6 +3678,41 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun triggerBustForTest() {
         finishFail("BUSTED", _state.value.raceCashEarned)
+    }
+
+    internal fun triggerWreckForTest() {
+        finishFail("WRECKED", _state.value.raceCashEarned)
+    }
+
+    internal fun setHeatScoreForTest(score: Float) {
+        heatScore = score.coerceIn(0f, 3.4f)
+        heatLevel = when {
+            heatScore >= 2.20f -> 3
+            heatScore >= 1.15f -> 2
+            heatScore >= 0.35f -> 1
+            else -> 0
+        }
+        if (heatLevel > maxHeatReached) maxHeatReached = heatLevel
+    }
+
+    internal fun forceLapCompletionForTest() {
+        val targetZ = GameConstants.LAP_LENGTH_M * totalLaps + 5f
+        liveRenderState = liveRenderState.copy(playerZ = targetZ, totalDistanceM = targetZ)
+        stepFrame(0.016f)
+    }
+
+    internal fun applyDirectDamageForTest(dmg: Int) {
+        _state.update { cur ->
+            val nextHp = (cur.playerHp - dmg).coerceAtLeast(0)
+            cur.copy(playerHp = nextHp)
+        }
+        liveRenderState = liveRenderState.copy(playerHp = _state.value.playerHp)
+        if (_state.value.playerHp <= 0 && !wreckSlowMo) {
+            wreckSlowMo = true
+            wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
+            liveRenderState = liveRenderState.copy(wreckSlowMo = true)
+            _state.update { it.copy(wreckSlowMo = true) }
+        }
     }
 
     internal fun triggerFinishForTest(place: Int = 1) {
@@ -3598,9 +3733,31 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private fun chooseNextPickupKind(slotIdx: Int, hpFrac: Float, currentHeat: Int): PickupKind {
+        val healthCount = simPickups.count { it.kind == PickupKind.HEALTH }
+        val stealthCount = simPickups.count { it.kind == PickupKind.LOSE_POLICE }
+        if (currentHeat >= 1 && stealthCount == 0) return PickupKind.LOSE_POLICE
+        if (hpFrac < 0.72f && healthCount == 0) return PickupKind.HEALTH
+        if (currentHeat >= 1 && stealthCount < 2 && slotIdx % 2 == 1) return PickupKind.LOSE_POLICE
+        if (hpFrac < 0.88f && healthCount < 2 && slotIdx % 3 == 1) return PickupKind.HEALTH
+        return when (slotIdx % 6) {
+            1, 5 -> PickupKind.HEALTH
+            3 -> PickupKind.LOSE_POLICE
+            else -> PickupKind.NITRO
+        }
+    }
+
+    internal fun setPickupsForTest(pickups: List<NitroPickup>) {
+        simPickups = pickups.toMutableList()
+        cachedPickupsSnap = simPickups.toList()
+        pickupsDirty = false
+        _state.update { it.copy(nitroPickups = cachedPickupsSnap) }
+        liveRenderState = liveRenderState.copy(nitroPickups = cachedPickupsSnap)
+    }
+
     internal fun setCashForTest(amount: Int) {
         val clamped = amount.coerceAtLeast(0)
-        prefs.edit().putInt("cash", clamped).apply()
+        prefsRepo.saveInt("cash", clamped)
         _state.update { it.copy(cash = clamped) }
     }
 
@@ -3608,6 +3765,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
         loopJob?.cancel()
         music.onAudioFocusStateChanged = null
+        sfx.onImpactDuck = null
         music.release()
         sfx.release()
     }

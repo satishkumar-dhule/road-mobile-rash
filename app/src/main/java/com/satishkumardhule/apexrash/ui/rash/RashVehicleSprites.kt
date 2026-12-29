@@ -18,8 +18,10 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.satishkumardhule.apexrash.rash.PettyAiState
 import com.satishkumardhule.apexrash.rash.RashWeapon
 import com.satishkumardhule.apexrash.rash.RivalRider
+import com.satishkumardhule.apexrash.rash.SignalDirection
 import com.satishkumardhule.apexrash.rash.TrafficCar
 import com.satishkumardhule.apexrash.rash.TrafficKind
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashActionSprites
@@ -223,13 +225,27 @@ internal fun DrawScope.drawTrafficCarPro(
     distM: Float = 0f,
     playerX: Float = 99f
 ) {
-    val isTruck = car.kind == TrafficKind.PICKUP && (car.id % 2 == 1)
+    if (car.kind == TrafficKind.BICYCLE || car.kind == TrafficKind.E_BIKE) {
+        val spriteAlpha = (1f - fogAlpha * 0.68f).coerceIn(0.36f, 1f)
+        drawTrafficCycleRear(
+            cx = cx,
+            by = by,
+            ppm = ppm,
+            car = car,
+            isEBike = car.kind == TrafficKind.E_BIKE,
+            timeSec = timeSec,
+            spriteAlpha = spriteAlpha
+        )
+        return
+    }
+    val isTruck = car.kind == TrafficKind.HEAVY_TRUCK || (car.kind == TrafficKind.PICKUP && (car.id % 2 == 1))
     val sprite = when {
         isTruck -> truckSprite
         car.kind == TrafficKind.PICKUP -> suvSprite
         else -> sedanSprite
     }
     val realW = when {
+        car.kind == TrafficKind.HEAVY_TRUCK -> 2.68f
         isTruck -> 2.45f
         car.kind == TrafficKind.PICKUP -> 2.08f
         car.kind == TrafficKind.MUSCLE -> 1.96f
@@ -571,6 +587,48 @@ internal fun DrawScope.drawTrafficCarPro(
                 drawCircle(brush = tailBrush, radius = 1f, center = Offset.Zero)
             }
         }
+        // Signal Trap: Petty Blocker amber turn-signal strobe, aggressive bracket & Baited/Wrecked VFX!
+        when (car.aiState) {
+            PettyAiState.SIGNAL_TRIGGERED, PettyAiState.SPEED_MATCH_BLOCK -> {
+                val isLocked = car.aiState == PettyAiState.SPEED_MATCH_BLOCK
+                val blinkOn = sin(timeSec * 11f + car.id) > 0f
+                if (blinkOn && car.blinkerDir != SignalDirection.NONE) {
+                    val bSide = car.blinkerDir.laneSign.toFloat()
+                    val bx = cx + bSide * lampOx * 1.12f
+                    val br = (cw * 0.14f).coerceIn(3f, 22f)
+                    drawCircle(Color(0x88FFAA00), br * 1.9f, Offset(bx, lampY))
+                    drawCircle(Color(0xFFFFC107), br, Offset(bx, lampY))
+                }
+                if (isLocked && cw >= 12f) {
+                    val pulse = 0.65f + 0.35f * abs(sin(timeSec * 9f))
+                    val warnCol = Color(0xFFF59E0B).copy(alpha = 0.85f * pulse)
+                    val topY = by - ch - 4f
+                    drawCircle(Color(0xFFFF3B30).copy(alpha = 0.85f * pulse), (cw * 0.08f).coerceIn(3f, 9f), Offset(cx, topY - 4f))
+                    drawLine(warnCol, Offset(cx - cw * 0.48f, by - ch * 0.88f), Offset(cx - cw * 0.48f, by - ch * 0.60f), 2.5f)
+                    drawLine(warnCol, Offset(cx + cw * 0.48f, by - ch * 0.88f), Offset(cx + cw * 0.48f, by - ch * 0.60f), 2.5f)
+                }
+            }
+            PettyAiState.BAITED -> {
+                if (cw >= 10f) {
+                    drawCircle(Color(0x5522D3EE), (cw * 0.42f).coerceIn(8f, 44f), Offset(cx, by - ch * 0.55f))
+                }
+            }
+            PettyAiState.WRECKED -> {
+                if (cw >= 8f) {
+                    for (p in 0 until 3) {
+                        val lift = (timeSec * 2.4f + p * 0.33f) % 1f
+                        val py = by - ch * (0.45f + lift * 0.72f)
+                        val px = cx + sin(timeSec * 5f + p * 2.1f) * cw * 0.20f
+                        val rad = (cw * (0.18f + lift * 0.24f)).coerceIn(4f, 34f)
+                        drawCircle(Color(0xFF2B2E33).copy(alpha = (1f - lift) * 0.68f), rad, Offset(px, py))
+                        if (p == 0) {
+                            drawCircle(Color(0xFFFF7A18).copy(alpha = (1f - lift) * 0.78f), rad * 0.55f, Offset(px, py + 4f))
+                        }
+                    }
+                }
+            }
+            PettyAiState.CRUISING -> Unit
+        }
     }
 }
 
@@ -639,7 +697,7 @@ internal fun DrawScope.drawRivalBikePro(
     // Photorealistic 3D full-pose rival/cop combat strike swap (zero 3rd cartoon vector arm!)
     val swingProg = if (rival.swingAnim > 0.05f && !rival.wrecked) (1f - rival.swingAnim).coerceIn(0f, 1f) else -1f
     val useRivalPose = actionSprites != null && swingProg in 0.06f..0.88f
-    val activeSprite = if (useRivalPose && actionSprites != null) {
+    val activeSprite = if (useRivalPose) {
         if (rival.isCop) actionSprites.copBatonPose else actionSprites.rivalPunchPose
     } else {
         sprite
@@ -981,7 +1039,7 @@ internal fun DrawScope.drawPlayerBikePro(
     // Select active full-pose photorealistic 3D CGI strike sprite when attacking (eliminates fake vector limb overlays)
     val strikeProg = if (attackAnim > 0.03f && crashSpin == 0f) (1f - attackAnim).coerceIn(0f, 1f) else -1f
     val usePoseSprite = actionSprites != null && strikeProg in 0.05f..0.86f
-    val activeSprite = if (usePoseSprite && actionSprites != null) {
+    val activeSprite = if (usePoseSprite) {
         when {
             attackIsKick -> actionSprites.kickPose
             weapon == RashWeapon.CHAIN -> actionSprites.chainPose
@@ -1250,113 +1308,157 @@ internal fun DrawScope.drawPlayerBikePro(
             else -> Unit
         }
 
-        // Dual Nitro afterburner cones with hot blue-white combustion core & exhaust shock diamonds
-        if (nitro) {
-            val flicker = 0.88f + abs(sin(timeSec * 31f)) * 0.28f
-            val outerFlame = tempPath ?: VehicleDrawCache.tempPath
-            for (side in -1..1 step 2) {
-                val ox = side * spriteW * 0.125f
-                val exY = cy - spriteH * 0.50f
-                val flameLen = 58f * s * flicker
-                outerFlame.reset()
-                outerFlame.moveTo(cx + ox - 8.2f * s, exY)
-                outerFlame.lineTo(cx + ox + 8.2f * s, exY)
-                outerFlame.lineTo(cx + ox, exY + flameLen)
-                outerFlame.close()
-                drawPath(outerFlame, VehicleDrawCache.nitroFlameBrush)
-                // Inner incandescent blue-white combustion core
-                outerFlame.reset()
-                outerFlame.moveTo(cx + ox - 3.6f * s, exY + 1f * s)
-                outerFlame.lineTo(cx + ox + 3.6f * s, exY + 1f * s)
-                outerFlame.lineTo(cx + ox, exY + flameLen * 0.56f)
-                outerFlame.close()
-                drawPath(outerFlame, Color(0xFFEBFBFF).copy(alpha = 0.86f))
-                // Realistic orange-gold/ice-blue exhaust afterburner shock diamonds
-                val diamondY1 = exY + (13f + (timeSec * 96f % 18f)) * s
-                val diamondY2 = exY + (28f + (timeSec * 96f % 18f)) * s
-                drawCircle(Color(0xFFFF9A38).copy(alpha = 0.56f), 4.4f * s, Offset(cx + ox, diamondY2))
-                drawCircle(Color(0xFF8CC8FF).copy(alpha = 0.72f), 4.0f * s, Offset(cx + ox, diamondY1))
-                drawCircle(Color(0xFFFFFFFF).copy(alpha = 0.90f), 2.4f * s, Offset(cx + ox, diamondY1))
-            }
-        }
-
-        // Studio 3D CGI transparent bike + rider tinted smoothly into the active track's sunlight & vehicle class livery
-        val effectiveTint = envTint ?: bikeColor.copy(alpha = 1f)
-        val playerLightFilter = if (vClass == com.satishkumardhule.apexrash.rash.VehicleClass.SPORTBIKE && bikeSpec?.id == 0) {
-            envTint?.let { VehicleDrawCache.modulateFilterFor(it) }
-        } else {
-            val mixCol = androidx.compose.ui.graphics.lerp(effectiveTint, bikeColor, 0.22f)
-            ColorFilter.tint(mixCol, BlendMode.Modulate)
-        }
+        val isCustomBody = vClass == com.satishkumardhule.apexrash.rash.VehicleClass.BICYCLE ||
+            vClass == com.satishkumardhule.apexrash.rash.VehicleClass.E_BIKE ||
+            vClass == com.satishkumardhule.apexrash.rash.VehicleClass.TRUCK
         val invulnPulse = if (invulnTimer > 0f && (sin(timeSec * 22f) > 0f)) 0.68f else 1f
-        // Restrained motion-echo trailing frame at snap peak (gives 60fps impact crispness to the 3D pose swap)
-        if (usePoseSprite && strikeProg in 0.14f..0.38f) {
-            val ghostShift = -attackSide * 5.5f * s
+
+        if (isCustomBody) {
+            when (vClass) {
+                com.satishkumardhule.apexrash.rash.VehicleClass.BICYCLE -> drawPlayerBicycleRear(
+                    cx = cx,
+                    cy = cy,
+                    w = spriteW,
+                    h = spriteH,
+                    s = s,
+                    bikeColor = bikeColor,
+                    accentColor = accentColor,
+                    timeSec = timeSec,
+                    braking = braking,
+                    nitro = nitro,
+                    lean = lean,
+                    invulnAlpha = invulnPulse
+                )
+                com.satishkumardhule.apexrash.rash.VehicleClass.E_BIKE -> drawPlayerEBikeRear(
+                    cx = cx,
+                    cy = cy,
+                    w = spriteW,
+                    h = spriteH,
+                    s = s,
+                    bikeColor = bikeColor,
+                    accentColor = accentColor,
+                    timeSec = timeSec,
+                    braking = braking,
+                    nitro = nitro,
+                    lean = lean,
+                    invulnAlpha = invulnPulse
+                )
+                else -> drawPlayerTruckRear(
+                    cx = cx,
+                    cy = cy,
+                    w = spriteW,
+                    h = spriteH,
+                    s = s,
+                    bikeColor = bikeColor,
+                    accentColor = accentColor,
+                    timeSec = timeSec,
+                    braking = braking,
+                    nitro = nitro,
+                    rpm = if (shiftFlash > 0.2f) 0.98f else 0.72f,
+                    isFreightRig = bikeSpec?.id == 15,
+                    invulnAlpha = invulnPulse
+                )
+            }
+        } else {
+            // Dual Nitro afterburner cones with hot blue-white combustion core & exhaust shock diamonds
+            if (nitro) {
+                val flicker = 0.88f + abs(sin(timeSec * 31f)) * 0.28f
+                val outerFlame = tempPath ?: VehicleDrawCache.tempPath
+                for (side in -1..1 step 2) {
+                    val ox = side * spriteW * 0.125f
+                    val exY = cy - spriteH * 0.50f
+                    val flameLen = 58f * s * flicker
+                    outerFlame.reset()
+                    outerFlame.moveTo(cx + ox - 8.2f * s, exY)
+                    outerFlame.lineTo(cx + ox + 8.2f * s, exY)
+                    outerFlame.lineTo(cx + ox, exY + flameLen)
+                    outerFlame.close()
+                    drawPath(outerFlame, VehicleDrawCache.nitroFlameBrush)
+                    outerFlame.reset()
+                    outerFlame.moveTo(cx + ox - 3.6f * s, exY + 1f * s)
+                    outerFlame.lineTo(cx + ox + 3.6f * s, exY + 1f * s)
+                    outerFlame.lineTo(cx + ox, exY + flameLen * 0.56f)
+                    outerFlame.close()
+                    drawPath(outerFlame, Color(0xFFEBFBFF).copy(alpha = 0.86f))
+                    val diamondY1 = exY + (13f + (timeSec * 96f % 18f)) * s
+                    val diamondY2 = exY + (28f + (timeSec * 96f % 18f)) * s
+                    drawCircle(Color(0xFFFF9A38).copy(alpha = 0.56f), 4.4f * s, Offset(cx + ox, diamondY2))
+                    drawCircle(Color(0xFF8CC8FF).copy(alpha = 0.72f), 4.0f * s, Offset(cx + ox, diamondY1))
+                    drawCircle(Color(0xFFFFFFFF).copy(alpha = 0.90f), 2.4f * s, Offset(cx + ox, diamondY1))
+                }
+            }
+
+            // Studio 3D CGI transparent bike + rider tinted smoothly into the active track's sunlight & vehicle class livery
+            val effectiveTint = envTint ?: bikeColor.copy(alpha = 1f)
+            val playerLightFilter = if (vClass == com.satishkumardhule.apexrash.rash.VehicleClass.SPORTBIKE && bikeSpec?.id == 0) {
+                envTint?.let { VehicleDrawCache.modulateFilterFor(it) }
+            } else {
+                val mixCol = androidx.compose.ui.graphics.lerp(effectiveTint, bikeColor, 0.22f)
+                ColorFilter.tint(mixCol, BlendMode.Modulate)
+            }
+            if (usePoseSprite && strikeProg in 0.14f..0.38f) {
+                val ghostShift = -attackSide * 5.5f * s
+                withTransform({
+                    translate(left = ghostShift, top = -1.5f * s)
+                    scale(scaleX = poseMirrorX, scaleY = 1f, pivot = Offset(cx, cy))
+                }) {
+                    drawImage(
+                        image = activeSprite,
+                        dstOffset = IntOffset((cx - activeW * 0.5f).roundToInt(), (cy - spriteH).roundToInt()),
+                        dstSize = IntSize(activeW.roundToInt().coerceAtLeast(1), spriteH.roundToInt().coerceAtLeast(1)),
+                        alpha = 0.20f * invulnPulse,
+                        colorFilter = playerLightFilter,
+                        filterQuality = FilterQuality.Medium
+                    )
+                }
+            }
             withTransform({
-                translate(left = ghostShift, top = -1.5f * s)
                 scale(scaleX = poseMirrorX, scaleY = 1f, pivot = Offset(cx, cy))
             }) {
                 drawImage(
                     image = activeSprite,
                     dstOffset = IntOffset((cx - activeW * 0.5f).roundToInt(), (cy - spriteH).roundToInt()),
                     dstSize = IntSize(activeW.roundToInt().coerceAtLeast(1), spriteH.roundToInt().coerceAtLeast(1)),
-                    alpha = 0.20f * invulnPulse,
+                    alpha = invulnPulse,
                     colorFilter = playerLightFilter,
-                    filterQuality = FilterQuality.Medium
+                    filterQuality = FilterQuality.High
                 )
             }
-        }
-        withTransform({
-            scale(scaleX = poseMirrorX, scaleY = 1f, pivot = Offset(cx, cy))
-        }) {
-            drawImage(
-                image = activeSprite,
-                dstOffset = IntOffset((cx - activeW * 0.5f).roundToInt(), (cy - spriteH).roundToInt()),
-                dstSize = IntSize(activeW.roundToInt().coerceAtLeast(1), spriteH.roundToInt().coerceAtLeast(1)),
-                alpha = invulnPulse,
-                colorFilter = playerLightFilter,
-                filterQuality = FilterQuality.High
-            )
-        }
 
-        // Realistic orange-blue exhaust backfire pop on high-RPM upshifts!
-        if (shiftFlash > 0.22f && !nitro) {
-            val popA = ((shiftFlash - 0.22f) / 0.78f).coerceIn(0f, 1f)
-            for (side in -1..1 step 2) {
-                val ox = side * spriteW * 0.125f
-                val exY = cy - spriteH * 0.50f
-                drawCircle(Color(0xFFFF7A18).copy(alpha = 0.58f * popA), (13f * popA) * s, Offset(cx + ox, exY))
-                drawCircle(Color(0xFFFFF4C7).copy(alpha = 0.85f * popA), (6.5f * popA) * s, Offset(cx + ox, exY))
+            if (shiftFlash > 0.22f && !nitro) {
+                val popA = ((shiftFlash - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                for (side in -1..1 step 2) {
+                    val ox = side * spriteW * 0.125f
+                    val exY = cy - spriteH * 0.50f
+                    drawCircle(Color(0xFFFF7A18).copy(alpha = 0.58f * popA), (13f * popA) * s, Offset(cx + ox, exY))
+                    drawCircle(Color(0xFFFFF4C7).copy(alpha = 0.85f * popA), (6.5f * popA) * s, Offset(cx + ox, exY))
+                }
             }
-        }
 
-        // Live glowing brake tail-light bloom, rear rotor cherry heat glow & asphalt light bounce
-        if (braking) {
-            val tl = Offset(cx, cy - spriteH * 0.675f)
-            drawCircle(Color(0xFFFF1A1A).copy(alpha = 0.28f), spriteW * 0.44f, tl)
-            drawCircle(Color(0xFFFF3838).copy(alpha = 0.62f), spriteW * 0.19f, tl)
-            drawCircle(Color(0xFFFFC2C2).copy(alpha = 0.55f), spriteW * 0.08f, tl)
-            // Heated rear disc brake rotor glow visible near lower swingarm
-            val rotorPt = Offset(cx + 2.5f * s, cy - spriteH * 0.24f)
-            drawCircle(Color(0xFFFF5A1F).copy(alpha = 0.42f), 9.5f * s, rotorPt)
-            drawCircle(Color(0xFFFFD18A).copy(alpha = 0.50f), 4.2f * s, rotorPt)
-            // Red brake-light bounce pooling on the tarmac directly behind the rear tire
-            drawOval(
-                color = Color(0xFFFF2438).copy(alpha = if (reflectionAlpha > 0.1f) 0.26f else 0.13f),
-                topLeft = Offset(cx - spriteW * 0.48f, cy - 4f * s),
-                size = Size(spriteW * 0.96f, 18f * s)
-            )
-        } else if (nitro) {
-            // Blue-white N2O exhaust glow + faint asphalt bounce wash
-            for (side in -1..1 step 2) {
-                val ox = side * spriteW * 0.125f
-                drawCircle(Color(0xFF7BE8FF).copy(alpha = 0.85f), 6.8f * s, Offset(cx + ox, cy - spriteH * 0.50f))
+            if (braking) {
+                val tl = Offset(cx, cy - spriteH * 0.675f)
+                drawCircle(Color(0xFFFF1A1A).copy(alpha = 0.28f), spriteW * 0.44f, tl)
+                drawCircle(Color(0xFFFF3838).copy(alpha = 0.62f), spriteW * 0.19f, tl)
+                drawCircle(Color(0xFFFFC2C2).copy(alpha = 0.55f), spriteW * 0.08f, tl)
+                val rotorPt = Offset(cx + 2.5f * s, cy - spriteH * 0.24f)
+                drawCircle(Color(0xFFFF5A1F).copy(alpha = 0.42f), 9.5f * s, rotorPt)
+                drawCircle(Color(0xFFFFD18A).copy(alpha = 0.50f), 4.2f * s, rotorPt)
+                drawOval(
+                    color = Color(0xFFFF2438).copy(alpha = if (reflectionAlpha > 0.1f) 0.26f else 0.13f),
+                    topLeft = Offset(cx - spriteW * 0.48f, cy - 4f * s),
+                    size = Size(spriteW * 0.96f, 18f * s)
+                )
+            } else if (nitro) {
+                for (side in -1..1 step 2) {
+                    val ox = side * spriteW * 0.125f
+                    drawCircle(Color(0xFF7BE8FF).copy(alpha = 0.85f), 6.8f * s, Offset(cx + ox, cy - spriteH * 0.50f))
+                }
+                drawOval(
+                    color = Color(0xFF66B2FF).copy(alpha = 0.16f),
+                    topLeft = Offset(cx - spriteW * 0.42f, cy - 4f * s),
+                    size = Size(spriteW * 0.84f, 16f * s)
+                )
             }
-            drawOval(
-                color = Color(0xFF66B2FF).copy(alpha = 0.16f),
-                topLeft = Offset(cx - spriteW * 0.42f, cy - 4f * s),
-                size = Size(spriteW * 0.84f, 16f * s)
-            )
         }
 
         // Subtle aerodynamic strike air-cut trail (or graceful fallback if poses omitted in tests/previews)

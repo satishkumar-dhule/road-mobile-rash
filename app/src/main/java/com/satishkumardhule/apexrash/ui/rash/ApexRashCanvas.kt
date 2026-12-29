@@ -42,6 +42,8 @@ import androidx.compose.ui.res.imageResource
 import com.satishkumardhule.apexrash.R
 import com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier
 import com.satishkumardhule.apexrash.rash.NitroPickup
+import com.satishkumardhule.apexrash.rash.PettyAiState
+import com.satishkumardhule.apexrash.rash.PickupKind
 import com.satishkumardhule.apexrash.rash.RashCameraView
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashPropKind
@@ -52,8 +54,13 @@ import com.satishkumardhule.apexrash.rash.RoadHazard
 import com.satishkumardhule.apexrash.rash.RouteBranch
 import com.satishkumardhule.apexrash.rash.RouteBranchSpec
 import com.satishkumardhule.apexrash.rash.RouteForkZone
+import com.satishkumardhule.apexrash.rash.SignalDirection
 import com.satishkumardhule.apexrash.rash.TrafficCar
 import com.satishkumardhule.apexrash.rash.TrafficKind
+import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawDaylightSkyAndHills
+import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawGreenExitGantry
+import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawStylizedPineTree
+import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawStylizedSedan
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.FrostOverlayCache
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashActionSprites
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics
@@ -66,282 +73,44 @@ import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashTrailBuffer
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawAsphaltDebris
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawChopperSpotlight
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawCrashChromaticSplit
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawDirectionalImpactArc
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawHealRecoveryWash
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawImpactVisionShock
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawNearDeathTunnelVision
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawSlowMoCinemaBars
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawVisorCracks
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawVisorWaterDroplets
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.VisorCrackCache
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.drawCityFacade2D
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.drawFrostedFrame
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.CanvasScreenCache
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_CAR
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_CHEVRON
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_GANTRY
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_HAZARD
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_PICKUP
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_PROP
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_RIVAL
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.DepthQueue
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.MetricNodePool
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.decodeOpaqueRgb565
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.findApproachFork
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.findForkAt
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-// Decode opaque 3-channel nodpi JPEGs (skyboxes, posters, skyscraper facades) as RGB_565
-// to halve texture RAM. NEVER use this helper for transparent PNG sprites!
-private fun decodeOpaqueRgb565(res: Resources, resId: Int): ImageBitmap {
-    val opts = BitmapFactory.Options().apply {
-        inPreferredConfig = Bitmap.Config.RGB_565
-        inScaled = false
-    }
-    return BitmapFactory.decodeResource(res, resId, opts)?.asImageBitmap()
-        ?: ImageBitmap.imageResource(res, resId)
-}
-
-private const val DEPTH_PROP = 0
-private const val DEPTH_CHEVRON = 1
-private const val DEPTH_GANTRY = 2
-private const val DEPTH_CAR = 3
-private const val DEPTH_RIVAL = 4
-private const val DEPTH_HAZARD = 5
-private const val DEPTH_PICKUP = 6
-
-private class MetricNode {
-    var segIndex: Int = 0
-    var distM: Float = 0f
-    var zRel: Float = 0f
-    var roadCenterX: Float = 0f
-    var screenY: Float = 0f
-    var roadHalfW: Float = 0f
-    var ppm: Float = 0f
-
-    fun set(
-        segIndex: Int,
-        distM: Float,
-        zRel: Float,
-        roadCenterX: Float,
-        screenY: Float,
-        roadHalfW: Float,
-        ppm: Float
-    ) {
-        this.segIndex = segIndex
-        this.distM = distM
-        this.zRel = zRel
-        this.roadCenterX = roadCenterX
-        this.screenY = screenY
-        this.roadHalfW = roadHalfW
-        this.ppm = ppm
-    }
-}
-
-private class MetricNodePool(initialCap: Int = 64) {
-    private val items = ArrayList<MetricNode>(initialCap)
-    var count: Int = 0
-        private set
-
-    val lastIndex: Int get() = count - 1
-
-    fun clear() {
-        count = 0
-    }
-
-    fun get(index: Int): MetricNode = items[index]
-
-    fun add(
-        segIndex: Int,
-        distM: Float,
-        zRel: Float,
-        roadCenterX: Float,
-        screenY: Float,
-        roadHalfW: Float,
-        ppm: Float
-    ) {
-        val node = if (count < items.size) {
-            items[count]
-        } else {
-            MetricNode().also { items.add(it) }
-        }
-        node.set(segIndex, distM, zRel, roadCenterX, screenY, roadHalfW, ppm)
-        count++
-    }
-}
-
-private class DepthSlot {
-    var distM: Float = 0f
-    var kind: Int = 0
-    var node: MetricNode? = null
-    var side: Int = 0
-    var propKind: RashPropKind = RashPropKind.NONE
-    var propScale: Float = 1f
-    var accent: Color = Color.Unspecified
-    var checkered: Boolean = false
-    var car: TrafficCar? = null
-    var rival: RivalRider? = null
-    var hazard: RoadHazard? = null
-    var pickup: NitroPickup? = null
-}
-
-private class DepthQueue(initialCap: Int = 128) {
-    private val slots = ArrayList<DepthSlot>(initialCap)
-    var count: Int = 0
-        private set
-
-    fun clear() {
-        count = 0
-    }
-
-    fun get(index: Int): DepthSlot = slots[index]
-
-    private fun acquire(): DepthSlot {
-        val slot = if (count < slots.size) {
-            slots[count]
-        } else {
-            DepthSlot().also { slots.add(it) }
-        }
-        count++
-        return slot
-    }
-
-    fun addProp(distM: Float, node: MetricNode, side: Int, kind: RashPropKind, propScale: Float, bbColor: Color) {
-        val s = acquire()
-        s.distM = distM; s.kind = DEPTH_PROP; s.node = node; s.side = side
-        s.propKind = kind; s.propScale = propScale; s.accent = bbColor
-        s.car = null; s.rival = null; s.hazard = null
-    }
-
-    fun addChevron(distM: Float, node: MetricNode, side: Int) {
-        val s = acquire()
-        s.distM = distM; s.kind = DEPTH_CHEVRON; s.node = node; s.side = side
-        s.car = null; s.rival = null; s.hazard = null
-    }
-
-    fun addGantry(distM: Float, node: MetricNode, accent: Color, checkered: Boolean) {
-        val s = acquire()
-        s.distM = distM; s.kind = DEPTH_GANTRY; s.node = node; s.accent = accent; s.checkered = checkered
-        s.car = null; s.rival = null; s.hazard = null
-    }
-
-    fun addCar(distM: Float, car: TrafficCar) {
-        val s = acquire()
-        s.distM = distM; s.kind = DEPTH_CAR; s.car = car
-        s.node = null; s.rival = null; s.hazard = null
-    }
-
-    fun addRival(distM: Float, rival: RivalRider) {
-        val s = acquire()
-        s.distM = distM; s.kind = DEPTH_RIVAL; s.rival = rival
-        s.node = null; s.car = null; s.hazard = null
-    }
-
-    fun addHazard(distM: Float, hazard: RoadHazard) {
-        val s = acquire()
-        s.distM = distM; s.kind = DEPTH_HAZARD; s.hazard = hazard
-        s.node = null; s.car = null; s.rival = null; s.pickup = null
-    }
-
-    fun addPickup(distM: Float, pickup: NitroPickup) {
-        val s = acquire()
-        s.distM = distM; s.kind = DEPTH_PICKUP; s.pickup = pickup
-        s.node = null; s.car = null; s.rival = null; s.hazard = null
-    }
-
-    // In-place insertion sort descending by distM (zero allocations; fast on ~50-100 slots)
-    fun sortDescending() {
-        for (i in 1 until count) {
-            val key = slots[i]
-            val keyDist = key.distM
-            var j = i - 1
-            while (j >= 0 && slots[j].distM < keyDist) {
-                slots[j + 1] = slots[j]
-                j--
-            }
-            slots[j + 1] = key
-        }
-    }
-}
-
-private class CanvasScreenCache {
-    val threatStroke = Stroke(width = 5f, cap = StrokeCap.Round)
-    val wetReflPoliceRed = Brush.verticalGradient(listOf(Color(0x55FF2442), Color.Transparent), startY = 0f, endY = 1f)
-    val wetReflPoliceBlue = Brush.verticalGradient(listOf(Color(0x552B8CFF), Color.Transparent), startY = 0f, endY = 1f)
-    val wetReflOncoming = Brush.verticalGradient(listOf(Color(0x78FFF4C8), Color.Transparent), startY = 0f, endY = 1f)
-    val wetReflCarTail = Brush.verticalGradient(listOf(Color(0x55FF2E2E), Color.Transparent), startY = 0f, endY = 1f)
-    val wetReflCopBike = Brush.verticalGradient(listOf(Color(0x444DABF7), Color.Transparent), startY = 0f, endY = 1f)
-    val wetReflRivalBike = Brush.verticalGradient(listOf(Color(0x44FF3636), Color.Transparent), startY = 0f, endY = 1f)
-    val sirenRedBrush = Brush.horizontalGradient(
-        0f to Color(0xFFFF2E4C),
-        0.24f to Color.Transparent,
-        0.76f to Color.Transparent,
-        1f to Color(0xFFFF2E4C)
-    )
-    val sirenBlueBrush = Brush.horizontalGradient(
-        0f to Color(0xFF2980FF),
-        0.24f to Color.Transparent,
-        0.76f to Color.Transparent,
-        1f to Color(0xFF2980FF)
-    )
-    val lightningBrush = Brush.verticalGradient(
-        0f to Color(0xFFD6EEFF),
-        0.5f to Color(0x6EB3E0FF),
-        1f to Color.Transparent
-    )
-    val headlightNightBrush = Brush.verticalGradient(
-        0.0f to Color.Transparent,
-        0.65f to Color(0xFFFFF4D2).copy(alpha = 0.10f),
-        1.0f to Color(0xFFFFF9E6).copy(alpha = 0.16f),
-        startY = 0f,
-        endY = 1f
-    )
-    val headlightTunnelBrush = Brush.verticalGradient(
-        0.0f to Color.Transparent,
-        0.65f to Color(0xFFFFF4D2).copy(alpha = 0.14f),
-        1.0f to Color(0xFFFFF9E6).copy(alpha = 0.22f),
-        startY = 0f,
-        endY = 1f
-    )
-
-    private var lastW = -1f
-    private var lastH = -1f
-    var tunnelVignette: Brush? = null
-        private set
-    var lensVignette: Brush? = null
-        private set
-    var lowHpVignette: Brush? = null
-        private set
-
-    fun ensureSizeBrushes(w: Float, h: Float) {
-        if (w == lastW && h == lastH) return
-        lastW = w
-        lastH = h
-        val center = Offset(w * 0.5f, h * 0.48f)
-        val maxDim = maxOf(w, h)
-        tunnelVignette = Brush.radialGradient(
-            0.0f to Color.Transparent,
-            0.58f to Color(0x550C0A08),
-            1.0f to Color(0xBB080705),
-            center = center,
-            radius = maxDim * 0.65f
-        )
-        lensVignette = Brush.radialGradient(
-            0.0f to Color.Transparent,
-            0.62f to Color.Transparent,
-            1.0f to Color(0x4205080F),
-            center = center,
-            radius = maxDim * 0.74f
-        )
-        lowHpVignette = Brush.radialGradient(
-            0.45f to Color.Transparent,
-            1.0f to Color(0xFFFF1E2D),
-            center = Offset(w * 0.5f, h * 0.5f),
-            radius = maxDim * 0.68f
-        )
-    }
-}
-
-private fun findForkAt(forks: List<RouteForkZone>, z: Float): RouteForkZone? {
-    for (i in 0 until forks.size) {
-        val f = forks[i]
-        if (z >= f.startZ && z < f.endZ) return f
-    }
-    return null
-}
-
-private fun findApproachFork(forks: List<RouteForkZone>, segLen: Float, segIndex: Int): RouteForkZone? {
-    for (i in 0 until forks.size) {
-        val f = forks[i]
-        if ((f.startZ / segLen).toInt() - 2 == segIndex) return f
-    }
-    return null
-}
+private val SkyDepthVignetteBrush = Brush.verticalGradient(
+    0.0f to Color(0x420A0D12),
+    0.42f to Color.Transparent,
+    0.82f to Color.Transparent,
+    1.0f to Color(0x5212161C)
+)
+private val StreakColorCyan = Color(0xFF00F0FF)
+private val StreakColorVolt = Color(0xFFD6FF00)
+private val ThreatColorCrimson = Color(0xFFFF1F4B)
+private val PickupHealthRingColor = Color(0xFF2FB377)
+private val PickupNitroRingColor = Color(0xFF53A9DB)
 
 @Composable
 fun ApexRashCanvas(
@@ -427,36 +196,46 @@ fun ApexRashCanvas(
         RashAtmosphericOptics.computeHorizonFog(track)
     }
 
-    // Smooth camera crane interpolation between CHASE / LOW / HELMET / AERIAL!
+    // Smooth camera crane interpolation between CHASE / LOW / HOOD / HELMET / AERIAL / CINEMATIC!
     val targetCamZ = when (state.cameraView) {
         RashCameraView.CHASE -> 3.05f
         RashCameraView.LOW -> 2.28f
+        RashCameraView.HOOD -> 0.42f
         RashCameraView.HELMET -> 0.52f
         RashCameraView.AERIAL -> 5.60f
+        RashCameraView.CINEMATIC -> 3.65f
     }
     val targetCamH = when (state.cameraView) {
         RashCameraView.CHASE -> 2.10f
         RashCameraView.LOW -> 1.06f
+        RashCameraView.HOOD -> 1.18f
         RashCameraView.HELMET -> 1.32f
         RashCameraView.AERIAL -> 4.65f
+        RashCameraView.CINEMATIC -> 2.45f
     }
     val targetFovScale = when (state.cameraView) {
         RashCameraView.CHASE -> 1.00f
         RashCameraView.LOW -> 0.84f
+        RashCameraView.HOOD -> 0.82f
         RashCameraView.HELMET -> 0.86f
         RashCameraView.AERIAL -> 1.05f
+        RashCameraView.CINEMATIC -> 0.96f
     }
     val targetHorizonBase = when (state.cameraView) {
         RashCameraView.CHASE -> 0.415f
         RashCameraView.LOW -> 0.445f
+        RashCameraView.HOOD -> 0.460f
         RashCameraView.HELMET -> 0.455f
         RashCameraView.AERIAL -> 0.355f
+        RashCameraView.CINEMATIC -> 0.405f
     }
     val targetRollMult = when (state.cameraView) {
         RashCameraView.CHASE -> 1.2f
         RashCameraView.LOW -> 2.4f
+        RashCameraView.HOOD -> 3.2f
         RashCameraView.HELMET -> 5.5f
         RashCameraView.AERIAL -> 0.5f
+        RashCameraView.CINEMATIC -> 2.0f
     }
 
     val camZBase by animateFloatAsState(targetCamZ, spring(stiffness = Spring.StiffnessLow), label = "camZ")
@@ -480,47 +259,12 @@ fun ApexRashCanvas(
         )
         val horizonRatio = (horizonAnchor + smoothSlope * 0.28f).coerceIn(0.32f, 0.50f)
         val smoothRollDeg by animateFloatAsState(
-            targetValue = (state.playerLean * -rollMult + smoothCurve * 0.12f).coerceIn(-6.5f, 6.5f),
+            targetValue = (state.playerLean * -rollMult + smoothCurve * 0.12f + state.impactRollOffset).coerceIn(-10.5f, 10.5f),
             animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
             label = "smoothRoll"
         )
 
-        // Real painted panoramic skybox vista locked to the same gimbal roll as the highway!
-        val isManhattanSky = state.selectedTrackIndex == 0
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(fraction = (if (isManhattanSky) horizonRatio + 0.04f else horizonRatio + 0.11f).coerceAtMost(0.64f))
-                .align(Alignment.TopCenter)
-        ) {
-            Image(
-                bitmap = skyBitmap,
-                contentDescription = null,
-                alignment = if (isManhattanSky) Alignment.BottomCenter else Alignment.Center,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = 1.34f
-                        scaleY = if (isManhattanSky) 1.06f else 1.24f
-                        rotationZ = smoothRollDeg * 0.55f
-                        translationX = ((state.skyOffset * 14f) - state.playerX * 18f).coerceIn(-75f, 75f)
-                    }
-            )
-            // Subtle natural atmospheric depth vignette preserving each biome's real skybox colors
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color(0x420A0D12),
-                            0.42f to Color.Transparent,
-                            0.82f to Color.Transparent,
-                            1.0f to Color(0x5212161C)
-                        )
-                    )
-            )
-        }
+        // Bright daylight sky & rolling green hills are rendered directly inside the unified Canvas below!
 
         // Unified Real-World Metric 3D Projection Canvas
         val roadDragEnabled = state.controlConfig.roadDragEnabled
@@ -583,70 +327,65 @@ fun ApexRashCanvas(
 
             val rollDeg = smoothRollDeg
 
-            // Hoist per-frame road-band & biome invariants outside the 50-segment loop
+            // Hoist per-frame sunlit daylight highway invariants outside the segment loop
             val segLen = RashCatalog.segmentLengthMeters
-            val fogDensityRoad = if (biome.isNight) 0.0042f else 0.0036f
-            val fogDensityEntity = if (biome.isNight) 0.0044f else 0.0038f
-            val groundOddCol = lerp(Color(0xFF15191F), Color(0xFF1D2229), 0.55f)
-            val cyberRoadA = lerp(biome.roadA, Color(0xFF1E2228), 0.58f)
-            val cyberRoadB = lerp(biome.roadB, Color(0xFF262B32), 0.58f)
-            val roadOddCol = lerp(cyberRoadA, cyberRoadB, if (qualityTier.enableAgslRoadPbr) 0.25f else 0.50f)
-            val bridgeWaterEven = Color(0xFF132638)
-            val bridgeWaterOdd = Color(0xFF0E1D2C)
-            val bridgeVoidEven = Color(0xFF12161C)
-            val bridgeVoidOdd = Color(0xFF0D1015)
-            val tunnelRoadEven = Color(0xFF1C1F25)
-            val tunnelRoadOdd = Color(0xFF16191E)
-            val bridgeRoadEven = Color(0xFF262B33)
-            val bridgeRoadOdd = Color(0xFF1E2229)
-            val urbanCurbEven = Color(0xFFD5DCE4).copy(alpha = 0.72f)
-            val urbanCurbOdd = Color(0xFFC43E3E).copy(alpha = 0.72f)
-            val shoulderBridgeCol = Color(0xFF282E37)
-            val shoulderDirtCol = lerp(Color(0xFF2D2A26), Color(0xFF4F4032), track.dirtAmount * 0.65f)
-            val shoulderEvenCol = Color(0xFF22262B)
-            val shoulderOddCol = Color(0xFF1B1F24)
-            val shoulderMeters = if (isUrbanTrack) 9.8f else 8.9f
-            val hasDirtWash = track.dirtAmount > 0.30f
-            val dirtWashBaseAlpha = 0.10f + track.dirtAmount * 0.10f
-            val gutterBaseAlpha = if (biome.isNight) 0.36f else 0.26f
-            val spMeters = if (biome.wetAsphalt) 4.2f else 2.6f
-            val spColor = Color(0xFFDDE6F0).copy(alpha = if (biome.wetAsphalt) 0.11f else 0.05f)
-            val wetGlintColor = Color(0xFFFFD8A6).copy(alpha = 0.18f)
-            val baseCenterColor = if (track.usesWhiteCenterline) Color(0xFFE6ECF2) else Color(0xFFE5B23A)
+            val dayFog = StylizedCarRenderer.DAY_HORIZON_FOG
+            val fogDensityRoad = 0.0028f
+            val fogDensityEntity = 0.0026f
+            val groundEvenCol = StylizedCarRenderer.DAY_GRASS_EVEN
+            val groundOddCol = StylizedCarRenderer.DAY_GRASS_ODD
+            val cyberRoadA = StylizedCarRenderer.DAY_ASPHALT_EVEN
+            val roadOddCol = StylizedCarRenderer.DAY_ASPHALT_ODD
+            val bridgeWaterEven = Color(0xFF3E92CC)
+            val bridgeWaterOdd = Color(0xFF3581B8)
+            val bridgeVoidEven = StylizedCarRenderer.DAY_GRASS_EVEN
+            val bridgeVoidOdd = StylizedCarRenderer.DAY_GRASS_ODD
+            val tunnelRoadEven = StylizedCarRenderer.DAY_ASPHALT_EVEN
+            val tunnelRoadOdd = StylizedCarRenderer.DAY_ASPHALT_ODD
+            val bridgeRoadEven = Color(0xFF5A626E)
+            val bridgeRoadOdd = Color(0xFF505762)
+            val urbanCurbEven = Color(0xFFE7ECEF)
+            val urbanCurbOdd = Color(0xFFD0D7DC)
+            val shoulderBridgeCol = Color(0xFFB5BBC2)
+            val shoulderDirtCol = StylizedCarRenderer.DAY_SHOULDER_EVEN
+            val shoulderEvenCol = StylizedCarRenderer.DAY_SHOULDER_EVEN
+            val shoulderOddCol = StylizedCarRenderer.DAY_SHOULDER_ODD
+            val shoulderMeters = 9.8f
+            val hasDirtWash = false
+            val dirtWashBaseAlpha = 0f
+            val gutterBaseAlpha = 0.14f
+            val spMeters = 3.2f
+            val spColor = Color.White.copy(alpha = 0.055f)
+            val wetGlintColor = Color.White.copy(alpha = 0.08f)
+            val baseCenterColor = Color(0xFFF4C542)
             val isLht = track.isLeftHandTraffic
-            val railBridgeCol = Color(0xFF56606E)
-            val railEvenCol = Color(0xFF47505C)
-            val railOddCol = Color(0xFF39414B)
-            val railHiBaseCol = Color(0xFFC5CFD9)
-            val postBaseCol = Color(0xFF2E353F)
-            val oceanEvenCol = Color(0xFF162C40)
-            val oceanOddCol = Color(0xFF102233)
+            val railBridgeCol = StylizedCarRenderer.DAY_BARRIER_LIGHT
+            val railEvenCol = StylizedCarRenderer.DAY_BARRIER_LIGHT
+            val railOddCol = StylizedCarRenderer.DAY_BARRIER_MID
+            val railHiBaseCol = Color.White
+            val postBaseCol = StylizedCarRenderer.DAY_BARRIER_SHADE
+            val oceanEvenCol = Color(0xFF3A9BDC)
+            val oceanOddCol = Color(0xFF318CC8)
             val isMainBranch = state.activeBranch == RouteBranch.MAIN
             val isLeftBranch = state.activeBranch == RouteBranch.LEFT
+            val activeExit = state.signalTrap.exitObjective
+            val activeExitDistM = state.signalTrap.exitDistanceM
 
-            rotate(degrees = rollDeg, pivot = Offset(w * 0.5f, h * (if (isCockpit) 0.50f else 0.56f))) {
-                // Multi-layer parallax mountains/mesas/skyline + volumetric sun shafts (zero-alloc path reuse!)
-                drawParallaxVista(w, horizonBaseY, state.skyOffset, state.playerX, track, biome, vistaPath)
-
-                // Hillaire-style Mie forward-scattering horizon glow & seamless skybox-to-ground dissolve
-                drawMieHorizonScattering(
+            rotate(degrees = rollDeg * 0.65f, pivot = Offset(w * 0.5f, h * 0.54f)) {
+                // Bright warm afternoon blue sky, sun glow, stylized clouds & layered green rolling hills
+                drawDaylightSkyAndHills(
                     w = w,
-                    horizonBaseY = horizonBaseY,
-                    h = h,
+                    horizonY = horizonBaseY,
                     skyOffset = state.skyOffset,
-                    sunColor = biome.sunColor,
-                    horizonFog = horizonFog,
-                    groundBase = biome.groundB,
-                    isNight = biome.isNight,
-                    inTunnel = state.inTunnel,
-                    isManhattanSky = isManhattanSky
+                    playerX = state.playerX,
+                    timeSec = state.raceTimeSec
                 )
 
-                // Base terrain ground fill beneath horizon
+                // Sunlit grassy terrain base beneath horizon
                 drawRect(
-                    color = biome.groundB,
-                    topLeft = Offset(-120f, horizonBaseY),
-                    size = Size(w + 240f, h - horizonBaseY + 160f)
+                    color = groundOddCol,
+                    topLeft = Offset(-160f, horizonBaseY),
+                    size = Size(w + 320f, h - horizonBaseY + 180f)
                 )
 
                 // Build exact metric curve & elevation nodes starting at distM = 0 (reusing pre-allocated pool!)
@@ -688,9 +427,9 @@ fun ApexRashCanvas(
                     val first = nodes.get(0)
                     if (first.screenY < h + 100f) {
                         drawRect(
-                            color = biome.roadB,
-                            topLeft = Offset(-120f, first.screenY - 2f),
-                            size = Size(w + 240f, h - first.screenY + 160f)
+                            color = roadOddCol,
+                            topLeft = Offset(-160f, first.screenY - 2f),
+                            size = Size(w + 320f, h - first.screenY + 180f)
                         )
                     }
                 }
@@ -733,35 +472,24 @@ fun ApexRashCanvas(
                     val segBranchSpec: RouteBranchSpec? = if (segFork != null && !isMainBranch) {
                         if (isLeftBranch) segFork.left else segFork.right
                     } else null
-                    val segInTunnel = seg.inTunnel || (segBranchSpec?.inTunnel == true)
-                    val segOnBridge = !segInTunnel && (seg.onBridge || (segBranchSpec?.onBridge == true))
-                    val segDirt = (track.dirtAmount + (segBranchSpec?.extraDirt ?: 0f)).coerceIn(0f, 1f)
+                    val segInTunnel = false
+                    val segOnBridge = false
+                    val segDirt = 0f
 
                     val bandEven = (far.segIndex / 2) % 2 == 0
-                    // Exponential Beer-Lambert aerial perspective fog (keeps foreground crisp, scatters horizon softly)
                     val segFog = RashAtmosphericOptics.aerialScattering(
                         distM = far.distM,
-                        startM = 95f,
+                        startM = 115f,
                         density = fogDensityRoad,
-                        maxFog = 0.68f
+                        maxFog = 0.58f
                     )
-                    val rawGroundColor = when {
-                        segOnBridge && biome.hasOceanLeft -> if (bandEven) bridgeWaterEven else bridgeWaterOdd
-                        segOnBridge -> if (bandEven) bridgeVoidEven else bridgeVoidOdd
-                        bandEven -> Color(0xFF070514)
-                        else -> groundOddCol
-                    }
-                    val rawRoadColor = when {
-                        segInTunnel -> if (bandEven) tunnelRoadEven else tunnelRoadOdd
-                        segOnBridge -> if (bandEven) bridgeRoadEven else bridgeRoadOdd
-                        bandEven -> cyberRoadA
-                        else -> roadOddCol
-                    }
+                    val rawGroundColor = if (bandEven) groundEvenCol else groundOddCol
+                    val rawRoadColor = if (bandEven) cyberRoadA else roadOddCol
                     val rawRumbleColor = if (bandEven) urbanCurbEven else urbanCurbOdd
-                    val groundColor = if (segFog > 0f && !segInTunnel) lerp(rawGroundColor, horizonFog, segFog) else rawGroundColor
-                    val roadColor = if (segFog > 0f && !segInTunnel) lerp(rawRoadColor, horizonFog, segFog * 0.88f) else rawRoadColor
-                    val rumbleColor = if (segFog > 0f && !segInTunnel) lerp(rawRumbleColor, horizonFog, segFog * 0.7f) else rawRumbleColor
-                    val paintFade = (1f - segFog * 0.62f).coerceIn(0.24f, 1f)
+                    val groundColor = if (segFog > 0f) lerp(rawGroundColor, dayFog, segFog) else rawGroundColor
+                    val roadColor = if (segFog > 0f) lerp(rawRoadColor, dayFog, segFog * 0.65f) else rawRoadColor
+                    val rumbleColor = if (segFog > 0f) lerp(rawRumbleColor, dayFog, segFog * 0.55f) else rawRumbleColor
+                    val paintFade = (1f - segFog * 0.48f).coerceIn(0.35f, 1f)
 
                     // Terrain or deep water/valley beneath bridges
                     drawRect(
@@ -1072,62 +800,59 @@ fun ApexRashCanvas(
                         }
                     }
 
-                    // Multi-beveled metallic steel W-beam guardrails (cast shadow + dark steel underside + specular top bevel)
+                    // Solid concrete Jersey barriers with sunlit top cap & soft inner shadow
                     val gOffFar = MetricDims.RAIL_OFFSET_X * far.ppm
                     val gOffNear = MetricDims.RAIL_OFFSET_X * near.ppm
-                    val railH = if (segOnBridge) 1.35f else MetricDims.RAIL_HEIGHT
-                    val gHFar = railH * far.ppm
-                    val gHNear = railH * near.ppm
-                    val rawRailCol = if (segOnBridge) railBridgeCol else if (bandEven) railEvenCol else railOddCol
-                    val railCol = if (segFog > 0f && !segInTunnel) lerp(rawRailCol, horizonFog, segFog) else rawRailCol
-                    val railHiCol = (if (segFog > 0f && !segInTunnel) lerp(railHiBaseCol, horizonFog, segFog) else railHiBaseCol).copy(alpha = 0.72f * paintFade)
-                    val postCol = if (segFog > 0f && !segInTunnel) lerp(postBaseCol, horizonFog, segFog) else postBaseCol
-                    val railShadowCol = Color.Black.copy(alpha = 0.24f * paintFade)
-                    val railStroke = (0.28f * near.ppm).coerceIn(1.4f, 10f)
-                    val hiStroke = (0.09f * near.ppm).coerceIn(0.8f, 3.2f)
-                    val postStroke = (0.16f * far.ppm).coerceIn(1f, 5.5f)
+                    val barrierH = 1.05f
+                    val gHFar = barrierH * far.ppm
+                    val gHNear = barrierH * near.ppm
+                    val bBaseWFar = 0.56f * far.ppm
+                    val bBaseWNear = 0.56f * near.ppm
+                    val bTopWFar = 0.24f * far.ppm
+                    val bTopWNear = 0.24f * near.ppm
+                    val rawWallCol = if (bandEven) StylizedCarRenderer.DAY_BARRIER_LIGHT else StylizedCarRenderer.DAY_BARRIER_MID
+                    val wallCol = if (segFog > 0f) lerp(rawWallCol, dayFog, segFog * 0.72f) else rawWallCol
+                    val topCapCol = if (segFog > 0f) lerp(Color(0xFFF1F4F7), dayFog, segFog * 0.72f) else Color(0xFFF1F4F7)
+                    val shadeCol = if (segFog > 0f) lerp(StylizedCarRenderer.DAY_BARRIER_SHADE, dayFog, segFog * 0.72f) else StylizedCarRenderer.DAY_BARRIER_SHADE
+                    val wallShadowCol = Color(0xFF1D242C).copy(alpha = 0.22f * paintFade)
                     for (side in -1..1 step 2) {
                         val fx = far.roadCenterX + side * gOffFar
                         val nx = near.roadCenterX + side * gOffNear
-                        val reflectorCol = if (side < 0) Color(0xFFE5B23A) else Color(0xFFDCE6F2)
-                        drawLine(railShadowCol, Offset(fx - side * 0.2f * far.ppm, far.screenY), Offset(nx - side * 0.2f * near.ppm, near.screenY), strokeWidth = railStroke * 0.9f)
-                        if (far.segIndex % 2 == 0) {
-                            drawLine(postCol, Offset(fx, far.screenY), Offset(fx, far.screenY - gHFar * 1.12f), strokeWidth = postStroke)
-                            drawCircle(reflectorCol.copy(alpha = 0.72f * paintFade), (0.16f * far.ppm).coerceIn(1.2f, 3.8f), Offset(fx, far.screenY - gHFar * 1.12f))
-                        }
-                        drawLine(railCol, Offset(fx, far.screenY - gHFar), Offset(nx, near.screenY - gHNear), strokeWidth = railStroke)
-                        drawLine(railHiCol, Offset(fx, far.screenY - gHFar - hiStroke), Offset(nx, near.screenY - gHNear - hiStroke), strokeWidth = hiStroke)
-                    }
-
-                    // Tunnel interior stone vault ribs + warm sodium overhead lights!
-                    if (segInTunnel) {
-                        val tLeftF = far.roadCenterX - 9.4f * far.ppm
-                        val tRightF = far.roadCenterX + 9.4f * far.ppm
-                        val tTopF = far.screenY - 7.8f * far.ppm
-                        val tLeftN = near.roadCenterX - 9.4f * near.ppm
-                        val tRightN = near.roadCenterX + 9.4f * near.ppm
-                        val tTopN = near.screenY - 7.8f * near.ppm
-                        val wallCol = Color(0xFF211E1B).copy(alpha = if (bandEven) 0.90f else 0.80f)
+                        // Cast inner road-edge shadow
                         quadPath.reset()
-                        quadPath.moveTo(tLeftF, far.screenY); quadPath.lineTo(tLeftF, tTopF)
-                        quadPath.lineTo(tLeftN, tTopN); quadPath.lineTo(tLeftN, near.screenY); quadPath.close()
-                        drawPath(quadPath, wallCol)
+                        quadPath.moveTo(fx, far.screenY)
+                        quadPath.lineTo(fx - side * bBaseWFar * 0.85f, far.screenY)
+                        quadPath.lineTo(nx - side * bBaseWNear * 0.85f, near.screenY + 1.4f)
+                        quadPath.lineTo(nx, near.screenY + 1.4f)
+                        quadPath.close()
+                        drawPath(quadPath, wallShadowCol)
 
+                        // Concrete barrier vertical face
                         quadPath.reset()
-                        quadPath.moveTo(tRightF, far.screenY); quadPath.lineTo(tRightF, tTopF)
-                        quadPath.lineTo(tRightN, tTopN); quadPath.lineTo(tRightN, near.screenY); quadPath.close()
-                        drawPath(quadPath, wallCol)
+                        quadPath.moveTo(fx - side * bBaseWFar * 0.15f, far.screenY)
+                        quadPath.lineTo(fx + side * bBaseWFar * 0.55f, far.screenY - gHFar)
+                        quadPath.lineTo(nx + side * bBaseWNear * 0.55f, near.screenY - gHNear)
+                        quadPath.lineTo(nx - side * bBaseWNear * 0.15f, near.screenY + 1.4f)
+                        quadPath.close()
+                        drawPath(quadPath, if (side < 0) wallCol else shadeCol)
 
+                        // Sunlit top cap edge of Jersey barrier
                         quadPath.reset()
-                        quadPath.moveTo(tLeftF, tTopF); quadPath.lineTo(tRightF, tTopF)
-                        quadPath.lineTo(tRightN, tTopN); quadPath.lineTo(tLeftN, tTopN); quadPath.close()
-                        drawPath(quadPath, Color(0xFF151412).copy(alpha = 0.92f))
+                        quadPath.moveTo(fx + side * bBaseWFar * 0.55f, far.screenY - gHFar)
+                        quadPath.lineTo(fx + side * (bBaseWFar * 0.55f + bTopWFar), far.screenY - gHFar)
+                        quadPath.lineTo(nx + side * (bBaseWNear * 0.55f + bTopWNear), near.screenY - gHNear)
+                        quadPath.lineTo(nx + side * bBaseWNear * 0.55f, near.screenY - gHNear)
+                        quadPath.close()
+                        drawPath(quadPath, topCapCol)
 
-                        if (far.segIndex % 2 == 0) {
-                            val lampR = (0.85f * far.ppm).coerceAtLeast(1.5f)
-                            val lampCol = Color(0xFFFFC15A).copy(alpha = 0.65f)
-                            drawCircle(lampCol, lampR, Offset(far.roadCenterX - 3.6f * far.ppm, tTopF + 0.5f * far.ppm))
-                            drawCircle(lampCol, lampR, Offset(far.roadCenterX + 3.6f * far.ppm, tTopF + 0.5f * far.ppm))
+                        // Subtle amber/white safety reflector marker spaced along barrier top
+                        if (far.segIndex % 4 == 0) {
+                            val reflCol = if (side < 0) Color(0xFFF4B942) else Color.White
+                            drawCircle(
+                                reflCol.copy(alpha = 0.85f * paintFade),
+                                (0.14f * far.ppm).coerceIn(1.2f, 3.6f),
+                                Offset(fx + side * bBaseWFar * 0.45f, far.screenY - gHFar * 0.86f)
+                            )
                         }
                     }
 
@@ -1168,73 +893,24 @@ fun ApexRashCanvas(
                     }
                 }
 
-                // Soft atmospheric mist along distant horizon vanishing point (matches Mie horizon scattering)
-                drawHorizonVeil(
-                    w = w,
-                    horizonBaseY = horizonBaseY,
-                    h = h,
-                    horizonFog = horizonFog,
-                    sunColor = biome.sunColor,
-                    isNight = biome.isNight
+                // Subtle bright daylight horizon haze blend (no dark night PBR glare)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to dayFog.copy(alpha = 0.52f),
+                        1.0f to Color.Transparent,
+                        startY = horizonBaseY - 4f,
+                        endY = horizonBaseY + h * 0.08f
+                    ),
+                    topLeft = Offset(-160f, horizonBaseY - 4f),
+                    size = Size(w + 320f, h * 0.085f)
                 )
 
-                // PASS 2B (PRE-ENTITY): True inverse-perspective AGSL asphalt PBR, tar seams,
-                // rubbered lane grooves & Schlick Fresnel puddle sheen — drawn STRICTLY BENEATH
-                // trails, shadows, cars, rivals, and the player bike so glare never bleeds onto sprites!
-                if (qualityTier.enableAgslRoadPbr && !state.inTunnel) {
-                    val sh = roadPbrHandle.shader
-                    val br = roadPbrHandle.brush
-                    if (sh != null && br != null) {
-                        sh.setFloatUniform("uRes", w, h)
-                        sh.setFloatUniform("uTime", state.raceTimeSec)
-                        sh.setFloatUniform("uHorizonY", horizonRatio)
-                        sh.setFloatUniform("uPlayerX", state.playerX)
-                        sh.setFloatUniform("uPlayerZ", state.playerZ)
-                        sh.setFloatUniform("uWetness", when {
-                            biome.wetAsphalt -> 1.0f
-                            isSnowTrack -> 0.72f
-                            biome.isNight && isUrbanTrack -> 0.48f
-                            else -> 0.22f
-                        })
-                        sh.setFloatUniform("uIsCold", if (isColdOrWet) 1.0f else 0.0f)
-                        sh.setFloatUniform("uIsNight", if (biome.isNight) 1.0f else 0.0f)
-                        sh.setFloatUniform("uCurveBias", curCurve.coerceIn(-1.5f, 1.5f))
-                        sh.setFloatUniform("uSunAzimuth", (state.skyOffset * 0.65f).coerceIn(-1.0f, 1.0f))
-                        sh.setFloatUniform("uSunColor", biome.sunColor.red, biome.sunColor.green, biome.sunColor.blue)
-                        sh.setFloatUniform("uHorizonColor", horizonFog.red, horizonFog.green, horizonFog.blue)
-                        sh.setFloatUniform("uSpeed", state.playerSpeed)
-                        drawRect(
-                            brush = br,
-                            topLeft = Offset(-120f, horizonBaseY),
-                            size = Size(w + 240f, h - horizonBaseY + 160f)
-                        )
-                    }
-                }
-
-                // Queue ALL traffic, rivals & live hazards at exact fractional Z distance!
+                // Queue stylized traffic sedans at exact fractional Z distance (no motorcycle rivals/hazards/pickups!)
                 val traffic = state.traffic
                 for (ti in 0 until traffic.size) {
                     val car = traffic[ti]
                     val distM = car.z - state.playerZ
                     if (distM in 0.5f..540f) depthQueue.addCar(distM, car)
-                }
-                val rivals = state.rivals
-                for (ri in 0 until rivals.size) {
-                    val rival = rivals[ri]
-                    val distM = rival.z - state.playerZ
-                    if (distM in 0.5f..520f) depthQueue.addRival(distM, rival)
-                }
-                val hazards = state.hazards
-                for (hi in 0 until hazards.size) {
-                    val hz = hazards[hi]
-                    val distM = hz.z - state.playerZ
-                    if (distM in 0.6f..460f) depthQueue.addHazard(distM, hz)
-                }
-                val pickups = state.nitroPickups
-                for (pi in 0 until pickups.size) {
-                    val pk = pickups[pi]
-                    val distM = pk.z - state.playerZ
-                    if (!pk.collected && distM in 0.6f..420f) depthQueue.addPickup(distM, pk)
                 }
 
                 fun sampleRoad(distM: Float, out: FloatArray, entityBranch: RouteBranch = RouteBranch.MAIN): Boolean {
@@ -1293,127 +969,50 @@ fun ApexRashCanvas(
                         }
                         DEPTH_PROP -> {
                             val node = item.node ?: continue
-                            val k = item.propKind
-                            if (k == RashPropKind.SKYSCRAPER_GLASS || k == RashPropKind.SKYSCRAPER_TOWER ||
-                                k == RashPropKind.BUILDING_COMMERCIAL || k == RashPropKind.BUILDING_NEON
-                            ) {
-                                drawCityFacade2D(
-                                    roadCenterX = node.roadCenterX,
-                                    screenY = node.screenY,
-                                    ppmBase = node.ppm,
-                                    side = item.side,
-                                    kind = k,
-                                    propScale = item.propScale,
-                                    segIndex = node.segIndex,
-                                    isNight = biome.isNight,
-                                    wetAsphalt = biome.wetAsphalt,
-                                    fogColor = horizonFog,
-                                    distM = item.distM,
-                                    facadeGlass = facadeGlass,
-                                    facadeArtDeco = facadeArtDeco
-                                )
-                            } else {
-                                val propFog = RashAtmosphericOptics.aerialScattering(
-                                    distM = item.distM,
-                                    startM = 60f,
-                                    density = fogDensityEntity,
-                                    maxFog = 0.72f
-                                )
-                                drawRoadsidePropMetric(
-                                    node.roadCenterX, node.screenY, node.ppm,
-                                    item.side, k, item.propScale, item.accent, biome.isNight,
-                                    segIndex = node.segIndex,
-                                    rallyPoster = rallyPoster,
-                                    highwayPoster = highwayPoster,
-                                    tempPath = quadPath,
-                                    fogColor = horizonFog,
-                                    fogAlpha = propFog
-                                )
-                            }
-                        }
-                        DEPTH_HAZARD -> {
-                            val hz = item.hazard ?: continue
-                            if (!sampleRoad(item.distM, roadPt, hz.branch)) continue
-                            val hzFog = RashAtmosphericOptics.aerialScattering(
+                            val propFog = RashAtmosphericOptics.aerialScattering(
                                 distM = item.distM,
-                                startM = 62f,
+                                startM = 85f,
                                 density = fogDensityEntity,
-                                maxFog = 0.70f
+                                maxFog = 0.62f
                             )
-                            drawRoadHazardMetric(
-                                roadPt[0], roadPt[1], roadPt[2], hz, biome.wetAsphalt, state.raceTimeSec,
-                                cattleSprite = cattleSprite,
-                                pedestrianSprite = pedestrianSprite,
-                                dogSprite = dogSprite,
-                                landslideSprite = landslideSprite,
-                                tempPath = quadPath,
-                                envTint = envTint,
-                                fogAlpha = hzFog
-                            )
-                        }
-                        DEPTH_PICKUP -> {
-                            val pk = item.pickup ?: continue
-                            if (!sampleRoad(item.distM, roadPt, pk.branch)) continue
-                            val pkPpm = roadPt[2]
-                            val pkX = roadPt[0] + pk.x * (MetricDims.ROAD_HALF_W * pkPpm)
-                            val pkGroundY = roadPt[1]
-                            val pulse = 0.65f + 0.35f * sin(state.raceTimeSec * 8f + pk.id)
-                            val bob = sin(state.raceTimeSec * 5.2f + pk.id * 1.3f) * (0.24f * pkPpm)
-                            val cellH = (1.55f * pkPpm).coerceIn(8f, 125f)
-                            val cellW = (0.76f * pkPpm).coerceIn(4f, 58f)
-                            val cy = pkGroundY - cellH * 0.72f - bob
-
-                            // Grounded contact shadow & subtle amber/steel beacon so N2O canisters read cleanly at speed
-                            drawOval(
-                                color = Color.Black.copy(alpha = 0.45f),
-                                topLeft = Offset(pkX - cellW * 0.95f, pkGroundY - cellW * 0.24f),
-                                size = Size(cellW * 1.9f, cellW * 0.48f)
-                            )
-                            drawOval(
-                                color = Color(0xFF53A9DB).copy(alpha = (0.38f + 0.30f * pulse).coerceIn(0f, 0.8f)),
-                                topLeft = Offset(pkX - cellW * 1.25f, pkGroundY - cellW * 0.30f),
-                                size = Size(cellW * 2.5f, cellW * 0.60f),
-                                style = Stroke(width = (pkPpm * 0.12f).coerceIn(1.4f, 4.2f))
-                            )
-                            // Industrial anodized steel N2O bottle with brass valve cap
-                            drawRoundRect(
-                                color = Color(0xFF1A2530),
-                                topLeft = Offset(pkX - cellW * 0.5f, cy - cellH * 0.5f),
-                                size = Size(cellW, cellH),
-                                cornerRadius = CornerRadius(cellW * 0.32f, cellW * 0.32f)
-                            )
-                            drawRoundRect(
-                                color = Color(0xFF367FA8),
-                                topLeft = Offset(pkX - cellW * 0.38f, cy - cellH * 0.30f),
-                                size = Size(cellW * 0.76f, cellH * 0.60f),
-                                cornerRadius = CornerRadius(cellW * 0.22f, cellW * 0.22f)
-                            )
-                            // Metallic specular highlight strip
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.72f),
-                                start = Offset(pkX - cellW * 0.18f, cy - cellH * 0.24f),
-                                end = Offset(pkX - cellW * 0.18f, cy + cellH * 0.24f),
-                                strokeWidth = (cellW * 0.12f).coerceIn(1.2f, 4.0f),
-                                cap = StrokeCap.Round
-                            )
-                            // Brass top valve & gunmetal base collar
-                            drawRoundRect(
-                                color = Color(0xFFE5B23A),
-                                topLeft = Offset(pkX - cellW * 0.42f, cy - cellH * 0.55f),
-                                size = Size(cellW * 0.84f, (cellH * 0.15f).coerceAtLeast(2f)),
-                                cornerRadius = CornerRadius(cellW * 0.18f, cellW * 0.18f)
-                            )
-                            drawRoundRect(
-                                color = Color(0xFF64748B),
-                                topLeft = Offset(pkX - cellW * 0.50f, cy + cellH * 0.38f),
-                                size = Size(cellW * 1.0f, (cellH * 0.14f).coerceAtLeast(2f)),
-                                cornerRadius = CornerRadius(cellW * 0.18f, cellW * 0.18f)
+                            // Replace all dark skyscrapers, billboards & city clutter with stylized low-poly pine trees!
+                            drawStylizedPineTree(
+                                roadCenterX = node.roadCenterX,
+                                groundY = node.screenY,
+                                ppm = node.ppm,
+                                side = item.side,
+                                scale = item.propScale.coerceIn(0.75f, 1.35f),
+                                fogAlpha = propFog,
+                                variant = node.segIndex + (if (item.side > 0) 1 else 0)
                             )
                         }
                         DEPTH_GANTRY -> {
                             val node = item.node ?: continue
-                            drawHighwayGantryMetric(
-                                node.roadCenterX, node.screenY, node.ppm, item.accent, item.checkered
+                            val gantryFog = RashAtmosphericOptics.aerialScattering(
+                                distM = item.distM,
+                                startM = 95f,
+                                density = fogDensityEntity,
+                                maxFog = 0.55f
+                            )
+                            val ex = activeExit
+                            val signLabel = ex?.exitName ?: "HIGHWAY EXIT"
+                            val signNum = ex?.exitNumber?.toString() ?: "42"
+                            val signRight = ex?.isRightSide ?: !isLht
+                            val distTxt = if (ex != null && activeExitDistM in 1..600) {
+                                "${activeExitDistM}M"
+                            } else {
+                                "NEXT EXIT"
+                            }
+                            drawGreenExitGantry(
+                                roadCenterX = node.roadCenterX,
+                                groundY = node.screenY,
+                                ppm = node.ppm,
+                                exitLabel = signLabel,
+                                exitNum = signNum,
+                                isRightSide = signRight,
+                                distLabel = distTxt,
+                                checkered = item.checkered,
+                                fogAlpha = gantryFog
                             )
                         }
                         DEPTH_CAR -> {
@@ -1425,275 +1024,71 @@ fun ApexRashCanvas(
                             val cx = rcX + (car.x * MetricDims.ROAD_HALF_W) * ppm
                             val entityFog = RashAtmosphericOptics.aerialScattering(
                                 distM = item.distM,
-                                startM = 62f,
+                                startM = 95f,
                                 density = fogDensityEntity,
-                                maxFog = 0.72f
+                                maxFog = 0.56f
                             )
-                            if (biome.wetAsphalt && (if (car.oncoming) ppm > 2.5f else ppm > 5f)) {
-                                val rBrush = when {
-                                    car.kind == TrafficKind.POLICE -> if (sin(state.raceTimeSec * 12f + car.id) > 0f) screenCache.wetReflPoliceRed else screenCache.wetReflPoliceBlue
-                                    car.oncoming -> screenCache.wetReflOncoming
-                                    else -> screenCache.wetReflCarTail
-                                }
-                                val rH = (if (car.oncoming) 3.8f else 2.8f) * ppm
-                                withTransform({
-                                    translate(left = 0f, top = sy)
-                                    scale(scaleX = 1f, scaleY = rH, pivot = Offset.Zero)
-                                }) {
-                                    drawRect(
-                                        brush = rBrush,
-                                        topLeft = Offset(cx - 0.88f * ppm, 0f),
-                                        size = Size(1.76f * ppm, 1f)
-                                    )
-                                }
-                            }
-                            val sameBranch = car.branch == RouteBranch.MAIN || isMainBranch || car.branch == state.activeBranch
-                            drawTrafficCarPro(
-                                cx, sy, ppm, car, biome.isNight, MetricDims.ROAD_HALF_W * ppm,
-                                sedanSprite = sedanSprite,
-                                suvSprite = suvSprite,
-                                truckSprite = truckSprite,
-                                reflectionAlpha = reflectionAlpha,
+                            val glossyColor = StylizedCarRenderer.SEDAN_PALETTE[
+                                (car.id % StylizedCarRenderer.SEDAN_PALETTE.size).coerceAtLeast(0)
+                            ]
+                            drawStylizedSedan(
+                                cx = cx,
+                                groundY = sy,
+                                ppm = ppm,
+                                bodyColor = glossyColor,
+                                isPlayer = false,
+                                oncoming = car.oncoming,
+                                isBraking = car.aiState == PettyAiState.BAITED,
+                                blinkerDir = car.blinkerDir,
+                                blinkOn = state.signalTrap.signalBlinkOn || (car.aiState == PettyAiState.SPEED_MATCH_BLOCK && ((state.raceTimeSec * 4f).toInt() % 2 == 0)),
+                                isPettyBlocking = car.aiState == PettyAiState.SPEED_MATCH_BLOCK,
+                                isBaited = car.aiState == PettyAiState.BAITED,
+                                isWrecked = car.aiState == PettyAiState.WRECKED,
+                                wheelPhase = (car.z * 0.45f) % 1f,
                                 timeSec = state.raceTimeSec,
-                                tempPath = quadPath,
-                                envTint = envTint,
-                                fogAlpha = entityFog,
-                                distM = item.distM,
-                                playerX = if (sameBranch) state.playerX else 99f
+                                fogAlpha = entityFog
                             )
                         }
-                        DEPTH_RIVAL -> {
-                            val rival = item.rival ?: continue
-                            if (!sampleRoad(item.distM, roadPt, rival.branch)) continue
-                            val rcX = roadPt[0]
-                            val sy = roadPt[1]
-                            val ppm = roadPt[2]
-                            val cx = rcX + (rival.x * MetricDims.ROAD_HALF_W) * ppm
-                            val entityFog = RashAtmosphericOptics.aerialScattering(
-                                distM = item.distM,
-                                startM = 62f,
-                                density = fogDensityEntity,
-                                maxFog = 0.70f
-                            )
-                            if (biome.wetAsphalt && ppm > 5f) {
-                                val rBrush = if (rival.isCop) screenCache.wetReflCopBike else screenCache.wetReflRivalBike
-                                val rH = 2.0f * ppm
-                                withTransform({
-                                    translate(left = 0f, top = sy)
-                                    scale(scaleX = 1f, scaleY = rH, pivot = Offset.Zero)
-                                }) {
-                                    drawRect(
-                                        brush = rBrush,
-                                        topLeft = Offset(cx - 0.36f * ppm, 0f),
-                                        size = Size(0.72f * ppm, 1f)
-                                    )
-                                }
-                            }
-                            drawRivalBikePro(
-                                cx, sy, ppm, rival,
-                                isTargetLocked = (rival.id == lockedLeftId || rival.id == lockedRightId),
-                                timeSec = state.raceTimeSec,
-                                rivalSprite = rivalSprite,
-                                copSprite = copSprite,
-                                reflectionAlpha = reflectionAlpha,
-                                envTint = envTint,
-                                fogAlpha = entityFog,
-                                actionSprites = actionSprites
-                            )
-                        }
+                        else -> Unit
                     }
                 }
             }
 
-            // Dynamic depth-layered Weather Atmosphere (Rain / Alpine Snow / Canyon Dust)
-            drawWeatherParticles(
-                w = w,
-                h = h,
-                weather = biome.weather,
-                speed = state.playerSpeed,
-                lean = state.playerLean,
-                timeSec = state.raceTimeSec,
-                inTunnel = state.inTunnel,
-                qualityScale = qualityTier.particleScale
-            )
-
-            // Dynamic player bike LED headlight cone on night roads & inside dark mountain tunnels
-            if (biome.isNight || state.inTunnel) {
-                val beamTopY = horizonBaseY + h * 0.05f
-                val beamBotY = h * 0.88f
-                val beamSpanY = (beamBotY - beamTopY).coerceAtLeast(1f)
-                val beamSpread = w * 0.24f
-                val beamCenterX = w * 0.5f + state.playerLean * 34f
-                quadPath.reset()
-                quadPath.moveTo(beamCenterX - 18f, 1f)
-                quadPath.lineTo(beamCenterX + 18f, 1f)
-                quadPath.lineTo(beamCenterX + beamSpread, 0f)
-                quadPath.lineTo(beamCenterX - beamSpread, 0f)
-                quadPath.close()
-                withTransform({
-                    translate(left = 0f, top = beamTopY)
-                    scale(scaleX = 1f, scaleY = beamSpanY, pivot = Offset.Zero)
-                }) {
-                    drawPath(
-                        quadPath,
-                        if (state.inTunnel) screenCache.headlightTunnelBrush else screenCache.headlightNightBrush
-                    )
-                }
-            }
-
-            // Tunnel dimming vignette when blasting through rock mountain portals
-            if (state.inTunnel) {
-                screenCache.tunnelVignette?.let { vig ->
-                    drawRect(brush = vig, size = size)
-                }
-            }
-
-            // Perceptually grounded peripheral optic-flow velocity streaks (keeps center sightline razor clear!)
+            // Clean bright-daylight speed lines at high speed
             drawPeripheralOpticFlow(
                 w = w,
                 h = h,
                 horizonBaseY = horizonBaseY,
                 speed = state.playerSpeed,
-                isNitro = state.isNitroActive,
+                isNitro = state.isGasActive && state.playerSpeed > 95f,
                 timeSec = state.raceTimeSec,
-                calmMult = calmMult,
-                sunColor = biome.sunColor
+                calmMult = calmMult * 0.65f,
+                sunColor = StylizedCarRenderer.DAY_SUN_CORE
             )
 
-            // Player Bike (3rd-person metric rig) OR First-Person Onboard Cockpit!
-            if (isCockpit) {
-                drawFirstPersonCockpit(state, playerBike.primaryColor, playerBike.accentColor, quadPath)
-            } else {
-                val playerPpm = focalPx / camZ
-                val suspLiftPx = (state.suspOffset * playerPpm * 0.14f).coerceIn(-6f, 6f)
-                // Ground Y already inherits shakeY via horizonBaseY — don't double-apply shakeY or high-freq buzz!
-                val playerGroundY = horizonBaseY + camH * playerPpm + suspLiftPx
+            // Player Stylized Vintage Glossy Red Sedan (replaces motorcycle & rider completely!)
+            val playerPpm = focalPx / camZ
+            val suspLiftPx = (state.suspOffset * playerPpm * 0.14f).coerceIn(-6f, 6f)
+            val playerGroundY = horizonBaseY + camH * playerPpm + suspLiftPx
+            val st = state.signalTrap
+            drawStylizedSedan(
+                cx = w * 0.5f + shakeX * 0.5f,
+                groundY = playerGroundY,
+                ppm = playerPpm * (if (isCockpit) 1.12f else 1.0f),
+                bodyColor = Color(0xFFE63946),
+                isPlayer = true,
+                oncoming = false,
+                isBraking = state.isBraking,
+                blinkerDir = st.activeSignal,
+                blinkOn = st.signalBlinkOn,
+                lean = state.playerLean,
+                pitch = state.pitch,
+                wheelPhase = (state.playerZ * 0.55f) % 1f,
+                timeSec = state.raceTimeSec,
+                fogAlpha = 0f
+            )
 
-                // Deep water-puddle splash rooster tails!
-                if (state.waterSplashTimer > 0.02f) {
-                    val splashA = state.waterSplashTimer.coerceIn(0f, 1f)
-                    val cx = w * 0.5f + shakeX * 0.5f
-                    for (side in -1..1 step 2) {
-                        for (p in 0 until 7) {
-                            val fan = 0.25f + p * 0.16f
-                            val px = cx + side * (22f + fan * 95f * splashA)
-                            val py = playerGroundY - 12f - (1f - fan * 0.5f) * 85f * splashA
-                            drawCircle(
-                                color = Color(0xFFE0F7FF).copy(alpha = splashA * (0.48f - p * 0.05f)),
-                                radius = (12f + p * 7f) * splashA,
-                                center = Offset(px, py)
-                            )
-                        }
-                    }
-                }
-
-                // Wet rain rear-tire spray roost plumes!
-                if (biome.wetAsphalt && state.playerSpeed > 65f && state.playerY <= 0.06f && !state.inTunnel) {
-                    val sprayAmt = ((state.playerSpeed - 65f) / 110f).coerceIn(0.2f, 1f)
-                    val cx = w * 0.5f + shakeX
-                    for (side in -1..1 step 2) {
-                        for (p in 0 until 5) {
-                            val drift = (state.raceTimeSec * 6.5f + p * 0.27f) % 1f
-                            val px = cx + side * (16f + drift * 58f) - state.playerLean * 14f
-                            val py = playerGroundY - 6f - drift * 42f + (p % 2) * 8f
-                            drawCircle(
-                                color = Color(0xFFD6F4FF).copy(alpha = (1f - drift) * 0.28f * sprayAmt),
-                                radius = 7f + drift * 22f,
-                                center = Offset(px, py)
-                            )
-                        }
-                    }
-                }
-
-                drawPlayerBikePro(
-                    cx = w * 0.5f + shakeX * 0.5f,
-                    groundY = playerGroundY,
-                    ppm = playerPpm,
-                    lean = state.playerLean,
-                    playerY = state.playerY,
-                    pitch = state.pitch,
-                    drafting = state.drafting,
-                    tireSlip = state.tireSlip,
-                    bikeColor = playerBike.primaryColor,
-                    accentColor = playerBike.accentColor,
-                    nitro = state.isNitroActive,
-                    braking = state.isBraking,
-                    crashSpin = if (state.crashTimer > 0f) state.crashSpin else 0f,
-                    attackAnim = state.attackAnim,
-                    attackSide = state.attackSide,
-                    attackIsKick = state.attackIsKick,
-                    weapon = state.equippedWeapon,
-                    timeSec = state.raceTimeSec,
-                    playerSprite = playerSprite,
-                    reflectionAlpha = reflectionAlpha,
-                    tempPath = quadPath,
-                    envTint = envTint,
-                    actionSprites = actionSprites,
-                    crashTimer = state.crashTimer,
-                    crashDuration = 1.28f,
-                    fallDir = if (state.playerX >= 0f) -1f else 1f,
-                    shiftFlash = state.shiftFlash,
-                    invulnTimer = state.invulnTimer,
-                    bikeSpec = playerBike
-                )
-            }
-
-            // PASS 6 (POST-ENTITY): Lightweight ACES-inspired filmic split-tone grade,
-            // peripheral nitro/redline optical halation & OLED anti-banding dither (API 33+ ULTRA)
-            if (qualityTier.enableAgslPostFx && !state.calmMode) {
-                val pSh = filmicPostHandle.shader
-                val pBr = filmicPostHandle.brush
-                if (pSh != null && pBr != null) {
-                    pSh.setFloatUniform("uRes", w, h)
-                    pSh.setFloatUniform("uTime", state.raceTimeSec)
-                    pSh.setFloatUniform("uSpeedNorm", (state.playerSpeed / 190f).coerceIn(0f, 1f))
-                    pSh.setFloatUniform("uNitro", if (state.isNitroActive) 1.0f else 0.0f)
-                    pSh.setFloatUniform("uRedline", ((state.rpm - 0.82f) / 0.18f).coerceIn(0f, 1f))
-                    pSh.setFloatUniform("uCalmMult", calmMult)
-                    pSh.setFloatUniform("uWetness", if (biome.wetAsphalt) 1.0f else 0.0f)
-                    pSh.setFloatUniform("uIsNight", if (biome.isNight) 1.0f else 0.0f)
-                    pSh.setFloatUniform("uAccentTint", biome.sunColor.red, biome.sunColor.green, biome.sunColor.blue)
-                    drawRect(brush = pBr, size = size)
-                }
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !state.inTunnel && !state.calmMode && !qualityTier.enableAgslRoadPbr && qualityTier.enableVolumetrics) {
-                // HIGH-tier API 33 fallback only when road PBR explicitly disabled
-                val sh = shimmerHandle.shader
-                val br = shimmerHandle.brush
-                if (sh != null && br != null) {
-                    sh.setFloatUniform("uRes", w, h)
-                    sh.setFloatUniform("uTime", state.raceTimeSec)
-                    sh.setFloatUniform("uHorizonY", horizonRatio)
-                    sh.setFloatUniform("uPlayerX", state.playerX)
-                    sh.setFloatUniform("uPlayerZ", state.playerZ)
-                    sh.setFloatUniform("uStrength", if (biome.wetAsphalt) 0.55f else 0.20f)
-                    sh.setFloatUniform("uIsCold", if (isColdOrWet) 1.0f else 0.0f)
-                    sh.setFloatUniform("uSunColor", biome.sunColor.red, biome.sunColor.green, biome.sunColor.blue)
-                    sh.setFloatUniform("uHorizonColor", horizonFog.red, horizonFog.green, horizonFog.blue)
-                    sh.setFloatUniform("uSpeed", state.playerSpeed)
-                    drawRect(brush = br, size = size)
-                }
-            }
-
-            // Gentle cinematic photographic lens vignette unifying sky, skyline, road & foreground bike
-            if (!state.calmMode) {
-                screenCache.lensVignette?.let { vig ->
-                    drawRect(brush = vig, size = size)
-                }
-            }
-
-            // Signature frosted-glass corner dendrites, ice cracks & floating crystalline bubbles (cold/wet tracks only)
-            if (frostIntensity > 0.02f && !state.calmMode) {
-                drawFrostedFrame(
-                    cache = frostCache,
-                    w = w,
-                    h = h,
-                    intensity = frostIntensity,
-                    timeSec = state.raceTimeSec,
-                    tint = Color(0xFFC2EFFF)
-                )
-            }
-
-            // Metallic Sparks Burst FX
+            // Stylized collision sparks & debris burst FX
             val sparks = state.sparks
             for (si in 0 until sparks.size) {
                 val sp = sparks[si]
@@ -1708,173 +1103,8 @@ fun ApexRashCanvas(
                 )
             }
 
-            // Bullet Tracer Streaks & Muzzle Flash (periodic police / ambush gunfire!)
-            val tracers = state.bulletTracers
-            for (ti in 0 until tracers.size) {
-                val tr = tracers[ti]
-                val frac = (tr.life / tr.maxLife.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-                val x1 = tr.fromX * w
-                val y1 = tr.fromY * h
-                val x2 = tr.toX * w
-                val y2 = tr.toY * h
-                // Warm brass/incendiary ballistic tracer glow
-                drawLine(
-                    color = Color(0xFFFFA838).copy(alpha = (0.48f * frac * calmMult).coerceIn(0f, 1f)),
-                    start = Offset(x1, y1),
-                    end = Offset(x2, y2),
-                    strokeWidth = (8.5f * frac + 1.8f),
-                    cap = StrokeCap.Round
-                )
-                // White-hot tracer core
-                drawLine(
-                    color = Color(0xFFFFF4DC).copy(alpha = (0.94f * frac).coerceIn(0f, 1f)),
-                    start = Offset(x1, y1),
-                    end = Offset(x2, y2),
-                    strokeWidth = (2.8f * frac + 0.9f),
-                    cap = StrokeCap.Round
-                )
-                if (tr.isHit && frac > 0.3f) {
-                    drawCircle(
-                        color = Color(0xFFFFC14D).copy(alpha = 0.62f * frac),
-                        radius = 20f * frac,
-                        center = Offset(x2, y2)
-                    )
-                }
-            }
-            if (state.muzzleFlashAlpha > 0.04f) {
-                val mfX = state.muzzleFlashX * w
-                val mfY = state.muzzleFlashY * h
-                val mfR = (38f + 26f * state.muzzleFlashAlpha) * (if (state.calmMode) 0.5f else 1f)
-                drawCircle(
-                    color = Color(0xFFFFB74D).copy(alpha = (0.48f * state.muzzleFlashAlpha * calmMult).coerceIn(0f, 0.5f)),
-                    radius = mfR,
-                    center = Offset(mfX, mfY)
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = (0.78f * state.muzzleFlashAlpha * calmMult).coerceIn(0f, 0.78f)),
-                    radius = mfR * 0.36f,
-                    center = Offset(mfX, mfY)
-                )
-            }
-            if (state.gunfireAlertTimer > 0.55f && !state.calmMode) {
-                val alertA = ((state.gunfireAlertTimer - 0.55f) / 0.30f).coerceIn(0f, 1f)
-                drawRect(
-                    color = Color(0xFFFF1E42).copy(alpha = alertA * 0.14f),
-                    size = size
-                )
-            }
-
-            // Police siren red/blue edge pulse
-            if (state.bustMeter > 0.05f) {
-                val redPulse = sin(state.raceTimeSec * 14f) > 0f
-                val sirenBrush = if (redPulse) screenCache.sirenRedBrush else screenCache.sirenBlueBrush
-                drawRect(
-                    brush = sirenBrush,
-                    size = size,
-                    alpha = (0.34f * state.bustMeter * calmMult).coerceIn(0f, 1f)
-                )
-            }
-
-            // Directional Left / Right flanking threat chevrons (zero-alloc path & stroke reuse)
-            val threatY = h * 0.64f
-            if (state.threatLeft > 0.15f) {
-                val pulse = 0.65f + 0.35f * sin(state.raceTimeSec * 16f)
-                val alpha = (state.threatLeft * pulse).coerceIn(0f, 0.92f)
-                val col = if (state.threatLeft > 0.8f) Color(0xFFFF3852) else Color(0xFFFFB74D)
-                quadPath.reset()
-                quadPath.moveTo(34f, threatY - 22f)
-                quadPath.lineTo(14f, threatY)
-                quadPath.lineTo(34f, threatY + 22f)
-                drawPath(quadPath, color = col.copy(alpha = alpha), style = screenCache.threatStroke)
-            }
-            if (state.threatRight > 0.15f) {
-                val pulse = 0.65f + 0.35f * sin(state.raceTimeSec * 16f)
-                val alpha = (state.threatRight * pulse).coerceIn(0f, 0.92f)
-                val col = if (state.threatRight > 0.8f) Color(0xFFFF3852) else Color(0xFFFFB74D)
-                quadPath.reset()
-                quadPath.moveTo(w - 34f, threatY - 22f)
-                quadPath.lineTo(w - 14f, threatY)
-                quadPath.lineTo(w - 34f, threatY + 22f)
-                drawPath(quadPath, color = col.copy(alpha = alpha), style = screenCache.threatStroke)
-            }
-
-            // Low-HP crimson heartbeat edge vignette
-            val hpFrac = state.playerHp.toFloat() / state.playerMaxHp.coerceAtLeast(1)
-            if (hpFrac < 0.35f) {
-                val pulse = 0.45f + 0.55f * ((sin(state.raceTimeSec * 7.5f) + 1f) * 0.5f)
-                val vigAlpha = (((0.35f - hpFrac) / 0.35f) * 0.36f * pulse * calmMult).coerceIn(0f, 1f)
-                screenCache.lowHpVignette?.let { vig ->
-                    drawRect(brush = vig, size = size, alpha = vigAlpha)
-                }
-            }
-
-            // Monsoon lightning sky illumination (suppressed in Calm Mode)
-            if (state.lightningFlash > 0.01f && !state.calmMode) {
-                drawRect(
-                    brush = screenCache.lightningBrush,
-                    size = size,
-                    alpha = (state.lightningFlash * 0.42f).coerceIn(0f, 1f)
-                )
-            }
-
-            // Police chopper sweeping volumetric searchlight beam during high heat chases (2+ stars)
-            drawChopperSpotlight(
-                w = w,
-                h = h,
-                horizonBaseY = horizonBaseY,
-                chopperSearchX = state.chopperSearchX,
-                heatStars = state.heatStars,
-                timeSec = state.raceTimeSec,
-                tempPath = quadPath
-            )
-
-            // Flying asphalt debris & hot fairing chunks bursting across screen on high-side falls
-            drawAsphaltDebris(
-                w = w,
-                h = h,
-                crashTimer = state.crashTimer,
-                crashDuration = 1.28f,
-                timeSec = state.raceTimeSec,
-                calmMult = calmMult
-            )
-
-            // Rain / puddle water beads clinging to the helmet visor and drifting outward from airflow
-            drawVisorWaterDroplets(
-                w = w,
-                h = h,
-                splashTimer = state.waterSplashTimer,
-                isRaining = biome.weather == RashWeather.RAIN,
-                speed = state.playerSpeed,
-                timeSec = state.raceTimeSec
-            )
-
-            // Progressive shattered helmet-visor cracks triggered by falls & low integrity!
-            val hpLossFrac = (1f - hpFrac).coerceIn(0f, 1f)
-            val crashCrackBoost = if (state.crashTimer > 0f) (0.58f + (state.crashTimer / 1.28f) * 0.42f) else 0f
-            val crackSeverity = maxOf(hpLossFrac * 0.92f, crashCrackBoost).coerceIn(0f, 1f)
-            if (crackSeverity > 0.08f && !state.calmMode) {
-                drawVisorCracks(
-                    cache = visorCrackCache,
-                    w = w,
-                    h = h,
-                    severity = crackSeverity,
-                    impactFlash = (state.shakeAmp * 1.4f).coerceIn(0f, 1f)
-                )
-            }
-
-            // Burnout-style subtle chromatic lens-split edge bars on heavy impacts
-            if (!state.calmMode && (state.crashTimer > 0.85f || state.shakeAmp > 0.35f)) {
-                val splitAmt = maxOf((state.crashTimer - 0.85f) / 0.43f, (state.shakeAmp - 0.35f) / 0.45f).coerceIn(0f, 1f)
-                drawCrashChromaticSplit(w, h, splitAmt)
-            }
-
-            // Dramatic widescreen cinema letterbox bars & focus wash during bullet-time slo-mo moments!
-            if (!state.calmMode && state.slowMoTimer > 0.02f) {
-                drawSlowMoCinemaBars(w, h, state.slowMoTimer)
-            }
-
             if (state.flashAlpha > 0.01f) {
-                drawRect(color = state.flashColor.copy(alpha = (state.flashAlpha * calmMult).coerceIn(0f, 0.22f)), size = size)
+                drawRect(color = state.flashColor.copy(alpha = (state.flashAlpha * calmMult).coerceIn(0f, 0.18f)), size = size)
             }
         }
     }

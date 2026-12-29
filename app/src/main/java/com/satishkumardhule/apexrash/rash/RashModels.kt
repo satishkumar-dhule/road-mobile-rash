@@ -8,8 +8,7 @@ enum class RashScreen {
     TRACKS,
     GARAGE,
     PROFILE,
-    RACE,
-    STUDIO_3D
+    RACE
 }
 
 enum class RashWeapon(
@@ -48,8 +47,10 @@ enum class RashPropKind {
 enum class RashCameraView(val shortLabel: String) {
     CHASE("CHASE"),
     LOW("LOW"),
+    HOOD("HOOD"),
     HELMET("COCKPIT"),
-    AERIAL("AERIAL")
+    AERIAL("HELI"),
+    CINEMATIC("ORBIT")
 }
 
 enum class RashDifficulty(
@@ -78,10 +79,16 @@ enum class RashWeather {
 
 enum class TrafficKind {
     SEDAN,
-    PICKUP,
+    SPORTS,
     MUSCLE,
+    SUV,
+    PICKUP,
     TAXI,
-    POLICE
+    VAN,
+    HEAVY_TRUCK,
+    POLICE,
+    BICYCLE,
+    E_BIKE
 }
 
 enum class RoadHazardKind {
@@ -96,7 +103,9 @@ enum class RoadHazardKind {
     WATER_PUDDLE,
     ROADWORK_ZONE,
     DOG_PACK,
-    STUNT_RAMP
+    STUNT_RAMP,
+    CHICANE_GATE,
+    SPIKE_STRIP
 }
 
 enum class RouteBranch {
@@ -181,14 +190,22 @@ data class CoincidenceEvent(
     val accent: Color
 )
 
+enum class PickupKind {
+    NITRO,
+    HEALTH,
+    LOSE_POLICE
+}
+
 @Immutable
 data class NitroPickup(
     val id: Int,
     val x: Float,              // -1..1 normalized road width
     val z: Float,              // meters along track
     val branch: RouteBranch = RouteBranch.MAIN,
-    val fuelValue: Float = 0.36f,
-    val collected: Boolean = false
+    val fuelValue: Float = 0.38f,
+    val collected: Boolean = false,
+    val kind: PickupKind = PickupKind.NITRO,
+    val healFraction: Float = 0.35f
 )
 
 @Immutable
@@ -208,14 +225,115 @@ enum class VehicleClass(
     val shortLabel: String,
     val badgeColor: Color
 ) {
+    SEDAN("SEDAN", Color(0xFFE63946)),
+    COUPE("COUPE", Color(0xFF38BDF8)),
+    MUSCLE("MUSCLE", Color(0xFFF97316)),
+    SPORTS("GT", Color(0xFFFFB74D)),
+    HYPERCAR("HYPER", Color(0xFFFFD166)),
+    SUV("SUV", Color(0xFF72E06A)),
+    PICKUP("4X4", Color(0xFFEA580C)),
+    VAN("VAN", Color(0xFF94A3B8)),
+    TAXI("TAXI", Color(0xFFFACC15)),
     SPORTBIKE("SPORT", Color(0xFFFFB74D)),
     CRUISER("CRUISER", Color(0xFFE63946)),
     DIRT_BIKE("DIRT", Color(0xFF72E06A)),
     CAFE_RACER("CAFE", Color(0xFFD9B07C)),
-    INTERCEPTOR("HEAVY", Color(0xFF4CC9F0)),
+    INTERCEPTOR("PURSUIT", Color(0xFF4CC9F0)),
     TRIKE("TRIKE", Color(0xFFC77DFF)),
     QUAD_ATV("QUAD", Color(0xFFF4A261)),
-    SUPER_SCOOTER("SCOOT", Color(0xFF62F5A8))
+    SUPER_SCOOTER("SCOOT", Color(0xFF62F5A8)),
+    BICYCLE("CYCLE", Color(0xFF4ADE80)),
+    E_BIKE("E-BIKE", Color(0xFF22D3EE)),
+    TRUCK("TRUCK", Color(0xFFF97316))
+}
+
+enum class EngineConfig(
+    val shortCode: String,
+    val compactCode: String,
+    val crankLabel: String,
+    val isTwoStroke: Boolean = false,
+    val isElectric: Boolean = false,
+    val isHuman: Boolean = false
+) {
+    SINGLE_CVT("1C CVT", "1C", "720°"),
+    SINGLE_4S("450 1C", "1C", "720°"),
+    PARALLEL_TWIN_270("270° P2", "P2", "270°"),
+    PARALLEL_TWIN_360("360° P2", "P2", "360°"),
+    TWO_STROKE_TWIN("2T TWIN", "2T", "180°", isTwoStroke = true),
+    INLINE_3("I3 TRIPLE", "I3", "120°"),
+    V_TWIN_45("45° V2", "V2", "315°/405°"),
+    FLAT_6("FLAT-6", "F6", "120°"),
+    V4_CROSSPLANE("90° V4", "V4", "90°/180°"),
+    INLINE_4("I4 TURBO", "I4T", "180°"),
+    V6_TWIN_TURBO("TT V6", "V6T", "60°"),
+    V8_CROSSPLANE("V8 90°", "V8", "90°"),
+    V10_NA("V10 NA", "V10", "90°"),
+    V12_EXOTIC("V12 GT", "V12", "65°"),
+    PEDAL_DRIVE("PEDAL", "PDL", "CHAIN", isHuman = true),
+    ELECTRIC_HUB("E-DRIVE", "EV", "HUB", isElectric = true),
+    ELECTRIC_DUAL("DUAL EV", "EV2", "AWD", isElectric = true),
+    DIESEL_V8("6.7L V8", "TD8", "TURBO"),
+    DIESEL_RIG("15L I6", "RIG", "18SPD")
+}
+
+@Immutable
+data class EngineSpec(
+    val config: EngineConfig = EngineConfig.PARALLEL_TWIN_270,
+    val displacementCc: Int = 689,
+    val cylinders: Int = 2,
+    val idleRpm: Int = 1350,
+    val redlineRpm: Int = 10500,
+    val isCvt: Boolean = false,
+    val exhaustTag: String = "SLIP-ON",
+    val powerBadge: String = ""
+) {
+    val redlineK: String
+        get() {
+            val tenths = redlineRpm / 100
+            return "${tenths / 10}.${tenths % 10}K"
+        }
+
+    fun formatLiveRpmK(normalizedRpm: Float): String {
+        val rpmVal = (idleRpm + (redlineRpm - idleRpm) * normalizedRpm.coerceIn(0f, 1.04f)).toInt()
+        val tenths = rpmVal / 100
+        return "${tenths / 10}.${tenths % 10}K"
+    }
+
+    /** Compact metric shown on Garage cards without showing nonsense "0CC" on bicycles or EVs. */
+    fun formatCardUnit(): String = when {
+        powerBadge.isNotEmpty() -> powerBadge
+        config.isHuman -> "SPD"
+        config.isElectric -> "EV"
+        displacementCc >= 2000 -> "${displacementCc / 1000}.${(displacementCc % 1000) / 100}L"
+        else -> displacementCc.toString()
+    }
+
+    /** Rich drivetrain spec string shown on the Garage studio badge. */
+    fun formatSpecBadge(compact: Boolean): String = when {
+        config.isHuman -> if (compact) {
+            "${config.compactCode} • ${if (powerBadge.isNotEmpty()) powerBadge else "12-SPD"}"
+        } else {
+            "${config.shortCode} • ${if (powerBadge.isNotEmpty()) powerBadge else "12-SPD"} • ${config.crankLabel} • $exhaustTag"
+        }
+        config.isElectric -> if (compact) {
+            "${config.compactCode} • ${if (powerBadge.isNotEmpty()) powerBadge else "EV"}"
+        } else {
+            "${config.shortCode} • ${if (powerBadge.isNotEmpty()) powerBadge else "EV"} • $redlineK • ${config.crankLabel}"
+        }
+        displacementCc >= 2000 -> {
+            val liters = "${displacementCc / 1000}.${(displacementCc % 1000) / 100}L"
+            if (compact) "${config.compactCode} • $liters"
+            else "${config.shortCode} • $liters • $redlineK • ${config.crankLabel}"
+        }
+        else -> if (compact) {
+            "${config.compactCode} • ${displacementCc}CC"
+        } else {
+            "${config.shortCode} • ${displacementCc}CC • $redlineK • ${config.crankLabel}"
+        }
+    }
+
+    val specSummary: String
+        get() = formatSpecBadge(compact = true)
 }
 
 @Immutable
@@ -231,16 +349,22 @@ data class RashBikeSpec(
     val baseHandling: Float,
     val baseArmor: Int,
     val baseNitro: Float,
-    val vehicleClass: VehicleClass = VehicleClass.SPORTBIKE,
-    val massKg: Float = 225f,      // real chassis mass affecting aero/drag/ramming
+    val vehicleClass: VehicleClass = VehicleClass.SEDAN,
+    val carKind: TrafficKind = TrafficKind.SEDAN,
+    val massKg: Float = 1480f,     // real chassis mass affecting aero/drag/ramming
     val widthScale: Float = 1.0f,  // distinct rendered & presence width multiplier
     val heightScale: Float = 1.0f, // distinct rendered height/stance multiplier
-    val maxLeanMult: Float = 1.0f, // 0.28 for Trike/Quad flat cornering .. 1.15 Sportbike
-    val offRoadMult: Float = 1.0f, // dirt/mud/pothole grip bonus (up to 1.55 on Dirt/ATV!)
+    val maxLeanMult: Float = 1.0f, // body-roll stability / cornering poise multiplier
+    val offRoadMult: Float = 1.0f, // dirt/mud/pothole grip bonus
     val jumpMult: Float = 1.0f,    // crest/ramp launch height multiplier
     val gravityMult: Float = 1.0f, // landing drop speed factor
-    val ramPower: Float = 1.0f,    // melee knockback multiplier
-    val brakeMult: Float = 1.0f    // braking power factor
+    val ramPower: Float = 1.0f,    // ramming knockback multiplier
+    val brakeMult: Float = 1.0f,   // braking power factor
+    val baseGrip: Float = 1.0f,    // tire traction baseline
+    val hasWing: Boolean = false,  // rear GT wing aerodynamic kit
+    val isPoliceLivery: Boolean = false,
+    val isTaxiLivery: Boolean = false,
+    val engine: EngineSpec = EngineSpec()
 )
 
 @Immutable
@@ -460,7 +584,37 @@ data class TrafficCar(
     val kind: TrafficKind,
     val color: Color,
     val nearMissed: Boolean = false,
-    val branch: RouteBranch = RouteBranch.MAIN
+    val branch: RouteBranch = RouteBranch.MAIN,
+    val aiState: PettyAiState = PettyAiState.CRUISING,
+    val pettyTimer: Float = 0f,
+    val reactionDelay: Float = 0.32f,
+    val targetOffsetZ: Float = 0f,
+    val blinkerDir: SignalDirection = SignalDirection.NONE,
+    val pettyEngagedOnce: Boolean = false,
+    val isRival: Boolean = false
+)
+
+enum class PolicePursuitState {
+    INTERCEPT,
+    FLANK_AND_BOX,
+    WRECKED,
+    EVADED
+}
+
+@Immutable
+data class PoliceUnit(
+    val id: Int,
+    val x: Float,
+    val z: Float,
+    val speed: Float,
+    val vx: Float = 0f,
+    val hp: Float = 100f,
+    val maxHp: Float = 100f,
+    val state: PolicePursuitState = PolicePursuitState.INTERCEPT,
+    val wreckTimer: Float = 0f,
+    val spinAngle: Float = 0f,
+    val boxSide: Int = 1,
+    val flankTimer: Float = 0f
 )
 
 @Immutable
@@ -522,7 +676,7 @@ enum class RashControlPreset(
 ) {
     PRO_STICK("PRO STICK", "Floating analog + pull brake"),
     ARCADE_PADS("THUMB PADS", "Dual pads + road drag"),
-    GYRO_TILT("GYRO TILT", "Tilt handlebars + wide road"),
+    GYRO_TILT("GYRO TILT", "Tilt steering + wide road"),
     LEFTY_PRO("LEFTY PRO", "Mirrored left-hand thumbstick")
 }
 
@@ -564,8 +718,12 @@ sealed interface RashOverlay {
         val hasNextTrack: Boolean,
         val newBestTime: Boolean = false,
         val bossDefeated: Boolean = false,
-        val dailyBountyBonus: Int = 0,
-        val stats: RaceStatsBreakdown = RaceStatsBreakdown()
+        val stats: RaceStatsBreakdown = RaceStatsBreakdown(),
+        val lapsCompleted: Int = 3,
+        val bestLapSec: Float = 0f,
+        val totalDistanceM: Float = 0f,
+        val heatReached: Int = 0,
+        val isEndlessEligible: Boolean = true
     ) : RashOverlay
     @Immutable
     data class RaceFail(
@@ -574,7 +732,12 @@ sealed interface RashOverlay {
         val progressPct: Int,
         val takedowns: Int,
         val cashKept: Int,
-        val stats: RaceStatsBreakdown = RaceStatsBreakdown()
+        val stats: RaceStatsBreakdown = RaceStatsBreakdown(),
+        val lapsCompleted: Int = 0,
+        val totalLaps: Int = 3,
+        val totalDistanceM: Float = 0f,
+        val bestSpeedMph: Int = 0,
+        val heatReached: Int = 0
     ) : RashOverlay
 }
 
@@ -591,9 +754,12 @@ data class RashUiState(
     val ownedOperatorIds: Set<Int> = setOf(0),
     val equippedWeapon: RashWeapon = RashWeapon.FISTS,
     val ownedWeapons: Set<RashWeapon> = setOf(RashWeapon.FISTS),
-    val engineLevel: Int = 0,  // 0..5
-    val armorLevel: Int = 0,   // 0..5
-    val nitroLevel: Int = 0,   // 0..5
+    val engineLevel: Int = 0,   // 0..5
+    val tiresLevel: Int = 0,    // 0..5
+    val handlingLevel: Int = 0, // 0..5
+    val brakesLevel: Int = 0,   // 0..5
+    val armorLevel: Int = 0,    // 0..5
+    val nitroLevel: Int = 0,    // 0..5
     val cash: Int = 350,
     val totalTakedowns: Int = 0,
     val topSpeedEver: Int = 0,
@@ -628,6 +794,7 @@ data class RashUiState(
     val playerMaxHp: Int = 100,
     val nitroFuel: Float = 1f,     // 0..1
     val isNitroActive: Boolean = false,
+    val isGasActive: Boolean = false,
     val isBraking: Boolean = false,
     val offRoad: Boolean = false,
     val crashTimer: Float = 0f,
@@ -648,6 +815,9 @@ data class RashUiState(
     val flashAlpha: Float = 0f,
     val flashColor: Color = Color(0xFFFF8826),
     val hitSideFlash: Int = 0, // -1 left, 1 right
+    val impactRollOffset: Float = 0f, // degrees tilted from kick/punch/impact recoil
+    val impactBlurAmt: Float = 0f,    // 0..1 peripheral shock & focus dimming on impacts
+    val healFlashAlpha: Float = 0f,   // 0..1 emerald lens wash when collecting a health pack
     val skyOffset: Float = 0f,
     val comboCount: Int = 0,
     val comboTimer: Float = 0f,
@@ -680,7 +850,7 @@ data class RashUiState(
     val sfxVolume: Float = 0.85f,
     val engineVolume: Float = 0.80f,
     val musicVolume: Float = 0.72f,
-    val nowPlayingTrack: String = "Apex Garage Groove",
+    val nowPlayingTrack: String = "Road Slam Garage",
     val nowPlayingGenre: String = "GARAGE GROOVE",
     val hapticIntensity: Float = 0.85f,
     val calmMode: Boolean = false,
@@ -688,11 +858,6 @@ data class RashUiState(
     val difficulty: RashDifficulty = RashDifficulty.STREET,
     val driftCharge: Float = 0f,
     val winStreak: Int = 0,
-    val dailyBountyTitle: String = "3 TAKEDOWNS",
-    val dailyBountyProgress: Int = 0,
-    val dailyBountyTarget: Int = 3,
-    val dailyBountyReward: Int = 450,
-    val dailyBountyDone: Boolean = false,
     val pbTimeSec: Float = 0f,
     val pbDeltaSec: Float? = null,
     val isBossRace: Boolean = false,
@@ -727,14 +892,49 @@ data class RashUiState(
     val joystickDeflectionX: Float = 0f,
     val joystickDeflectionY: Float = 0f,
     val liveTiltDeg: Float = 0f,
-    // Storyline, Rider Profile & License / Illegal Race Economy
+    // Rider Career Profile
     val riderProfile: RashRiderProfile = RashRiderProfile(),
-    val isIllegalRace: Boolean = false,
-    val entryFeePaid: Int = 0,
-    val entryErrorMessage: String? = null
+    // Signal Trap mode telemetry (turn signals, petty blockers, exit ramp objective, reaction PIP)
+    val signalTrap: SignalTrapTelemetry = SignalTrapTelemetry(),
+
+    // Pass A: Closed-Loop Circuit, Laps, Sectors & Pro Car-Nav GPS Guidance
+    val currentLap: Int = 1,
+    val totalLaps: Int = GameConstants.DEFAULT_TOTAL_LAPS,
+    val endlessMode: Boolean = false,
+    val lapTimeSec: Float = 0f,
+    val bestLapSec: Float = 0f,
+    val sectorIndex: Int = 1,
+    val totalDistanceM: Float = 0f,
+    val navCurvePreview: List<Float> = emptyList(),
+    val navInstruction: String = "FOLLOW HIGHWAY",
+    val navDistanceM: Int = 0,
+    val isRerouting: Boolean = false,
+    val rerouteTimer: Float = 0f,
+
+    // Pass A & B: Progressive Vehicle Damage, Slow-Mo Wreck/Bust & 3-Level Police Pursuit
+    val damageFlashAlpha: Float = 0f,
+    val wreckSlowMo: Boolean = false,
+    val bustedSlowMo: Boolean = false,
+    val heatLevel: Int = 0,
+    val maxHeatReached: Int = 0,
+    val policeUnits: List<PoliceUnit> = emptyList(),
+    val bestSpeedThisRaceMph: Int = 0,
+    val stealthGraceSec: Float = 0f,
+    val draftingHeavyTruck: Boolean = false,
+    val draftCharge: Float = 0f,
+    val rearPoliceAlertM: Int = 0,
+    val upcomingTurnLabel: String? = null,
+    val oilSlipTimer: Float = 0f
 ) {
+    val lapProgress: Float
+        get() = ((playerZ % GameConstants.LAP_LENGTH_M) / GameConstants.LAP_LENGTH_M).coerceIn(0f, 1f)
+
     val progress: Float
-        get() = (playerZ / trackLength.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        get() = if (endlessMode) {
+            lapProgress
+        } else {
+            (playerZ / (GameConstants.LAP_LENGTH_M * totalLaps).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        }
 
     val canStrikeLeft: Boolean
         get() = closestLeftRival != null
@@ -742,3 +942,31 @@ data class RashUiState(
     val canStrikeRight: Boolean
         get() = closestRightRival != null
 }
+
+@Immutable
+data class RashRiderProfile(
+    val riderName: String = "KAI MERCER",
+    val totalRaces: Int = 0,
+    val totalWins: Int = 0,
+    val totalPodiums: Int = 0,
+    val totalWrecks: Int = 0,
+    val totalArrests: Int = 0,
+    val totalHitsLanded: Int = 0,
+    val totalNearMisses: Int = 0,
+    val totalShortcuts: Int = 0,
+    val totalCashEarnedCareer: Int = 0
+)
+
+@Immutable
+data class RaceStatsBreakdown(
+    val place: Int = 0,
+    val totalRacers: Int = 8,
+    val durationSec: Float = 0f,
+    val topSpeedMph: Int = 0,
+    val hitsLanded: Int = 0,
+    val takedowns: Int = 0,
+    val nearMisses: Int = 0,
+    val shortcutsTaken: Int = 0,
+    val speedTrapsHit: Int = 0,
+    val copsHit: Int = 0
+)

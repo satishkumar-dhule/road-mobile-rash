@@ -91,7 +91,7 @@ android {
       } else {
         // Unsigned release artifacts are allowed for CI build verification when no upload keystore is present.
         // For Play Store uploads, provide KEYSTORE_PATH/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD or keystore.properties.
-        logger.lifecycle("Apex Rash: release signing credentials not configured; building unsigned release artifact.")
+        logger.lifecycle("Road Slam: release signing credentials not configured; building unsigned release artifact.")
       }
     }
     debug {

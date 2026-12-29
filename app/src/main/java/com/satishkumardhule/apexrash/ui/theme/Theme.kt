@@ -1,6 +1,6 @@
 package com.satishkumardhule.apexrash.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -40,10 +40,10 @@ private val ApexRashColorScheme = darkColorScheme(
 )
 
 val AppShapes = Shapes(
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(18.dp)
+    small = CutCornerShape(4.dp),
+    medium = CutCornerShape(8.dp),
+    large = CutCornerShape(12.dp),
+    extraLarge = CutCornerShape(16.dp)
 )
 
 @Composable

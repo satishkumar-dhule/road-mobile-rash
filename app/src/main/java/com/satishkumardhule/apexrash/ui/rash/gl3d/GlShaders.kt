@@ -1,0 +1,413 @@
+package com.satishkumardhule.apexrash.ui.rash.gl3d
+
+import android.opengl.GLES30
+import android.util.Log
+
+/**
+ * Production GLSL ES 3.0 shaders for sunlit stylized mid-poly 3D arcade racing:
+ * - Real PCF soft shadow mapping pass
+ * - Clearcoat PBR-inspired lighting (metalness 0.15, roughness 0.2, clearcoat 1.0, clearcoatRoughness 0.1)
+ * - Procedural sky/horizon environment reflection map
+ * - Hemisphere ambient + warm directional sunlight + exponential distance fog (FogExp2)
+ * - ACESFilmicToneMapping + sRGB output
+ * - Gradient sunlit sky dome with volumetric-style drifting clouds
+ * - Unlit additive bloom / contact shadow / particle sprites
+ */
+object GlShaders {
+    private const val TAG = "GlShaders"
+
+    // 1. Directional Shadow Depth Pass
+    const val DEPTH_VS = """#version 300 es
+        precision highp float;
+        layout(location = 0) in vec3 aPos;
+        uniform mat4 uLightMVP;
+        void main() {
+            gl_Position = uLightMVP * vec4(aPos, 1.0);
+        }
+    """
+
+    const val DEPTH_FS = """#version 300 es
+        precision mediump float;
+        void main() {
+            // Hardware writes gl_FragCoord.z to depth buffer
+        }
+    """
+
+    // 1b. Instanced Directional Shadow Depth Pass (trees & Jersey barriers in 1 draw call!)
+    const val DEPTH_INST_VS = """#version 300 es
+        precision highp float;
+        layout(location = 0) in vec3 aPos;
+        layout(location = 4) in vec4 aInstPosScale; // xyz = translation, w = uniform scale
+        layout(location = 5) in float aInstRotY;    // yaw radians
+        uniform mat4 uLightVP;
+        void main() {
+            float c = cos(aInstRotY);
+            float s = sin(aInstRotY);
+            vec3 sp = aPos * aInstPosScale.w;
+            vec3 wp = vec3(
+                sp.x * c + sp.z * s + aInstPosScale.x,
+                sp.y + aInstPosScale.y,
+                -sp.x * s + sp.z * c + aInstPosScale.z
+            );
+            gl_Position = uLightVP * vec4(wp, 1.0);
+        }
+    """
+
+    // 2. Main Stylized PBR Clearcoat + PCF Shadows + FogExp2 + ACES Filmic Shader
+    const val PBR_VS = """#version 300 es
+        precision highp float;
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec3 aColor;
+
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+        uniform mat4 uLightVP;
+
+        out vec3 vWorldPos;
+        out vec3 vWorldNormal;
+        out vec2 vUv;
+        out vec3 vColor;
+        out vec4 vShadowCoord;
+
+        void main() {
+            vec4 worldPos = uModel * vec4(aPos, 1.0);
+            vWorldPos = worldPos.xyz;
+            // Normal transform assumes uniform-friendly scales / rotations
+            mat3 nMat = mat3(uModel);
+            vWorldNormal = normalize(nMat * aNormal);
+            vUv = aUv;
+            vColor = aColor;
+            vShadowCoord = uLightVP * worldPos;
+            gl_Position = uViewProj * worldPos;
+        }
+    """
+
+    // 2b. GPU-Instanced PBR Vertex Shader (pine trees, shrubs, concrete barriers — ~200 draws -> 3!)
+    const val PBR_INST_VS = """#version 300 es
+        precision highp float;
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec3 aNormal;
+        layout(location = 2) in vec2 aUv;
+        layout(location = 3) in vec3 aColor;
+        layout(location = 4) in vec4 aInstPosScale; // xyz = translation, w = uniform scale
+        layout(location = 5) in float aInstRotY;    // yaw radians
+        layout(location = 6) in vec3 aInstTint;     // per-instance RGB color modulation
+
+        uniform mat4 uViewProj;
+        uniform mat4 uLightVP;
+
+        out vec3 vWorldPos;
+        out vec3 vWorldNormal;
+        out vec2 vUv;
+        out vec3 vColor;
+        out vec4 vShadowCoord;
+
+        void main() {
+            float c = cos(aInstRotY);
+            float s = sin(aInstRotY);
+            vec3 sp = aPos * aInstPosScale.w;
+            vec3 wp = vec3(
+                sp.x * c + sp.z * s + aInstPosScale.x,
+                sp.y + aInstPosScale.y,
+                -sp.x * s + sp.z * c + aInstPosScale.z
+            );
+            vec3 wn = vec3(
+                aNormal.x * c + aNormal.z * s,
+                aNormal.y,
+                -aNormal.x * s + aNormal.z * c
+            );
+            vWorldPos = wp;
+            vWorldNormal = normalize(wn);
+            vUv = aUv;
+            vColor = aColor * aInstTint;
+            vShadowCoord = uLightVP * vec4(wp, 1.0);
+            gl_Position = uViewProj * vec4(wp, 1.0);
+        }
+    """
+
+    const val PBR_FS = """#version 300 es
+        precision highp float;
+
+        in vec3 vWorldPos;
+        in vec3 vWorldNormal;
+        in vec2 vUv;
+        in vec3 vColor;
+        in vec4 vShadowCoord;
+
+        uniform vec3 uCamPos;
+        uniform vec3 uSunDir;        // Normalized direction TO the sun
+        uniform vec3 uSunColor;
+        uniform vec3 uSkyColor;
+        uniform vec3 uGroundColor;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+
+        uniform vec3 uTint;          // Car body clearcoat tint (multiplies vColor when uUseTint > 0.5)
+        uniform float uUseTint;
+        uniform float uMetalness;    // 0.15 for car paint
+        uniform float uRoughness;    // 0.20 for car paint
+        uniform float uClearcoat;    // 1.0 for car paint
+        uniform float uClearcoatRoughness; // 0.10 for car paint
+        uniform float uEnvStrength;  // Procedural sky/horizon reflection intensity
+        uniform vec3 uEmissive;      // Self-illuminated brake lights / blinkers / headlights
+        uniform float uAmbientBoost; // Foliage ambient lift so shaded pines stay rich cool green
+
+        uniform sampler2D uAlbedoTex;
+        uniform float uUseTex;
+        uniform float uUsePackedRough; // 1.0 on highway asphalt: texture alpha encodes surface roughness
+        uniform sampler2D uShadowMap;
+        uniform float uShadowsEnabled;
+        uniform sampler2D uEnvMap;
+
+        out vec4 fragColor;
+
+        // Equirectangular PMREM-style Golden-Hour Sky/Horizon Environment Map Lookup
+        vec3 sampleSkyEnv(vec3 R, float rough) {
+            vec3 d = normalize(R);
+            float u = atan(d.z, d.x) * 0.15915494 + 0.5;
+            float v = asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5;
+            float lod = clamp(rough * 5.0, 0.0, 5.0);
+            vec3 envSample = textureLod(uEnvMap, vec2(u, 1.0 - v), lod).rgb;
+            vec3 envLin = envSample * envSample;
+            float rDotS = max(dot(d, uSunDir), 0.0001);
+            envLin += uSunColor * (pow(rDotS, 18.0) * 0.55 + pow(rDotS, 128.0) * 2.8);
+            return envLin;
+        }
+
+        // Fast 4-Tap Rotated Poisson PCF Soft Shadow Map (>55% fewer texture fetches than 3x3 grid!)
+        float computeShadow(vec3 N, vec3 L) {
+            if (uShadowsEnabled < 0.5) return 1.0;
+            vec3 proj = vShadowCoord.xyz / max(vShadowCoord.w, 0.0001);
+            proj = proj * 0.5 + 0.5;
+            if (proj.z > 1.0 || proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0) {
+                return 1.0;
+            }
+            float bias = max(0.0026 * (1.0 - max(dot(N, L), 0.0)), 0.0009);
+            vec2 texel = vec2(1.0 / 1024.0) * 1.65;
+            float lit = 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.65, -0.35) * texel).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.72, -0.28) * texel).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.24,  0.76) * texel).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.34,  0.62) * texel).r) ? 1.0 : 0.0;
+            float shadow = lit * 0.25;
+            float edge = max(abs(proj.x - 0.5), abs(proj.y - 0.5));
+            float fade = 1.0 - smoothstep(0.42, 0.50, edge);
+            return mix(1.0, shadow, fade * 0.86);
+        }
+
+        // ACES Filmic Tone Mapping
+        vec3 acesFilm(vec3 x) {
+            const float a = 2.51;
+            const float b = 0.03;
+            const float c = 2.43;
+            const float d = 0.59;
+            const float e = 0.14;
+            return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+        }
+
+        void main() {
+            vec3 N = normalize(vWorldNormal);
+            vec3 V = normalize(uCamPos - vWorldPos);
+            vec3 L = normalize(uSunDir);
+            vec3 H = normalize(L + V);
+
+            // Base linear albedo & optional packed asphalt gloss/roughness channel
+            vec3 baseColor = (uUseTint > 0.5) ? (uTint * vColor) : vColor;
+            float effRough = uRoughness;
+            float effEnv = uEnvStrength;
+            if (uUseTex > 0.5) {
+                vec4 texSample = texture(uAlbedoTex, vUv);
+                baseColor *= texSample.rgb * texSample.rgb;
+                if (uUsePackedRough > 0.5) {
+                    // Asphalt alpha channel: low alpha in tire ruts = glossy sunset streak reflection!
+                    effRough = clamp(texSample.a * 0.85, 0.18, 0.92);
+                    effEnv = mix(0.46, 0.06, effRough);
+                }
+            } else {
+                baseColor = baseColor * baseColor;
+            }
+
+            float NdotL = max(dot(N, L), 0.0);
+            float wrapNdotL = max((dot(N, L) + 0.28) / 1.28, 0.0);
+            float diffLight = mix(NdotL, wrapNdotL, 0.32);
+            float NdotV = max(dot(N, V), 0.001);
+            float NdotH = max(dot(N, H), 0.0001);
+            float shadow = computeShadow(N, L);
+
+            // Golden-hour warm/cool hemisphere fill (indigo dusk sky above / warm dusk ground bounce below)
+            float hemi = N.y * 0.5 + 0.5;
+            vec3 ambient = mix(uGroundColor, uSkyColor, hemi) * (0.76 * max(uAmbientBoost, 1.0));
+            if (uAmbientBoost > 1.2) {
+                ambient = max(ambient, vec3(0.24, 0.26, 0.34));
+            }
+
+            // Sunlit diffuse with long dramatic shadow contrast
+            vec3 diffuseColor = baseColor * (1.0 - uMetalness * 0.82);
+            vec3 directDiff = diffuseColor * uSunColor * mix(diffLight * shadow, NdotL * shadow, 0.65) * 1.28;
+
+            // Warm backlit golden rim glow on foliage & cars against the low sunset sun
+            float rimFresnel = pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.0);
+            vec3 rimLight = vec3(0.0);
+            if (uAmbientBoost > 1.2) {
+                rimLight = uSunColor * rimFresnel * max(dot(-V, L), 0.15) * 0.55;
+            } else if (uClearcoat > 0.4) {
+                rimLight = uSunColor * rimFresnel * max(dot(N, L) * 0.5 + 0.5, 0.2) * 0.34;
+            }
+
+            // Base specular (strong grazing golden highway streak on low-roughness asphalt ruts!)
+            float specPow = mix(220.0, 10.0, effRough * effRough);
+            vec3 F0 = mix(vec3(0.045), baseColor, uMetalness);
+            float fresnel = pow(clamp(1.0 - NdotV, 0.0001, 1.0), 5.0);
+            vec3 F = F0 + (1.0 - F0) * fresnel;
+            float spec = pow(NdotH, specPow) * ((specPow + 8.0) / 26.0);
+            float asphaltGlint = (uUsePackedRough > 0.5) ? 1.85 : 0.48;
+            vec3 directSpec = F * spec * uSunColor * max(NdotL, 0.08) * mix(0.28, 1.0, shadow) * asphaltGlint;
+
+            // Clearcoat glossy lacquer layer + golden-hour PMREM sky reflection glide
+            vec3 clearcoatSpec = vec3(0.0);
+            vec3 envContrib = vec3(0.0);
+            if (uClearcoat > 0.01 || effEnv > 0.01) {
+                vec3 R = reflect(-V, N);
+                vec3 baseEnv = sampleSkyEnv(R, effRough);
+                vec3 ccEnv = (uClearcoat > 0.05) ? sampleSkyEnv(R, uClearcoatRoughness) : baseEnv;
+                float ccPow = mix(320.0, 36.0, uClearcoatRoughness);
+                float ccFresnel = 0.08 + 0.92 * pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.6);
+                float ccLobe = pow(NdotH, ccPow) * 2.6;
+                clearcoatSpec = uSunColor * ccLobe * uClearcoat * NdotL * shadow;
+                envContrib = mix(baseEnv, ccEnv, uClearcoat) * mix(0.30, ccFresnel, 0.86) * (effEnv + uClearcoat * 0.62);
+            }
+
+            vec3 color = ambient * baseColor + directDiff + directSpec + clearcoatSpec + envContrib + rimLight + uEmissive;
+
+            // Warm apricot-rose sunset horizon fog (crisp 0..78m, atmospheric fade 78..255m)
+            float dist = length(uCamPos - vWorldPos);
+            float fogT = clamp((dist - 78.0) / 178.0, 0.0, 1.0);
+            float fogFactor = smoothstep(0.0, 1.0, fogT) * (0.64 + clamp(uFogDensity * 44.0, 0.0, 0.22));
+            vec3 linearFog = uFogColor * uFogColor;
+            color = mix(color, linearFog, clamp(fogFactor, 0.0, 0.84));
+
+            // Golden-hour exposure + ACESFilmicToneMapping + fast sqrt-tuned sRGB output
+            color = acesFilm(color * 1.12);
+            color = pow(max(color, vec3(0.0001)), vec3(0.4545));
+            fragColor = vec4(color, 1.0);
+        }
+    """
+
+    // 3. Sunlit Sky Dome with Soft Volumetric-Style Drifting Clouds
+    const val SKY_VS = """#version 300 es
+        precision highp float;
+        layout(location = 0) in vec2 aPos;
+        out vec2 vNdc;
+        void main() {
+            vNdc = aPos;
+            gl_Position = vec4(aPos, 0.9999, 1.0);
+        }
+    """
+
+    // 3. Fast Pre-Baked Biome-Driven Sky Dome (zero per-pixel FBM loops!)
+    const val SKY_FS = """#version 300 es
+        precision highp float;
+        in vec2 vNdc;
+        uniform mat4 uInvProj;
+        uniform mat4 uInvViewRot;
+        uniform vec3 uSunDir;
+        uniform float uTime;
+        uniform sampler2D uSkyTex;
+        uniform vec3 uSkyTintTop;
+        uniform vec3 uSkyTintHorizon;
+        uniform vec3 uSunGlowColor;
+        uniform float uSkyNightMix;
+        out vec4 fragColor;
+
+        void main() {
+            vec4 clip = vec4(vNdc, 1.0, 1.0);
+            vec4 eye = uInvProj * clip;
+            vec3 dir = normalize((uInvViewRot * vec4(eye.xyz / eye.w, 0.0)).xyz);
+
+            // Sample pre-baked equirectangular dome with gentle horizontal cloud drift
+            float u = atan(dir.z, dir.x) * 0.15915494 + 0.5 + uTime * 0.0022;
+            float v = asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5;
+            vec3 skyTex = texture(uSkyTex, vec2(u, 1.0 - v)).rgb;
+
+            // Blend rich pre-baked cloud detail seamlessly into active track's biome gradient
+            float elev = clamp(dir.y * 1.45, 0.0, 1.0);
+            vec3 biomeGrad = mix(uSkyTintHorizon, uSkyTintTop, pow(elev, 0.62));
+            float cloudLuma = dot(skyTex, vec3(0.299, 0.587, 0.114));
+            vec3 tintedClouds = mix(biomeGrad, biomeGrad * (0.62 + cloudLuma * 0.85), 0.55);
+            vec3 sky = mix(skyTex * mix(vec3(1.0), biomeGrad * 1.45, 0.52), tintedClouds, 0.58);
+
+            // Atmospheric sun/moon disc & forward-scattering glow (dimmed softly on night tracks)
+            float sunDot = max(dot(dir, normalize(uSunDir)), 0.0001);
+            float sunVis = 1.0 - uSkyNightMix * 0.72;
+            sky += uSunGlowColor * pow(sunDot, 6.0) * (0.30 * sunVis);
+            sky += uSunGlowColor * pow(sunDot, 42.0) * (0.46 * sunVis);
+            sky += mix(uSunGlowColor, vec3(1.0, 0.96, 0.86), 0.65) * smoothstep(0.9968, 0.9992, sunDot) * (1.05 * sunVis);
+
+            fragColor = vec4(sky, 1.0);
+        }
+    """
+
+    // 4. Unlit Billboard / Contact Shadow / Bloom / Particles Shader
+    const val SPRITE_VS = """#version 300 es
+        precision highp float;
+        layout(location = 0) in vec3 aPos;
+        layout(location = 1) in vec2 aUv;
+        uniform mat4 uMVP;
+        out vec2 vUv;
+        void main() {
+            vUv = aUv;
+            gl_Position = uMVP * vec4(aPos, 1.0);
+        }
+    """
+
+    const val SPRITE_FS = """#version 300 es
+        precision mediump float;
+        in vec2 vUv;
+        uniform sampler2D uTex;
+        uniform vec4 uColor;
+        uniform float uUseTex;
+        out vec4 fragColor;
+        void main() {
+            vec4 tex = (uUseTex > 0.5) ? texture(uTex, vUv) : vec4(1.0);
+            vec4 outCol = tex * uColor;
+            if (outCol.a < 0.01) discard;
+            fragColor = outCol;
+        }
+    """
+
+    fun compileProgram(vsSource: String, fsSource: String): Int {
+        val vs = compileShader(GLES30.GL_VERTEX_SHADER, vsSource)
+        val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fsSource)
+        if (vs == 0 || fs == 0) return 0
+        val prog = GLES30.glCreateProgram()
+        GLES30.glAttachShader(prog, vs)
+        GLES30.glAttachShader(prog, fs)
+        GLES30.glLinkProgram(prog)
+        val linked = IntArray(1)
+        GLES30.glGetProgramiv(prog, GLES30.GL_LINK_STATUS, linked, 0)
+        if (linked[0] == 0) {
+            Log.e(TAG, "Program link error: ${GLES30.glGetProgramInfoLog(prog)}")
+            GLES30.glDeleteProgram(prog)
+            return 0
+        }
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
+        return prog
+    }
+
+    private fun compileShader(type: Int, source: String): Int {
+        val shader = GLES30.glCreateShader(type)
+        GLES30.glShaderSource(shader, source)
+        GLES30.glCompileShader(shader)
+        val compiled = IntArray(1)
+        GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, compiled, 0)
+        if (compiled[0] == 0) {
+            Log.e(TAG, "Shader compile error ($type): ${GLES30.glGetShaderInfoLog(shader)}")
+            GLES30.glDeleteShader(shader)
+            return 0
+        }
+        return shader
+    }
+}

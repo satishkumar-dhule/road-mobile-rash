@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -190,9 +190,9 @@ internal fun RashWorldMapPanel(
     val pulseSecondaryStroke = remember { Stroke(width = 1.6f) }
     val mapBgBrush = remember {
         Brush.verticalGradient(
-            0f to RashVoid,
-            0.48f to Color(0xFF0C1A2D),
-            1f to Color(0xFF060B14)
+            0f to Color(0xFF0A0C0F),
+            0.48f to Color(0xFF101318),
+            1f to RashVoid
         )
     }
 
@@ -223,7 +223,7 @@ internal fun RashWorldMapPanel(
         selTrack != null && interactivePins.any { it.index == selTrack.index }
     }
     val halfTouchPx = with(LocalDensity.current) { 24.dp.roundToPx() }
-    val shape = remember { RoundedCornerShape(18.dp) }
+    val shape = remember { CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -243,14 +243,14 @@ internal fun RashWorldMapPanel(
                     val w = size.width
                     val h = size.height
                     mapPaths.ensureBuilt(w, h)
-                    val gridCol = RashCyan.copy(alpha = 0.08f)
-                    val equatorCol = RashCyanSoft.copy(alpha = 0.16f)
-                    val landFill = Color(0xFF15253B)
-                    val landGlow = RashCyanSoft.copy(alpha = 0.10f)
-                    val landStroke = RashCyanSoft.copy(alpha = 0.40f)
-                    val mutedDot = Color(0xFF475569)
+                    val gridCol = Color.White.copy(alpha = 0.055f)
+                    val equatorCol = RashCyanSoft.copy(alpha = 0.14f)
+                    val landFill = Color(0xFF1B1F27)
+                    val landGlow = Color.White.copy(alpha = 0.05f)
+                    val landStroke = Color.White.copy(alpha = 0.24f)
+                    val mutedDot = Color(0xFF525866)
                     val centerGlow = Brush.radialGradient(
-                        colors = listOf(RashCyan.copy(alpha = 0.11f), Color.Transparent),
+                        colors = listOf(Color.White.copy(alpha = 0.05f), Color.Transparent),
                         center = Offset(w * 0.50f, h * 0.46f),
                         radius = w * 0.58f
                     )
@@ -387,19 +387,19 @@ internal fun RashWorldMapPanel(
             }
         }
 
-        // Luminous cool-steel outer frame border
+        // Crisp subtle hairline map frame border
         Surface(
             shape = shape,
             color = Color.Transparent,
-            border = BorderStroke(1.dp, RashCyanSoft.copy(alpha = 0.34f)),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
             modifier = Modifier.fillMaxSize()
         ) {}
 
         // Compact active count pill (top-left)
         Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = Color(0xD8080D16),
-            border = BorderStroke(0.9.dp, RashGold.copy(alpha = 0.55f)),
+            shape = CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp),
+            color = RashVoid.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(start = 8.dp, top = 8.dp)
@@ -430,9 +430,9 @@ internal fun RashWorldMapPanel(
 
         // Intuitive arrow-based traffic side legend (top-right, no raw LHT/RHT jargon)
         Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = Color(0xD8080D16),
-            border = BorderStroke(0.8.dp, RashBorderBright.copy(alpha = 0.36f)),
+            shape = CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp),
+            color = RashVoid.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(end = 8.dp, top = 8.dp)
@@ -484,9 +484,9 @@ internal fun RashWorldMapPanel(
             }
             val code = remember(selTrack.country) { trackCountryCode(selTrack.country) }
             Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = Color(0xDE080D16),
-                border = BorderStroke(1.dp, selTrack.accent.copy(alpha = 0.80f)),
+                shape = CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp),
+                color = RashVoid.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, selTrack.accent.copy(alpha = 0.65f)),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 8.dp, bottom = 8.dp)
@@ -546,8 +546,8 @@ internal fun RashWorldMapPanel(
                     shape = CircleShape,
                     color = when {
                         isSelected -> track.accent
-                        record.unlocked -> Color(0xEB0A1424)
-                        else -> Color(0xCC111927)
+                        record.unlocked -> RashVoid.copy(alpha = 0.92f)
+                        else -> Color(0xCC16191F)
                     },
                     border = BorderStroke(
                         width = if (isSelected) 2.2.dp else 1.4.dp,

@@ -565,5 +565,21 @@ internal fun DrawScope.drawRoadHazardMetric(
                 drawPath(p, chCol, style = stroke)
             }
         }
+
+        RoadHazardKind.CHICANE_GATE -> {
+            val bw = 3.2f * ppm
+            val bh = (1.15f * ppm).coerceAtLeast(3f)
+            drawRect(Color(0xFFEF4444), Offset(cx - bw * 0.5f, screenY - bh), Size(bw, bh))
+            drawRect(Color.White, Offset(cx - bw * 0.35f, screenY - bh * 0.85f), Size(bw * 0.22f, bh * 0.7f))
+            drawRect(Color.White, Offset(cx + bw * 0.13f, screenY - bh * 0.85f), Size(bw * 0.22f, bh * 0.7f))
+        }
+
+        RoadHazardKind.SPIKE_STRIP -> {
+            val sw = 3.6f * ppm
+            val sh = (0.35f * ppm).coerceAtLeast(2f)
+            drawRect(Color(0xFF1F2937), Offset(cx - sw * 0.5f, screenY - sh), Size(sw, sh))
+            drawRect(Color(0xFFF43F5E), Offset(cx - sw * 0.5f, screenY - sh), Size(sw * 0.12f, sh))
+            drawRect(Color(0xFFF43F5E), Offset(cx + sw * 0.38f, screenY - sh), Size(sw * 0.12f, sh))
+        }
     }
 }

@@ -216,7 +216,7 @@ object TrackMusicProfiles {
 
     fun garageProfile(): TrackMusicProfile = TrackMusicProfile(
         trackIndex = -1,
-        title = "Apex Garage Groove",
+        title = "Road Slam Garage",
         genre = MusicGenre.GARAGE_GROOVE,
         bpm = 104,
         rootMidi = 45, // A2 warm lounge key

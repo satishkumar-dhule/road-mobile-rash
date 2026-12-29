@@ -1,10 +1,10 @@
-# Apex Rash
+# Road Slam
 
 High-speed 2.5D motorcycle combat racing for Android, built with Kotlin and Jetpack Compose.
 
 ## Overview
 
-Apex Rash puts riders on 56 curved global highway circuits featuring coastal cliffs, desert canyons, alpine passes, monsoon avenues, and neon night skylines. Race rivals, trigger nitro afterburners, swing combat gear, evade patrol units, and upgrade bikes in the garage.
+Road Slam puts riders on 56 curved global highway circuits featuring coastal cliffs, desert canyons, alpine passes, monsoon avenues, and neon night skylines. Race rivals, trigger nitro afterburners, swing combat gear, evade patrol units, and upgrade bikes in the garage.
 
 ## Architecture
 
