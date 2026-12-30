@@ -2632,7 +2632,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             wobbleAmp = max(wobbleAmp, if (isKick) 0.20f else 0.12f)
             val speedLossFrac = if (isKick) 0.965f else 0.980f
             val postAttackSpeed = (s.playerSpeed * speedLossFrac).coerceAtLeast(0f)
-            val shiftedPlayerX = (s.playerX - side * (if (isKick) 0.045f else 0.024f) * massStability).coerceIn(-1.28f, 1.28f)
+            val (recoilMinX, recoilMaxX) = GameConstants.computePlayerLateralBounds(exitObjective, s.playerZ)
+            val shiftedPlayerX = (s.playerX - side * (if (isKick) 0.045f else 0.024f) * massStability).coerceIn(recoilMinX, recoilMaxX)
             val copAlert = if (r.isCop) 1.0f else min(1f, s.copHeat + curTrack.copAggressive * 0.38f)
             raceHitsLanded++
             if (r.isCop) {

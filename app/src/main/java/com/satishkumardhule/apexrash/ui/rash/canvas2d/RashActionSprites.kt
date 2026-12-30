@@ -230,7 +230,6 @@ private fun DrawScope.drawArmoredMotoBoot(
     }) {
         // Tapered ankle-to-toe boot profile
         val bootW = 24f * scale
-        val bootH = 14.5f * scale
 
         // Ground-facing tread sole (thick notched rubber)
         val solePath = ActionDrawCache.scratchPath

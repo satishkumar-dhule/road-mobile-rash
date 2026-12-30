@@ -17,7 +17,6 @@ import com.satishkumardhule.apexrash.rash.RashBiome
 import com.satishkumardhule.apexrash.rash.RashPropKind
 import com.satishkumardhule.apexrash.rash.RashTrack
 import com.satishkumardhule.apexrash.rash.RashWeather
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 

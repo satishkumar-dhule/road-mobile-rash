@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import com.satishkumardhule.apexrash.rash.SignalDirection
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 

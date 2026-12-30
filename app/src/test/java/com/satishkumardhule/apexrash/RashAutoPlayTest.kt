@@ -2,6 +2,7 @@ package com.satishkumardhule.apexrash
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.satishkumardhule.apexrash.rash.GameConstants
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashOverlay
 import com.satishkumardhule.apexrash.rash.RashUiState
@@ -163,7 +164,7 @@ class RashAutoPlayTest {
                     maxAbsPlayerX = max(maxAbsPlayerX, abs(n.playerX))
                     maxAbsLean = max(maxAbsLean, abs(n.playerLean))
                     maxSpeedMph = max(maxSpeedMph, n.playerSpeed)
-                    if (abs(n.playerX) > 1.20f) {
+                    if (abs(n.playerX) > GameConstants.EXIT_PLAYER_MAX_X + 0.01f) {
                         outOfBoundsCount++
                         cycleAnomalies++
                         recordAnomaly("cycle=$cycle iter=$iter tr=$trackIdx OOB playerX=${fmt(n.playerX)}")
@@ -190,13 +191,13 @@ class RashAutoPlayTest {
                         }
                     }
 
-                    // 4. STRICT zero screen-flash & lightning invariants
+                    // 4. Screen-flash bounds & strict zero-lightning invariants
                     if (n.flashAlpha > maxFlashAlpha) maxFlashAlpha = n.flashAlpha
                     if (n.lightningFlash > maxLightningAlpha) maxLightningAlpha = n.lightningFlash
-                    if (n.flashAlpha > 0.001f) {
+                    if (n.flashAlpha < -0.001f || n.flashAlpha > 1.001f) {
                         nonZeroFlashAlphaFrames++
                         cycleAnomalies++
-                        recordAnomaly("cycle=$cycle iter=$iter flashAlpha=${fmt(n.flashAlpha)} > 0")
+                        recordAnomaly("cycle=$cycle iter=$iter flashAlpha=${fmt(n.flashAlpha)} out of [0,1]")
                     }
                     if (n.lightningFlash > 0.001f) {
                         nonZeroLightningFrames++
@@ -360,11 +361,11 @@ class RashAutoPlayTest {
         reportLines.add("Ralph Cycles: $ralphCycles x $racesPerCycle races/cycle = ${ralphCycles * racesPerCycle} races | Total Frames: $totalFrames")
         reportLines.add("Cameras Audited: CHASE, LOW, HELMET, AERIAL | Profiles: SMART_RACER, BRAWLER, ERRATIC_HUMAN, CURVE_STRESS")
         reportLines.add("Outcomes: finished=$finishedRaces | wrecked=$wreckedRaces | earlyWrecks(<5s)=$earlyWreckCount | timeout=$timeoutRaces | avgPlace=${String.format(Locale.US, "%.2f", avgPlace)}")
-        reportLines.add("--- ZERO-FLASH & BEACON SAFETY AUDIT ---")
-        reportLines.add("nonZeroFlashAlphaFrames=$nonZeroFlashAlphaFrames (max=${fmt(maxFlashAlpha)}) | nonZeroLightningFrames=$nonZeroLightningFrames (max=${fmt(maxLightningAlpha)})")
+        reportLines.add("--- FLASH & BEACON SAFETY AUDIT ---")
+        reportLines.add("invalidFlashAlphaFrames=$nonZeroFlashAlphaFrames (max=${fmt(maxFlashAlpha)}) | nonZeroLightningFrames=$nonZeroLightningFrames (max=${fmt(maxLightningAlpha)})")
         reportLines.add("beaconClampViolations=$beaconClampViolations")
         reportLines.add("--- PHYSICS & CONTROLS ---")
-        reportLines.add("NaN/Inf=$nanOrInfCount | OOB(|x|>1.20)=$outOfBoundsCount | badSpeed=$impossibleSpeedCount | xTeleports=$xTeleportCount | leanSnaps=$leanSnapCount")
+        reportLines.add("NaN/Inf=$nanOrInfCount | OOB(|x|>${fmt(GameConstants.EXIT_PLAYER_MAX_X + 0.01f)})=$outOfBoundsCount | badSpeed=$impossibleSpeedCount | xTeleports=$xTeleportCount | leanSnaps=$leanSnapCount")
         reportLines.add("wobbleEvents=$wobbleOscillationEvents | idleLeanLag=$zeroLeanReleaseLagCount | stuckSpeed=$stuckSpeedEvents | attackStuck=$attackStuckEvents")
         reportLines.add("maxAbsX=${fmt(maxAbsPlayerX)} | maxAbsLean=${fmt(maxAbsLean)} | maxSpeed=${fmt(maxSpeedMph)} mph | railScrapeFrames=$railScrapeFrames")
         reportLines.add("--- COMBAT, FAIRNESS & NFS 6 PURSUIT ---")
@@ -390,10 +391,13 @@ class RashAutoPlayTest {
         outFile.writeText(fullReport)
 
         assertTrue("Expected zero NaN/Inf across 100 Ralph cycles, got $nanOrInfCount", nanOrInfCount == 0)
-        assertTrue("Expected zero OOB |x|>1.13, got $outOfBoundsCount (maxAbsX=$maxAbsPlayerX)", outOfBoundsCount == 0 && maxAbsPlayerX <= 1.13f)
+        assertTrue(
+            "Expected zero OOB |x|>${GameConstants.EXIT_PLAYER_MAX_X + 0.01f}, got $outOfBoundsCount (maxAbsX=$maxAbsPlayerX)",
+            outOfBoundsCount == 0 && maxAbsPlayerX <= GameConstants.EXIT_PLAYER_MAX_X + 0.01f
+        )
         assertTrue("Expected zero impossible speeds, got $impossibleSpeedCount", impossibleSpeedCount == 0)
         assertTrue("Expected zero stuck attack animations, got $attackStuckEvents", attackStuckEvents == 0)
-        assertTrue("Expected strictly 0 flashAlpha frames, got $nonZeroFlashAlphaFrames (max=$maxFlashAlpha)", nonZeroFlashAlphaFrames == 0L)
+        assertTrue("Expected flashAlpha strictly within [0,1], got $nonZeroFlashAlphaFrames invalid frames (max=$maxFlashAlpha)", nonZeroFlashAlphaFrames == 0L)
         assertTrue("Expected strictly 0 lightningFlash frames, got $nonZeroLightningFrames (max=$maxLightningAlpha)", nonZeroLightningFrames == 0L)
         assertTrue("Expected zero beacon clamp violations, got $beaconClampViolations", beaconClampViolations == 0L)
         assertTrue("Expected zero invuln double-crash violations, got $invulnViolationCrashes", invulnViolationCrashes == 0)

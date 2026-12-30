@@ -89,7 +89,6 @@ import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
 import com.satishkumardhule.apexrash.ui.theme.RashCyan
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -105,7 +104,6 @@ private val GasEmeraldGlass = Color(0x600A1F14)
 private val NitroCyanBorder = Color(0xBA4AD3E8)
 private val NitroCyanGlass = Color(0x660A1922)
 private val NitroCyanActive = Color(0xC20E7490)
-private val BlockingAmber = Color(0xFFF59E0B)
 
 /**
  * Signal Trap true 3D sunlit highway screen with non-overlapping glassmorphic HUD:

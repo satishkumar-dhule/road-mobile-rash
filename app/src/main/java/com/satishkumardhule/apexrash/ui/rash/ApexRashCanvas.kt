@@ -1,27 +1,17 @@
 package com.satishkumardhule.apexrash.ui.rash
 
-import android.content.res.Resources
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -29,88 +19,41 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import com.satishkumardhule.apexrash.R
-import com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier
-import com.satishkumardhule.apexrash.rash.NitroPickup
 import com.satishkumardhule.apexrash.rash.PettyAiState
-import com.satishkumardhule.apexrash.rash.PickupKind
 import com.satishkumardhule.apexrash.rash.RashCameraView
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashPropKind
 import com.satishkumardhule.apexrash.rash.RashUiState
 import com.satishkumardhule.apexrash.rash.RashWeather
-import com.satishkumardhule.apexrash.rash.RivalRider
-import com.satishkumardhule.apexrash.rash.RoadHazard
 import com.satishkumardhule.apexrash.rash.RouteBranch
 import com.satishkumardhule.apexrash.rash.RouteBranchSpec
-import com.satishkumardhule.apexrash.rash.RouteForkZone
-import com.satishkumardhule.apexrash.rash.SignalDirection
-import com.satishkumardhule.apexrash.rash.TrafficCar
-import com.satishkumardhule.apexrash.rash.TrafficKind
 import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawDaylightSkyAndHills
 import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawGreenExitGantry
 import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawStylizedPineTree
 import com.satishkumardhule.apexrash.ui.rash.StylizedCarRenderer.drawStylizedSedan
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.FrostOverlayCache
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashActionSprites
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics.drawHorizonVeil
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics.drawMieHorizonScattering
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics.drawPeripheralOpticFlow
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashFrostShaders
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashRenderShaders
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashTrailBuffer
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawAsphaltDebris
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawChopperSpotlight
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawCrashChromaticSplit
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawDirectionalImpactArc
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawHealRecoveryWash
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawImpactVisionShock
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawNearDeathTunnelVision
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawSlowMoCinemaBars
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawVisorCracks
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashVisorImpactFX.drawVisorWaterDroplets
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.VisorCrackCache
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.drawCityFacade2D
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.drawFrostedFrame
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.CanvasScreenCache
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_CAR
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_CHEVRON
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_GANTRY
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_HAZARD
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_PICKUP
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_PROP
-import com.satishkumardhule.apexrash.ui.rash.canvas2d.DEPTH_RIVAL
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.DepthQueue
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.MetricNodePool
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashActionSprites
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashAtmosphericOptics.drawPeripheralOpticFlow
+import com.satishkumardhule.apexrash.ui.rash.canvas2d.RashTrailBuffer
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.decodeOpaqueRgb565
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.findApproachFork
 import com.satishkumardhule.apexrash.ui.rash.canvas2d.findForkAt
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
-
-private val SkyDepthVignetteBrush = Brush.verticalGradient(
-    0.0f to Color(0x420A0D12),
-    0.42f to Color.Transparent,
-    0.82f to Color.Transparent,
-    1.0f to Color(0x5212161C)
-)
-private val StreakColorCyan = Color(0xFF00F0FF)
-private val StreakColorVolt = Color(0xFFD6FF00)
-private val ThreatColorCrimson = Color(0xFFFF1F4B)
-private val PickupHealthRingColor = Color(0xFF2FB377)
-private val PickupNitroRingColor = Color(0xFF53A9DB)
 
 @Composable
 fun ApexRashCanvas(
@@ -124,28 +67,24 @@ fun ApexRashCanvas(
         RashCatalog.tracks.getOrElse(state.selectedTrackIndex) { RashCatalog.tracks.first() }
     }
     val biome = track.biome
-    val playerBike = remember(state.playerBikeId) {
-        RashCatalog.bikes.firstOrNull { it.id == state.playerBikeId } ?: RashCatalog.bikes.first()
-    }
     val skyRes = remember(track.index) { skyResForTrack(track) }
-    val skyBitmap = remember(skyRes) { decodeOpaqueRgb565(res, skyRes) }
-    val lockedLeftId = state.closestLeftRival?.id
-    val lockedRightId = state.closestRightRival?.id
-    val rallyPoster = remember { decodeOpaqueRgb565(res, R.drawable.img_poster_rally) }
-    val highwayPoster = remember { decodeOpaqueRgb565(res, R.drawable.img_poster_highway) }
-    val facadeGlass = remember { decodeOpaqueRgb565(res, R.drawable.img_facade_glass) }
-    val facadeArtDeco = remember { decodeOpaqueRgb565(res, R.drawable.img_facade_artdeco) }
-    val playerSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_player_bike) }
-    val rivalSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_rival_bike) }
-    val copSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_cop_bike) }
-    val cattleSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_cattle) }
-    val pedestrianSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_pedestrian) }
-    val sedanSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_sedan) }
-    val suvSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_suv) }
-    val truckSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_truck) }
-    val dogSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_dog) }
-    val landslideSprite = remember { ImageBitmap.imageResource(res, R.drawable.img_char_landslide) }
-    val actionSprites = remember {
+    // Retained drawable references until legacy 2D bitmap assets are retired cleanly.
+    remember(skyRes) { decodeOpaqueRgb565(res, skyRes) }
+    remember { decodeOpaqueRgb565(res, R.drawable.img_poster_rally) }
+    remember { decodeOpaqueRgb565(res, R.drawable.img_poster_highway) }
+    remember { decodeOpaqueRgb565(res, R.drawable.img_facade_glass) }
+    remember { decodeOpaqueRgb565(res, R.drawable.img_facade_artdeco) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_player_bike) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_rival_bike) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_cop_bike) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_cattle) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_pedestrian) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_sedan) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_suv) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_truck) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_dog) }
+    remember { ImageBitmap.imageResource(res, R.drawable.img_char_landslide) }
+    remember {
         RashActionSprites(
             kickPose = ImageBitmap.imageResource(res, R.drawable.img_player_kick),
             punchPose = ImageBitmap.imageResource(res, R.drawable.img_player_punch),
@@ -161,37 +100,14 @@ fun ApexRashCanvas(
     }
 
     val quadPath = remember { Path() }
-    val vistaPath = remember { Path() }
     val roadPt = remember { FloatArray(3) }
     val nodes = remember { MetricNodePool(initialCap = 64) }
     val depthQueue = remember { DepthQueue(initialCap = 128) }
     val screenCache = remember { CanvasScreenCache() }
     val trailBuffer = remember { RashTrailBuffer(capacity = 64) }
-    val frostCache = remember { FrostOverlayCache() }
-    val visorCrackCache = remember { VisorCrackCache() }
-    val shimmerHandle = remember { RashFrostShaders.ShimmerShaderHandle() }
-    val roadPbrHandle = remember { RashRenderShaders.RoadPbrShaderHandle() }
-    val filmicPostHandle = remember { RashRenderShaders.FilmicPostShaderHandle() }
-    val qualityTier = remember(state.graphicsQuality, state.calmMode) {
-        EffectiveGraphicsTier.resolve(state.graphicsQuality, Build.VERSION.SDK_INT, state.calmMode)
-    }
     val isSnowTrack = biome.weather == RashWeather.SNOW
     val isColdOrWet = biome.wetAsphalt || isSnowTrack || (biome.isNight && track.isUrban)
-    val reflectionAlpha = when {
-        biome.wetAsphalt -> 0.92f
-        isSnowTrack -> 0.62f
-        else -> 0.0f
-    }
-    val frostIntensity = when {
-        isSnowTrack -> 0.72f
-        biome.weather == RashWeather.RAIN && biome.isNight -> 0.44f
-        biome.isNight && track.isUrban -> 0.30f
-        else -> 0f
-    }
     val isUrbanTrack = track.isUrban
-    val envTint = remember(track.index) {
-        RashAtmosphericOptics.computeEnvTint(track)
-    }
     val horizonFog = remember(track.index) {
         RashAtmosphericOptics.computeHorizonFog(track)
     }
@@ -336,14 +252,6 @@ fun ApexRashCanvas(
             val groundOddCol = StylizedCarRenderer.DAY_GRASS_ODD
             val cyberRoadA = StylizedCarRenderer.DAY_ASPHALT_EVEN
             val roadOddCol = StylizedCarRenderer.DAY_ASPHALT_ODD
-            val bridgeWaterEven = Color(0xFF3E92CC)
-            val bridgeWaterOdd = Color(0xFF3581B8)
-            val bridgeVoidEven = StylizedCarRenderer.DAY_GRASS_EVEN
-            val bridgeVoidOdd = StylizedCarRenderer.DAY_GRASS_ODD
-            val tunnelRoadEven = StylizedCarRenderer.DAY_ASPHALT_EVEN
-            val tunnelRoadOdd = StylizedCarRenderer.DAY_ASPHALT_ODD
-            val bridgeRoadEven = Color(0xFF5A626E)
-            val bridgeRoadOdd = Color(0xFF505762)
             val urbanCurbEven = Color(0xFFE7ECEF)
             val urbanCurbOdd = Color(0xFFD0D7DC)
             val shoulderBridgeCol = Color(0xFFB5BBC2)
@@ -351,19 +259,12 @@ fun ApexRashCanvas(
             val shoulderEvenCol = StylizedCarRenderer.DAY_SHOULDER_EVEN
             val shoulderOddCol = StylizedCarRenderer.DAY_SHOULDER_ODD
             val shoulderMeters = 9.8f
-            val hasDirtWash = false
-            val dirtWashBaseAlpha = 0f
             val gutterBaseAlpha = 0.14f
             val spMeters = 3.2f
             val spColor = Color.White.copy(alpha = 0.055f)
             val wetGlintColor = Color.White.copy(alpha = 0.08f)
             val baseCenterColor = Color(0xFFF4C542)
             val isLht = track.isLeftHandTraffic
-            val railBridgeCol = StylizedCarRenderer.DAY_BARRIER_LIGHT
-            val railEvenCol = StylizedCarRenderer.DAY_BARRIER_LIGHT
-            val railOddCol = StylizedCarRenderer.DAY_BARRIER_MID
-            val railHiBaseCol = Color.White
-            val postBaseCol = StylizedCarRenderer.DAY_BARRIER_SHADE
             val oceanEvenCol = Color(0xFF3A9BDC)
             val oceanOddCol = Color(0xFF318CC8)
             val isMainBranch = state.activeBranch == RouteBranch.MAIN
@@ -547,12 +448,6 @@ fun ApexRashCanvas(
                     quadPath.lineTo(near.roadCenterX - near.roadHalfW, near.screenY + 1.4f)
                     quadPath.close()
                     drawPath(quadPath, color = roadColor)
-
-                    // Subtle dusty dirt-patch wash on unpaved/rough regional tracks (Chambal, Leh-Manali, Redline Canyon)
-                    if (hasDirtWash && !seg.inTunnel && !seg.onBridge && (far.segIndex % 7 in 0..1)) {
-                        val dirtCol = Color(0xFF8A5D3B).copy(alpha = dirtWashBaseAlpha * paintFade)
-                        drawPath(quadPath, color = dirtCol)
-                    }
 
                     // Curb-side dark ambient-occlusion gutter strips giving the highway realistic 3D slab curvature
                     val gutterFar = 1.05f * far.ppm

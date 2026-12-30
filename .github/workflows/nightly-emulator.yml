@@ -118,6 +118,12 @@ jobs:
             else
               echo "available=false" >> "$GITHUB_OUTPUT"
               echo "::warning::/dev/kvm exists but is not read/write on API ${API_LEVEL}; skipping emulator run."
+              {
+                echo "## Nightly Emulator Tests (API $API_LEVEL)"
+                echo ""
+                echo "> ⚠️ \`/dev/kvm\` is not writable on this runner. Skipping emulator boot and media capture."
+                echo ""
+              } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
             fi
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
