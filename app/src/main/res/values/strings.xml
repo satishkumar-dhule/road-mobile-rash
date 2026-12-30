@@ -2,16 +2,10 @@
     <string name="app_name">Road Slam</string>
     <string name="cd_back">Back</string>
     <string name="cd_settings_button">Settings</string>
-    <string name="cd_pause_button">Pause race</string>
     <string name="cd_nitro_button">Activate nitro boost</string>
-    <string name="cd_brake_button">Brake</string>
-    <string name="rash_badge">HIGHWAY EXIT ARCADE</string>
-    <string name="rash_title">SIGNAL TRAP</string>
-    <string name="rash_tagline">Signal smart. Outfox blockers. Make your exit.</string>
     <string name="rash_action_race">RACE</string>
     <string name="rash_action_tracks">TRACKS</string>
     <string name="rash_action_garage">GARAGE</string>
-    <string name="rash_hero_cd">Signal Trap sunlit highway sedan key art</string>
     <string name="cd_controls_button">Customize controls</string>
     <string name="cd_joystick_pad">Analog steering thumbstick</string>
     <string name="cd_tilt_calibrate">Calibrate tilt zero angle</string>

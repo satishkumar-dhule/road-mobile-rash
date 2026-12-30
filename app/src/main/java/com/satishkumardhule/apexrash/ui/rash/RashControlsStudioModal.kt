@@ -83,7 +83,6 @@ import com.satishkumardhule.apexrash.ui.theme.RashNitroInk
 import com.satishkumardhule.apexrash.ui.theme.RashSurface
 import com.satishkumardhule.apexrash.ui.theme.RashSurfaceElevated
 import com.satishkumardhule.apexrash.ui.theme.RashVoid
-import com.satishkumardhule.apexrash.ui.theme.RashCrimson
 import com.satishkumardhule.apexrash.ui.theme.TextMuted
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import com.satishkumardhule.apexrash.ui.theme.TextSecondary

@@ -33,7 +33,7 @@ fun SignalTrap3dView(
     renderer.latestState = state
     renderer.renderStateProvider = renderStateProvider
     val lifecycleOwner = LocalLifecycleOwner.current
-    var glViewRef = remember { arrayOfNulls<GLSurfaceView>(1) }
+    val glViewRef = remember { arrayOfNulls<GLSurfaceView>(1) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

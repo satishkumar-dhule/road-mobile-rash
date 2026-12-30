@@ -8,7 +8,6 @@ import com.satishkumardhule.apexrash.rash.GameConstants
 import com.satishkumardhule.apexrash.rash.PettyAiState
 import com.satishkumardhule.apexrash.rash.PickupKind
 import com.satishkumardhule.apexrash.rash.PolicePursuitState
-import com.satishkumardhule.apexrash.rash.PoliceUnit
 import com.satishkumardhule.apexrash.rash.RashBikeSpec
 import com.satishkumardhule.apexrash.rash.RashBiome
 import com.satishkumardhule.apexrash.rash.RashCameraView
@@ -305,17 +304,6 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var uSkyTex = 0
     private var uSkyTintTop = 0; private var uSkyTintHorizon = 0; private var uSkySunGlow = 0; private var uSkyNightMix = 0
     private var uSpriteMVP = 0; private var uSpriteTex = 0; private var uSpriteColor = 0; private var uSpriteUseTex = 0
-
-    private val sedanPalette = arrayOf(
-        floatArrayOf(0.29f, 0.61f, 0.63f), // Dusty Coastal Teal (hero reference car!)
-        floatArrayOf(0.72f, 0.27f, 0.24f), // Terracotta Vintage Red
-        floatArrayOf(0.86f, 0.63f, 0.26f), // Mustard Ochre Yellow
-        floatArrayOf(0.90f, 0.89f, 0.86f), // Porcelain Ivory Cream
-        floatArrayOf(0.29f, 0.45f, 0.63f), // Classic Steel Blue
-        floatArrayOf(0.41f, 0.66f, 0.52f), // Muted Sage Mint
-        floatArrayOf(0.82f, 0.44f, 0.27f), // Warm Apricot Clay
-        floatArrayOf(0.54f, 0.47f, 0.68f)  // Dusty Slate Lavender
-    )
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)

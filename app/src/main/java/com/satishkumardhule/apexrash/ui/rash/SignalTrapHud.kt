@@ -6,7 +6,6 @@ import androidx.compose.animation.animateColor
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,9 +60,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,16 +73,13 @@ import com.satishkumardhule.apexrash.rash.ExitResultStamp
 import com.satishkumardhule.apexrash.rash.GameConstants
 import com.satishkumardhule.apexrash.rash.PettyAiState
 import com.satishkumardhule.apexrash.rash.PettyReactionPip
-import com.satishkumardhule.apexrash.rash.PickupKind
 import com.satishkumardhule.apexrash.rash.PolicePursuitState
 import com.satishkumardhule.apexrash.rash.RashUiState
 import com.satishkumardhule.apexrash.rash.RouteBranch
 import com.satishkumardhule.apexrash.rash.SignalDirection
-import com.satishkumardhule.apexrash.rash.TrafficKind
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
 import com.satishkumardhule.apexrash.ui.theme.RashAmber
-import com.satishkumardhule.apexrash.ui.theme.RashBorder
 import com.satishkumardhule.apexrash.ui.theme.RashCrimson
 import com.satishkumardhule.apexrash.ui.theme.RashCyan
 import com.satishkumardhule.apexrash.ui.theme.RashGold
@@ -102,9 +94,6 @@ private val HighwayGreenBright = Color(0xFF4ADE80)
 private val SignalAmber = Color(0xFFF59E0B)
 private val SleekGlassBg = Color(0x50080C14)
 private val SleekGlassHairline = Color(0x2EFFECD2)
-private val GpsMapBg = Color(0x550A101C)
-private val GpsMapBlock = Color(0x401A2436)
-private val GpsRoadFill = Color(0x991E2D45)
 
 /**
  * Overhead stylized green highway exit sign showing live distance countdown (450m -> 200m -> 50m).

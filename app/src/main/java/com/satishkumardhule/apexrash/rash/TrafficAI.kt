@@ -384,8 +384,27 @@ object TrafficAI {
                 }
             }
 
-            // Try autonomous lane-change overtake if closing in on a slower car
-            if (blockedGap < OVERTAKE_TRIGGER_M && car.kind != TrafficKind.HEAVY_TRUCK) {
+            // Count distinct other lanes already occupied near this car's longitudinal band (anti-wall fairness)
+            var bandOccupiedMask = 1 shl currentLaneIdx
+            var bandOtherLanes = 0
+            var otherAvgZ = 0f
+            for (j in 0 until capacity) {
+                if (j == slotIdx) continue
+                val other = slots[j] ?: continue
+                if (other.aiState == PettyAiState.WRECKED) continue
+                if (abs(other.z - car.z) < 30f) {
+                    val oLane = GameConstants.nearestLaneIndex(other.x)
+                    val bit = 1 shl oLane
+                    if ((bandOccupiedMask and bit) == 0) {
+                        bandOccupiedMask = bandOccupiedMask or bit
+                        bandOtherLanes++
+                        otherAvgZ += other.z
+                    }
+                }
+            }
+
+            // Try autonomous lane-change overtake if closing in on a slower car and band won't wall off
+            if (blockedGap < OVERTAKE_TRIGGER_M && car.kind != TrafficKind.HEAVY_TRUCK && bandOtherLanes < 2) {
                 val candOffsets = if ((car.id % 2) == 0) intArrayOf(-1, 1) else intArrayOf(1, -1)
                 for (off in candOffsets) {
                     val adjIdx = currentLaneIdx + off
@@ -410,10 +429,16 @@ object TrafficAI {
                 }
             }
 
-            val targetSpeed = if (blockedGap < MIN_HEADWAY_M) {
-                (blockingSpeed - 1.5f).coerceAtLeast(24f)
-            } else {
-                naturalCruise
+            // Anti-rolling-wall speed stagger: if 2+ other lanes are already occupied within ±30m,
+            // ease back (or pull gently ahead if leading) so 4 cars can never form an impassable wall.
+            val targetSpeed = when {
+                blockedGap < MIN_HEADWAY_M -> (blockingSpeed - 1.5f).coerceAtLeast(24f)
+                bandOtherLanes >= 2 -> {
+                    val meanZ = otherAvgZ / bandOtherLanes
+                    if (car.z <= meanZ) (naturalCruise - 14f).coerceAtLeast(24f)
+                    else naturalCruise + 12f
+                }
+                else -> naturalCruise
             }
             return desiredLaneX to targetSpeed
         }
@@ -426,8 +451,8 @@ object TrafficAI {
         ): TrafficCar {
             var laneX = allLanes[Random.nextInt(allLanes.size)]
             var bestZ = playerZ + 125f + Random.nextFloat() * 175f
-            // Wide anti-tailgate & anti-wall-off check: max 1 car per 26m slice for spacious highway flow
-            for (pass in 0..6) {
+            // Wide anti-tailgate & anti-wall-off check: max 1 car per 30m slice for spacious highway flow
+            for (pass in 0..11) {
                 var sameLaneClash = false
                 var bandCrowdedCount = 0
                 for (k in 0 until capacity) {
@@ -437,12 +462,12 @@ object TrafficAI {
                     if (abs(other.x - laneX) < 0.26f && dzDiff < MIN_HEADWAY_M) {
                         sameLaneClash = true
                     }
-                    if (dzDiff < 26f) {
+                    if (dzDiff < 30f) {
                         bandCrowdedCount++
                     }
                 }
                 if (!sameLaneClash && bandCrowdedCount < 1) break
-                if (pass == 2) {
+                if (pass == 2 || pass == 6) {
                     laneX = allLanes[(GameConstants.nearestLaneIndex(laneX) + 1) % allLanes.size]
                 }
                 bestZ += 42f

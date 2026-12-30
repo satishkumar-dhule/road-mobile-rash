@@ -66,7 +66,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,7 +84,6 @@ import kotlin.math.min
 // Noir Asphalt & Signal Volt control palette
 private val CtrlCarbonVoid = Color(0xFF090A0C)
 private val CtrlSurface = Color(0xFF111317)
-private val CtrlElevated = Color(0xFF181B21)
 private val CtrlBorder = Color(0x2BFFFFFF)
 private val CtrlEmber = Color(0xFFE3F24A)
 private val CtrlAmber = Color(0xFFE3F24A)

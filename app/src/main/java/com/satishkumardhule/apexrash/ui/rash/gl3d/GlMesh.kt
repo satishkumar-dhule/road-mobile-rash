@@ -480,7 +480,6 @@ class MeshBuilder {
         val treadHw = width * 0.38f
         val shoulderR = radius * 0.94f
         val rimR = radius * 0.60f
-        val hubR = radius * 0.22f
         val step = (2.0 * PI / segs).toFloat()
         for (i in 0 until segs) {
             val a0 = i * step

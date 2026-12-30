@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,7 +45,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,9 +63,7 @@ import com.satishkumardhule.apexrash.ui.theme.RashCrimson
 import com.satishkumardhule.apexrash.ui.theme.RashCyan
 import com.satishkumardhule.apexrash.ui.theme.RashGold
 import com.satishkumardhule.apexrash.ui.theme.RashGreen
-import com.satishkumardhule.apexrash.ui.theme.RashMagenta
 import kotlin.math.PI
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -75,7 +71,6 @@ import kotlin.math.min
 import kotlin.math.sin
 
 private val LoopBg = Color(0xCC060C16)
-private val LoopTrackOuter = Color(0x6638BDF8)
 private val LoopTrackTarmac = Color(0xFF1F2B3F)
 private val LoopTrackCenter = Color(0x55E2E8F0)
 private val ExitGreen = Color(0xFF4ADE80)

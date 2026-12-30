@@ -12,6 +12,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.opengl.GLES30
 import android.opengl.GLUtils
+import androidx.core.graphics.createBitmap
 import kotlin.random.Random
 
 /**
@@ -29,7 +30,7 @@ object GlTextures {
      */
     fun createAsphaltTexture(): Int {
         val size = 1024
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -92,7 +93,7 @@ object GlTextures {
     /** Soft elliptical ambient occlusion contact shadow blob under every sedan. */
     fun createContactShadowTexture(): Int {
         val size = 128
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val grad = RadialGradient(
@@ -110,7 +111,7 @@ object GlTextures {
     fun createLicensePlateTexture(plateText: String = "CAL 009"): Int {
         val w = 256
         val h = 96
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -140,7 +141,7 @@ object GlTextures {
     /** Soft additive bloom halo sprite for brake lights, amber blinkers, headlights, and sparks. */
     fun createBloomGlowTexture(): Int {
         val size = 128
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val grad = RadialGradient(
@@ -164,7 +165,7 @@ object GlTextures {
     ): Int {
         val w = 512
         val h = 160
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -242,7 +243,7 @@ object GlTextures {
     fun createSkyEnvMapTexture(): Int {
         val w = 1024
         val h = 512
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -329,7 +330,7 @@ object GlTextures {
     fun createDriverCueTexture(isBaited: Boolean): Int {
         val w = 256
         val h = 96
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -384,7 +385,7 @@ object GlTextures {
     fun createFinishBannerTexture(): Int {
         val w = 768
         val h = 160
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 

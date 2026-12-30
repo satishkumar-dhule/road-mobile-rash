@@ -407,10 +407,18 @@ class SignalTrapVerificationTest {
         vm.setNitro(true)
         var peakSpeed = 0f
         var nitroWasActive = false
+        var sawFuelDrain = false
+        var prevFuel = fuelBeforeNitro
         repeat(180) {
             vm.stepSimulationForTest(0.016f)
             val s = vm.liveRenderState
-            if (s.isNitroActive) nitroWasActive = true
+            if (s.isNitroActive) {
+                nitroWasActive = true
+                if (s.nitroFuel < prevFuel - 0.0005f) {
+                    sawFuelDrain = true
+                }
+            }
+            prevFuel = s.nitroFuel
             if (s.playerSpeed > peakSpeed) peakSpeed = s.playerSpeed
         }
         vm.setNitro(false)
@@ -420,7 +428,7 @@ class SignalTrapVerificationTest {
             "Nitro boost must push speed above 135 MPH baseline (peaked at $peakSpeed MPH)",
             peakSpeed > 136f
         )
-        assertTrue("Nitro fuel must drain while boosting", vm.liveRenderState.nitroFuel < fuelBeforeNitro)
+        assertTrue("Nitro fuel must drain while boosting", sawFuelDrain)
 
         // Regression guard: stepping TrafficAI pool at 185 MPH Nitro speed must never throw empty coerceIn range
         val pool = TrafficAI.TrafficCarPool(GameConstants.TRAFFIC_POOL_CAPACITY)

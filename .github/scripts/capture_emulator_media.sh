@@ -71,6 +71,7 @@ cleanup() {
     rm -f "$UI_DUMP_LOCAL"
   fi
   adb shell rm -f "$DEVICE_UI_DUMP" >/dev/null 2>&1 || true
+  adb uninstall "$PKG" >/dev/null 2>&1 || true
 }
 
 trap cleanup EXIT INT TERM
@@ -132,11 +133,53 @@ prepare_device() {
   fi
 }
 
+wait_for_app_window() {
+  local waited=0
+  while [ "$waited" -lt 12 ]; do
+    if adb shell dumpsys window 2>/dev/null | grep -qE "(mCurrentFocus|mFocusedApp).*${PKG}"; then
+      break
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  sleep 2
+}
+
+refresh_display_orientation() {
+  local rot_raw rot_num
+  rot_raw="$(adb shell dumpsys window displays 2>/dev/null | tr -d '\r' | grep -oE 'mCurrentRotation=(ROTATION_)?[0-9]+' | head -n 1 || true)"
+  if [ -z "$rot_raw" ]; then
+    rot_raw="$(adb shell dumpsys input 2>/dev/null | tr -d '\r' | grep -oE 'SurfaceOrientation:[[:space:]]*[0-9]+' | head -n 1 || true)"
+  fi
+  rot_num="$(printf '%s' "$rot_raw" | grep -oE '[0-9]+$' || true)"
+
+  local is_landscape=0
+  case "$rot_num" in
+    1|3|90|270) is_landscape=1 ;;
+  esac
+
+  if [ "$is_landscape" -eq 1 ] && [ "$SCREEN_W" -lt "$SCREEN_H" ]; then
+    local tmp="$SCREEN_W"
+    SCREEN_W="$SCREEN_H"
+    SCREEN_H="$tmp"
+    VIDEO_SIZE="1280x720"
+    log "Detected landscape orientation (${rot_raw}); effective display ${SCREEN_W}x${SCREEN_H}, video ${VIDEO_SIZE}"
+  elif [ "$is_landscape" -eq 0 ] && [ "$SCREEN_W" -gt "$SCREEN_H" ]; then
+    local tmp="$SCREEN_W"
+    SCREEN_W="$SCREEN_H"
+    SCREEN_H="$tmp"
+    VIDEO_SIZE="720x1280"
+    log "Detected portrait orientation (${rot_raw:-0}); effective display ${SCREEN_W}x${SCREEN_H}, video ${VIDEO_SIZE}"
+  fi
+}
+
 install_apk() {
   if [ ! -f "$APK_PATH" ]; then
     echo "::error::APK not found at $APK_PATH" >&2
     return 1
   fi
+  log "Removing any pre-existing ${PKG} install (avoids signature mismatch on cached AVDs)..."
+  adb uninstall "$PKG" >/dev/null 2>&1 || true
   log "Installing APK: $APK_PATH"
   adb install -r -g "$APK_PATH"
 }
@@ -234,7 +277,8 @@ main() {
   IFS='|' read -r launch_state total_time_ms wait_time_ms <<< "$launch_metrics"
   log "LaunchState=${launch_state} TotalTime=${total_time_ms}ms WaitTime=${wait_time_ms}ms"
 
-  sleep 3
+  wait_for_app_window
+  refresh_display_orientation
   take_screenshot "01_home.png"
 
   # Dump Home UI hierarchy once for accurate navigation taps.
@@ -424,7 +468,13 @@ main() {
     done
 
     if [ "${#sheet_inputs[@]}" -eq 6 ]; then
-      log "Generating 3x2 contact_sheet.png..."
+      local tile_w=360
+      local tile_h=800
+      if [ "$SCREEN_W" -gt "$SCREEN_H" ]; then
+        tile_w=640
+        tile_h=360
+      fi
+      log "Generating 3x2 contact_sheet.png (${tile_w}x${tile_h} tiles)..."
       if ffmpeg -y -loglevel error \
         -i "${sheet_inputs[0]}" \
         -i "${sheet_inputs[1]}" \
@@ -433,12 +483,12 @@ main() {
         -i "${sheet_inputs[4]}" \
         -i "${sheet_inputs[5]}" \
         -filter_complex "\
-[0:v]scale=360:800:force_original_aspect_ratio=decrease,pad=360:800:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v0];\
-[1:v]scale=360:800:force_original_aspect_ratio=decrease,pad=360:800:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v1];\
-[2:v]scale=360:800:force_original_aspect_ratio=decrease,pad=360:800:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v2];\
-[3:v]scale=360:800:force_original_aspect_ratio=decrease,pad=360:800:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v3];\
-[4:v]scale=360:800:force_original_aspect_ratio=decrease,pad=360:800:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v4];\
-[5:v]scale=360:800:force_original_aspect_ratio=decrease,pad=360:800:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v5];\
+[0:v]scale=${tile_w}:${tile_h}:force_original_aspect_ratio=decrease,pad=${tile_w}:${tile_h}:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v0];\
+[1:v]scale=${tile_w}:${tile_h}:force_original_aspect_ratio=decrease,pad=${tile_w}:${tile_h}:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v1];\
+[2:v]scale=${tile_w}:${tile_h}:force_original_aspect_ratio=decrease,pad=${tile_w}:${tile_h}:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v2];\
+[3:v]scale=${tile_w}:${tile_h}:force_original_aspect_ratio=decrease,pad=${tile_w}:${tile_h}:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v3];\
+[4:v]scale=${tile_w}:${tile_h}:force_original_aspect_ratio=decrease,pad=${tile_w}:${tile_h}:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v4];\
+[5:v]scale=${tile_w}:${tile_h}:force_original_aspect_ratio=decrease,pad=${tile_w}:${tile_h}:(ow-iw)/2:(oh-ih)/2:color=0x0A0E14[v5];\
 [v0][v1][v2][v3][v4][v5]xstack=inputs=6:layout=0_0|w0_0|w0+w1_0|0_h0|w0_h0|w0+w1_h0[out]" \
         -map "[out]" -frames:v 1 "${OUT_DIR}/contact_sheet.png"; then
         sheet_status="ok ($(stat -c '%s' "${OUT_DIR}/contact_sheet.png") B)"
