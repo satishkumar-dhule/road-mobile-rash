@@ -194,7 +194,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: ${{ runner.os }}-avd-api-${{ matrix.api-level }}-google_apis-x86_64-pixel_6-v2-2g
+          key: ${{ runner.os }}-avd-api-${{ matrix.api-level }}-google_apis-x86_64-pixel_6-v3-2g
 
       - name: Capture media & run connectedDebugAndroidTest on emulator
         if: steps.kvm.outputs.available == 'true'

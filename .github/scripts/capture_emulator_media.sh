@@ -71,6 +71,7 @@ cleanup() {
     rm -f "$UI_DUMP_LOCAL"
   fi
   adb shell rm -f "$DEVICE_UI_DUMP" >/dev/null 2>&1 || true
+  adb uninstall "$PKG" >/dev/null 2>&1 || true
 }
 
 trap cleanup EXIT INT TERM
@@ -177,6 +178,8 @@ install_apk() {
     echo "::error::APK not found at $APK_PATH" >&2
     return 1
   fi
+  log "Removing any pre-existing ${PKG} install (avoids signature mismatch on cached AVDs)..."
+  adb uninstall "$PKG" >/dev/null 2>&1 || true
   log "Installing APK: $APK_PATH"
   adb install -r -g "$APK_PATH"
 }
