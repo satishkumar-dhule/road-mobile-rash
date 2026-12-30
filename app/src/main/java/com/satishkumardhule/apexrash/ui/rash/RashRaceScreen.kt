@@ -94,9 +94,9 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-// Ultra-minimal smoked obsidian glass with subtle golden-hour warm hairlines
-private val GlassSurface = Color(0x660A0F1A)
-private val GlassBorder = Color(0x38FFE8C8)
+// Ultra-minimal smoked obsidian glass with whisper-fine warm cinema hairlines
+private val GlassSurface = Color(0x50080C14)
+private val GlassBorder = Color(0x2EFFECD2)
 private val GasPaddleShape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)
 private val NitroPaddleShape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp)
 private val GasEmeraldActive = Color(0xB816A34A)
@@ -169,6 +169,83 @@ fun RashRaceScreen(
             modifier = Modifier.fillMaxSize(),
             renderStateProvider = renderStateProvider
         )
+
+        // Cinema Post-Pass: Subtle optical lens vignette pulling focus to hero car & vanishing point
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        0.0f to Color.Transparent,
+                        0.58f to Color.Transparent,
+                        1.0f to Color(0x3B040810)
+                    )
+                )
+        )
+
+        // Subtle warm sunlit upper-left atmospheric bloom kiss on daylight/golden tracks
+        if (!curTrack.biome.isNight && !overlayActive) {
+            val flareAlpha = (0.10f + (state.playerSpeed / 160f).coerceIn(0f, 1f) * 0.05f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFFFFE6B8).copy(alpha = flareAlpha), Color.Transparent),
+                            center = Offset(120f, 60f),
+                            radius = 900f
+                        )
+                    )
+            )
+        }
+
+        // Track rank climb flash shimmer (gold cinema edge glint)
+        var lastCinemaPos by remember { mutableStateOf(state.position) }
+        var showRankGlint by remember { mutableStateOf(false) }
+        LaunchedEffect(state.position) {
+            if (state.position < lastCinemaPos && state.countdownTimer <= 0f) {
+                showRankGlint = true
+                kotlinx.coroutines.delay(520L)
+                showRankGlint = false
+            }
+            lastCinemaPos = state.position
+        }
+        val rankGlintAlpha by animateFloatAsState(
+            targetValue = if (showRankGlint) 0.42f else 0f,
+            animationSpec = tween(260),
+            label = "rankGlint"
+        )
+        if (rankGlintAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(width = 3.dp, color = Color(0xFFFACC15).copy(alpha = rankGlintAlpha))
+            )
+        }
+
+        // Retracting Anamorphic Letterbox Cinema Bars during 3-2-1 countdown & wreck/busted slow-mo
+        val cinemaBarsActive = !overlayActive && (state.countdownTimer > 0.05f || state.wreckSlowMo || state.bustedSlowMo)
+        val letterboxH by androidx.compose.animation.core.animateDpAsState(
+            targetValue = if (cinemaBarsActive) 22.dp else 0.dp,
+            animationSpec = tween(320),
+            label = "letterboxBars"
+        )
+        if (letterboxH > 0.5.dp) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(letterboxH)
+                    .background(Color(0xE805070B))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(letterboxH)
+                    .background(Color(0xE805070B))
+            )
+        }
 
         // Delicate tapered radial speed streaks starting smoothly above 55 MPH (warm golden-white, cyan on Nitro)
         if (!state.calmMode && !overlayActive && (state.playerSpeed > 55f || state.isNitroActive)) {
@@ -243,7 +320,8 @@ fun RashRaceScreen(
         // Top-Left: Speedometer + Vehicle Integrity + Exit Sign (+ PIP/alerts stacked beneath)
         // Top-Center: Lap/Sector Pill + 3-Level Police Heat & Bust Meter
         // Top-Right: Mute + Pause + Pro Curved Car-Nav GPS
-        Box(
+        if (!overlayActive) {
+            Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
@@ -319,6 +397,14 @@ fun RashRaceScreen(
                                 )
                             }
 
+                            DashboardTachometerBar(
+                                rpm = state.rpm,
+                                shiftFlash = state.shiftFlash,
+                                isCountdown = state.countdownTimer > 0f,
+                                gear = state.gear,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                            )
+
                             // Slim segmented vehicle integrity hairline fused into bottom of speedometer pill
                             VehicleIntegrityHairline(
                                 hp = state.playerHp,
@@ -361,14 +447,25 @@ fun RashRaceScreen(
                 }
             }
 
-            // ── TOP-CENTER: Sleek Lap/Sector Pill + Single Priority Status Cue + Turn / Y-Junction Alerts ──
+            // ── TOP-CENTER: Always-Visible Race Position + Lap/Sector Pill + Drift & Turn Alerts ──
             Column(
                 modifier = Modifier.align(Alignment.TopCenter),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                LapAndSectorPill(state = state)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RacePositionBadge(state = state)
+                    LapAndSectorPill(state = state)
+                }
+                CinemaProgressHairline(
+                    state = state,
+                    modifier = Modifier.width(196.dp)
+                )
                 if (state.countdownTimer <= 0f) {
+                    DriftAngleChip(state = state)
                     PriorityStatusSlot(state = state)
                     if (state.upcomingFork != null) {
                         JunctionChoiceBanner(state = state)
@@ -454,6 +551,7 @@ fun RashRaceScreen(
                 }
             }
         }
+        }
 
         if (showExpandedMap && !overlayActive) {
             ExpandedCircuitMapModal(
@@ -489,34 +587,34 @@ fun RashRaceScreen(
             }
         }
 
-        // ── UPPER-HORIZON CLEAR ZONE: Non-blocking exit/combo toast below Heat/Bust meter ──
+        // ── UPPER-HORIZON CLEAR ZONE: Whisper-clean cinema caption toast ──
         AnimatedVisibility(
-            visible = !overlayActive && state.countdownTimer <= 0f && state.eventBanner != null,
-            enter = fadeIn() + slideInVertically(initialOffsetY = { -it / 2 }),
-            exit = fadeOut() + slideOutVertically(targetOffsetY = { -it / 2 }),
+            visible = !overlayActive && state.countdownTimer <= 0f && state.eventBanner != null && !state.wreckSlowMo && !state.bustedSlowMo && state.overlay == RashOverlay.None,
+            enter = fadeIn(tween(180)) + slideInVertically(initialOffsetY = { -it / 2 }),
+            exit = fadeOut(tween(180)) + slideOutVertically(targetOffsetY = { -it / 2 }),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(top = 102.dp)
+                .padding(top = 92.dp)
         ) {
             val title = state.eventBanner ?: return@AnimatedVisibility
             val sub = state.eventBannerSub
             Surface(
                 shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                color = GlassSurface.copy(alpha = 0.90f),
-                border = BorderStroke(1.4.dp, state.eventBannerColor),
+                color = GlassSurface.copy(alpha = 0.72f),
+                border = BorderStroke(0.9.dp, state.eventBannerColor.copy(alpha = 0.78f)),
                 modifier = Modifier.testTag("hud_event_toast")
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = 13.sp,
-                            letterSpacing = 1.sp,
+                            fontSize = 12.5.sp,
+                            letterSpacing = 1.4.sp,
                             fontWeight = FontWeight.Black
                         ),
                         color = state.eventBannerColor,
@@ -528,10 +626,10 @@ fun RashRaceScreen(
                             text = sub,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = DisplayFontFamily,
-                                fontSize = 9.5.sp,
-                                letterSpacing = 0.5.sp
+                                fontSize = 9.sp,
+                                letterSpacing = 0.9.sp
                             ),
-                            color = Color.White.copy(alpha = 0.90f),
+                            color = Color.White.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -540,35 +638,35 @@ fun RashRaceScreen(
             }
         }
 
-        // ── FLOATING EVENT POPUPS (BAITED / CLEAN MERGE / SIGNAL DENIED) strictly clear of Heat/Bust & car ──
+        // ── FLOATING CINEMA POPUPS (clean hairline pills well above the hero car) ──
         if (!overlayActive && state.popups.isNotEmpty() && state.countdownTimer <= 0f) {
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .padding(top = 148.dp),
+                    .padding(top = 136.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 state.popups.takeLast(2).forEach { popup ->
                     key(popup.id) {
                         val fade = (1f - (popup.age / 1.45f)).coerceIn(0f, 1f)
                         Surface(
                             shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
-                            color = GlassSurface.copy(alpha = 0.86f * fade),
-                            border = BorderStroke(1.2.dp, popup.color.copy(alpha = fade))
+                            color = GlassSurface.copy(alpha = 0.62f * fade),
+                            border = BorderStroke(0.8.dp, popup.color.copy(alpha = fade * 0.85f))
                         ) {
                             Text(
                                 text = popup.text,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = DisplayFontFamily,
-                                    fontSize = 12.5.sp,
-                                    letterSpacing = 0.9.sp,
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 1.1.sp,
                                     fontWeight = FontWeight.Black
                                 ),
                                 color = popup.color.copy(alpha = fade),
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
                             )
                         }
                     }

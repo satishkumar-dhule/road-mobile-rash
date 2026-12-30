@@ -9,10 +9,10 @@ object RashCatalog {
         RashBikeSpec(
             id = 0,
             name = "APEX S4 SEDAN",
-            subtitle = "Crimson street sedan • balanced daily weapon",
+            subtitle = "Dusty teal vintage sedan • balanced daily weapon",
             price = 0,
-            primaryColor = Color(0xFFE6303D),
-            accentColor = Color(0xFFFFB74D),
+            primaryColor = Color(0xFF4B9699),
+            accentColor = Color(0xFFEFECE2),
             baseTopSpeed = 135f,
             baseAccel = 58f,
             baseHandling = 1.04f,

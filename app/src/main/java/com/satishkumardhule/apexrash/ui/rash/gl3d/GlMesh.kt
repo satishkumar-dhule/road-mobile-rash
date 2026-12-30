@@ -239,15 +239,18 @@ class DynamicGlMesh(maxVertices: Int) {
  * Facing direction: -Z is forward (away from chase camera), +Z is rear facing camera.
  */
 data class SedanMeshSet(
-    val bodyPaint: GlMesh,      // Glossy clearcoat lower body + wheel arches + tapered cabin roof
-    val glass: GlMesh,          // Dark tinted angled front/rear windshields + side windows
-    val trim: GlMesh,           // Chrome bumpers, side mirrors, grille, door handles, license plate recess, wheel wells
-    val wheel: GlMesh,          // Rotating 3D tire + silver 5-spoke rim + center hubcap
-    val tailLeft: GlMesh,       // Recessed left ruby taillight lens
-    val tailRight: GlMesh,      // Recessed right ruby taillight lens
-    val signalLeft: GlMesh,     // Recessed left amber turn signal lens (rear & front corner)
-    val signalRight: GlMesh,    // Recessed right amber turn signal lens (rear & front corner)
+    val bodyPaint: GlMesh,      // Satin lower body + wheel arches + thick A/B/C pillars
+    val glass: GlMesh,          // Dark tinted wrap-around windshields + side windows
+    val trim: GlMesh,           // Chrome bumpers, side mirrors, grille, plate recess, wheel wells
+    val wheel: GlMesh,          // Rotating 3D tire + classic chrome dish hubcap
+    val tailLeft: GlMesh,       // Left ruby brake/tail lens
+    val tailRight: GlMesh,      // Right ruby brake/tail lens
+    val signalLeft: GlMesh,     // Left amber turn signal lens (stacked top rear + front corner)
+    val signalRight: GlMesh,    // Right amber turn signal lens (stacked top rear + front corner)
     val headlights: GlMesh,     // Dual vintage front headlight lenses
+    val roofPaint: GlMesh? = null, // Optional contrasting ivory-cream two-tone roof cap
+    val interior: GlMesh? = null,  // Optional opaque cabin interior (seats, headrests, dash) visible through tinted glass
+    val plateQuad: GlMesh? = null, // Optional UV-mapped real license plate mesh ("CAL 009")
     val wheelRadius: Float = VehicleMesh.WHEEL_RADIUS,
     val wheelTrackX: Float = VehicleMesh.WHEEL_TRACK_HALF_X,
     val frontAxleZ: Float = VehicleMesh.FRONT_AXLE_Z,
@@ -263,6 +266,9 @@ data class SedanMeshSet(
         bodyPaint.release(); glass.release(); trim.release(); wheel.release()
         tailLeft.release(); tailRight.release(); signalLeft.release(); signalRight.release()
         headlights.release()
+        roofPaint?.release()
+        interior?.release()
+        plateQuad?.release()
     }
 }
 
@@ -505,42 +511,40 @@ class MeshBuilder {
                 -hw, y1 * shoulderR, z1 * shoulderR,
                 tireCol[0] * 1.15f, tireCol[1] * 1.15f, tireCol[2] * 1.18f
             )
-            // Sidewalls & recessed multi-spoke metallic alloy rims
-            val isSpoke = (i % (segs / 5).coerceAtLeast(1)) == 0
-            val rimShade = if (isSpoke) 1.08f else 0.42f
+            // Sidewalls & clean classic deep-dish vintage chrome hubcaps (no jagged alternating wedges)
             val dishDepth = 0.045f
             for (side in -1..1 step 2) {
                 val x = hw * side
                 val xRecess = (hw - dishDepth) * side
                 if (side > 0) {
-                    // +X outward tire sidewall
+                    // +X outward tire sidewall (matte dark rubber)
                     quad(
                         x, y0 * rimR, z0 * rimR,
                         x, y1 * rimR, z1 * rimR,
                         x, y1 * shoulderR, z1 * shoulderR,
                         x, y0 * shoulderR, z0 * shoulderR,
-                        tireCol[0] * 1.38f, tireCol[1] * 1.38f, tireCol[2] * 1.44f
+                        tireCol[0] * 1.18f, tireCol[1] * 1.18f, tireCol[2] * 1.24f
                     )
-                    // Recessed silver barrel lip
+                    // Crisp chrome steel outer rim lip
                     quad(
-                        xRecess, y0 * rimR * 0.92f, z0 * rimR * 0.92f,
-                        xRecess, y1 * rimR * 0.92f, z1 * rimR * 0.92f,
+                        xRecess, y0 * rimR * 0.86f, z0 * rimR * 0.86f,
+                        xRecess, y1 * rimR * 0.86f, z1 * rimR * 0.86f,
                         x, y1 * rimR, z1 * rimR,
                         x, y0 * rimR, z0 * rimR,
-                        rimCol[0] * 0.96f, rimCol[1] * 0.96f, rimCol[2] * 0.98f
+                        rimCol[0] * 0.94f, rimCol[1] * 0.95f, rimCol[2] * 0.98f
                     )
-                    // Spoke / deep brake rotor backing (+X outward)
+                    // Subtle dark recessed steel wheel vent ring
                     tri(
-                        xRecess + 0.012f, 0f, 0f,
-                        xRecess, y1 * rimR * 0.92f, z1 * rimR * 0.92f,
-                        xRecess, y0 * rimR * 0.92f, z0 * rimR * 0.92f,
-                        rimCol[0] * rimShade, rimCol[1] * rimShade, rimCol[2] * rimShade
+                        xRecess + 0.008f, 0f, 0f,
+                        xRecess, y1 * rimR * 0.86f, z1 * rimR * 0.86f,
+                        xRecess, y0 * rimR * 0.86f, z0 * rimR * 0.86f,
+                        0.26f, 0.28f, 0.32f
                     )
-                    // Raised chrome center hubcap (+X outward)
+                    // Smooth domed vintage chrome center hubcap (+X outward)
                     tri(
-                        x - 0.004f, 0f, 0f,
-                        xRecess + 0.01f, y1 * hubR, z1 * hubR,
-                        xRecess + 0.01f, y0 * hubR, z0 * hubR,
+                        x + 0.012f, 0f, 0f,
+                        xRecess + 0.016f, y1 * rimR * 0.62f, z1 * rimR * 0.62f,
+                        xRecess + 0.016f, y0 * rimR * 0.62f, z0 * rimR * 0.62f,
                         rimCol[0], rimCol[1], rimCol[2]
                     )
                 } else {
@@ -550,25 +554,25 @@ class MeshBuilder {
                         x, y1 * shoulderR, z1 * shoulderR,
                         x, y1 * rimR, z1 * rimR,
                         x, y0 * rimR, z0 * rimR,
-                        tireCol[0] * 1.38f, tireCol[1] * 1.38f, tireCol[2] * 1.44f
+                        tireCol[0] * 1.18f, tireCol[1] * 1.18f, tireCol[2] * 1.24f
                     )
                     quad(
                         x, y0 * rimR, z0 * rimR,
                         x, y1 * rimR, z1 * rimR,
-                        xRecess, y1 * rimR * 0.92f, z1 * rimR * 0.92f,
-                        xRecess, y0 * rimR * 0.92f, z0 * rimR * 0.92f,
-                        rimCol[0] * 0.96f, rimCol[1] * 0.96f, rimCol[2] * 0.98f
+                        xRecess, y1 * rimR * 0.86f, z1 * rimR * 0.86f,
+                        xRecess, y0 * rimR * 0.86f, z0 * rimR * 0.86f,
+                        rimCol[0] * 0.94f, rimCol[1] * 0.95f, rimCol[2] * 0.98f
                     )
                     tri(
-                        xRecess - 0.012f, 0f, 0f,
-                        xRecess, y0 * rimR * 0.92f, z0 * rimR * 0.92f,
-                        xRecess, y1 * rimR * 0.92f, z1 * rimR * 0.92f,
-                        rimCol[0] * rimShade, rimCol[1] * rimShade, rimCol[2] * rimShade
+                        xRecess - 0.008f, 0f, 0f,
+                        xRecess, y0 * rimR * 0.86f, z0 * rimR * 0.86f,
+                        xRecess, y1 * rimR * 0.86f, z1 * rimR * 0.86f,
+                        0.26f, 0.28f, 0.32f
                     )
                     tri(
-                        x + 0.004f, 0f, 0f,
-                        xRecess - 0.01f, y0 * hubR, z0 * hubR,
-                        xRecess - 0.01f, y1 * hubR, z1 * hubR,
+                        x - 0.012f, 0f, 0f,
+                        xRecess - 0.016f, y0 * rimR * 0.62f, z0 * rimR * 0.62f,
+                        xRecess - 0.016f, y1 * rimR * 0.62f, z1 * rimR * 0.62f,
                         rimCol[0], rimCol[1], rimCol[2]
                     )
                 }
@@ -1184,6 +1188,27 @@ object GlMeshFactory {
         mb.addBox(0f, 0.52f, 0.98f, 1.05f, 0.72f, 0.32f, 0.12f, 0.13f, 0.16f)
         mb.addBox(0f, 1.05f, 0.25f, 0.88f, 0.22f, 0.88f, 0.98f, 0.98f, 0.98f)
         mb.computeSmoothNormals(creaseDeg = 30f)
+        return mb.build()
+    }
+
+    /** Crisp white roadside highway delineator bollard post with matte black cap. */
+    fun buildDelineatorPost(): GlMesh {
+        val mb = MeshBuilder()
+        mb.addBox(0f, 0.44f, 0f, 0.12f, 0.88f, 0.09f, 0.94f, 0.94f, 0.91f)
+        mb.addBox(0f, 0.74f, 0f, 0.13f, 0.14f, 0.10f, 0.11f, 0.13f, 0.16f)
+        mb.computeSmoothNormals(creaseDeg = 28f)
+        return mb.build()
+    }
+
+    /** Sparse 3-blade stylized pastel sage-olive grass tuft matching miniature diorama hills. */
+    fun buildGrassTuft(): GlMesh {
+        val mb = MeshBuilder()
+        val g1 = floatArrayOf(0.42f, 0.50f, 0.27f)
+        val g2 = floatArrayOf(0.48f, 0.56f, 0.31f)
+        mb.addCone(-0.14f, 0f, 0.05f, 0.09f, 0.01f, 0.46f, 4, g1, g2)
+        mb.addCone(0.12f, 0f, -0.06f, 0.10f, 0.01f, 0.54f, 4, g1, g2)
+        mb.addCone(0.02f, 0f, 0.12f, 0.08f, 0.01f, 0.38f, 4, g1, g2)
+        mb.computeSmoothNormals(creaseDeg = 50f)
         return mb.build()
     }
 }

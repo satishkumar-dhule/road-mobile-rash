@@ -47,7 +47,7 @@ object GameConstants {
     val LANE_CENTERS_NORM = floatArrayOf(-0.65f, -0.22f, 0.22f, 0.65f)
 
     // Traffic object pool & simulation timing guards
-    const val TRAFFIC_POOL_CAPACITY = 11
+    const val TRAFFIC_POOL_CAPACITY = 7
     const val FRAME_ONE_MIN_SPAWN_M = 15f
     const val FRAME_ONE_MAX_SPAWN_M = 140f
     const val MAX_CLAMP_DT = 0.05f

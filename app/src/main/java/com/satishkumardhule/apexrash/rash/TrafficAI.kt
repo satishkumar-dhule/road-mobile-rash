@@ -12,20 +12,19 @@ import kotlin.random.Random
 object TrafficAI {
 
     val STYLIZED_CAR_PALETTE = listOf(
-        Color(0xFF00A6A6), // Retro Teal
-        Color(0xFFE5A93C), // Mustard Yellow
-        Color(0xFFF2E8CF), // Classic Cream
-        Color(0xFF234E8C), // Deep Navy
-        Color(0xFF2D7D4F), // Forest Green
-        Color(0xFFF3722C), // Burnt Orange
-        Color(0xFF4EA8DE), // Coastal Sky Blue
-        Color(0xFF8E63CE)  // Vintage Lavender
+        Color(0xFF4B9699), // Dusty Coastal Teal
+        Color(0xFFB8453E), // Terracotta Red
+        Color(0xFFDCA043), // Mustard Ochre
+        Color(0xFFE8E6DE), // Porcelain Cream
+        Color(0xFF4A74A1), // Vintage Steel Blue
+        Color(0xFF68A885), // Sage Mint
+        Color(0xFFC4734C), // Warm Clay
+        Color(0xFF687A96)  // Slate Blue-Gray
     )
 
-    private const val RECYCLE_BEHIND_M = 20f
-    private const val MIN_HEADWAY_M = 38f
-    private const val CRUISE_PACK_MIN_DZ = 3f
-    private const val CRUISE_PACK_MAX_DZ = 22f
+    private const val RECYCLE_BEHIND_M = 22f
+    private const val MIN_HEADWAY_M = 54f
+    private const val OVERTAKE_TRIGGER_M = 46f
 
     private val HIGHWAY_TRAFFIC_ROTATION = arrayOf(
         TrafficKind.SEDAN,
@@ -40,37 +39,40 @@ object TrafficAI {
     )
 
     private fun pickVehicleColor(kind: TrafficKind, seq: Int): Color = when (kind) {
-        TrafficKind.TAXI -> Color(0xFFFACC15)
-        TrafficKind.VAN -> if (seq % 2 == 0) Color(0xFFF1F5F9) else Color(0xFF38BDF8)
+        TrafficKind.TAXI -> Color(0xFFDCA043)
+        TrafficKind.VAN -> if (seq % 2 == 0) Color(0xFFE8E6DE) else Color(0xFF687A96)
         TrafficKind.HEAVY_TRUCK -> when (seq % 3) {
-            0 -> Color(0xFF234E8C)
-            1 -> Color(0xFFF3722C)
-            else -> Color(0xFF2D7D4F)
+            0 -> Color(0xFF4A74A1)
+            1 -> Color(0xFFC4734C)
+            else -> Color(0xFF68A885)
         }
         TrafficKind.SPORTS -> when (seq % 3) {
-            0 -> Color(0xFFF97316)
-            1 -> Color(0xFF06B6D4)
-            else -> Color(0xFF8B5CF6)
+            0 -> Color(0xFFB8453E)
+            1 -> Color(0xFF4B9699)
+            else -> Color(0xFF4A74A1)
         }
         else -> STYLIZED_CAR_PALETTE[seq % STYLIZED_CAR_PALETTE.size]
     }
 
     private fun baseSpeedForKind(kind: TrafficKind, seed: Int): Float = when (kind) {
-        TrafficKind.HEAVY_TRUCK -> 44f + (seed % 4) * 1.5f
-        TrafficKind.VAN -> 48f + (seed % 4) * 1.8f
-        TrafficKind.PICKUP, TrafficKind.SUV -> 51f + (seed % 5) * 2.2f
-        TrafficKind.TAXI, TrafficKind.SEDAN -> 53f + (seed % 5) * 2.4f
-        TrafficKind.MUSCLE, TrafficKind.SPORTS -> 59f + (seed % 5) * 2.8f
+        TrafficKind.HEAVY_TRUCK -> 42f + (seed % 4) * 1.8f
+        TrafficKind.VAN -> 47f + (seed % 4) * 2.0f
+        TrafficKind.PICKUP, TrafficKind.SUV -> 52f + (seed % 5) * 2.4f
+        TrafficKind.TAXI, TrafficKind.SEDAN -> 55f + (seed % 5) * 2.8f
+        TrafficKind.MUSCLE, TrafficKind.SPORTS -> 62f + (seed % 5) * 3.2f
         else -> 54f
     }
 
     /**
-     * Pre-allocated fixed pool of TrafficCar slots (capacity >= 10, zero per-frame List allocations).
+     * Pre-allocated fixed pool of independent TrafficCar slots (zero per-frame List allocations).
+     * Every cruising vehicle keeps its own natural vehicle-class speed, brakes for slower cars ahead,
+     * and autonomously changes lanes to overtake instead of tying itself to the player's car.
      */
     class TrafficCarPool(
         val capacity: Int = GameConstants.TRAFFIC_POOL_CAPACITY
     ) {
         private val slots = arrayOfNulls<TrafficCar>(capacity)
+        private val laneTargets = FloatArray(capacity)
         private val snapshot = ArrayList<TrafficCar>(capacity)
         @Volatile
         private var immutableSnapshot: List<TrafficCar> = emptyList()
@@ -86,7 +88,10 @@ object TrafficAI {
         )
 
         fun resetForRace(track: RashTrack, diff: RashDifficulty) {
-            for (i in 0 until capacity) slots[i] = null
+            for (i in 0 until capacity) {
+                slots[i] = null
+                laneTargets[i] = 0f
+            }
             snapshot.clear()
             nextId = 1
             rivalClearGraceTimer = 0f
@@ -98,18 +103,19 @@ object TrafficAI {
             val innerLeft = if (lht) lanes[2] else lanes[1]
             val leftOuter = if (lht) lanes[3] else lanes[0]
 
-            // Slot 0: Active Rival cruising door-to-door in adjacent lane (z = +4.5m).
-            // Slots 1..5: 5 diverse vehicle types spaced generously across 19m..132m ahead (always leaving open overtaking lanes!).
+            // Lighter, cleaner open-highway layout: 6 cars spaced generously across 8m..138m
+            // plus 1 distant slow-lane rig, leaving wide overtaking corridors on every lane slice.
             val initialSpecs = arrayOf(
-                InitialVehicleSpec(rightOuter, 4.5f, 8f, TrafficKind.MUSCLE, isRival = true),
-                InitialVehicleSpec(innerLeft, 19f, 52f, TrafficKind.SUV),
-                InitialVehicleSpec(rightOuter, 42f, 50f, TrafficKind.PICKUP),
-                InitialVehicleSpec(leftOuter, 68f, 54f, TrafficKind.TAXI),
-                InitialVehicleSpec(rightOuter, 96f, 45f, TrafficKind.HEAVY_TRUCK),
-                InitialVehicleSpec(innerRight, 130f, 48f, TrafficKind.VAN)
+                InitialVehicleSpec(rightOuter, 8f, baseSpeedForKind(TrafficKind.MUSCLE, 0), TrafficKind.MUSCLE, isRival = true),
+                InitialVehicleSpec(innerLeft, 21f, baseSpeedForKind(TrafficKind.SUV, 1), TrafficKind.SUV),
+                InitialVehicleSpec(rightOuter, 52f, baseSpeedForKind(TrafficKind.PICKUP, 2), TrafficKind.PICKUP),
+                InitialVehicleSpec(leftOuter, 82f, baseSpeedForKind(TrafficKind.TAXI, 3), TrafficKind.TAXI),
+                InitialVehicleSpec(rightOuter, 112f, baseSpeedForKind(TrafficKind.HEAVY_TRUCK, 4), TrafficKind.HEAVY_TRUCK),
+                InitialVehicleSpec(innerRight, 138f, baseSpeedForKind(TrafficKind.VAN, 5), TrafficKind.VAN)
             )
 
             for (idx in initialSpecs.indices) {
+                if (idx >= capacity) break
                 val spec = initialSpecs[idx]
                 slots[idx] = TrafficCar(
                     id = nextId++,
@@ -124,10 +130,11 @@ object TrafficAI {
                     aiState = PettyAiState.CRUISING,
                     isRival = spec.isRival
                 )
+                laneTargets[idx] = spec.x
             }
 
-            // Fill remaining sparser slots way down the highway (176m..330m) respecting outer-lane heavy trucks
-            val targetCount = (9f * diff.trafficMult).toInt().coerceIn(8, capacity)
+            // Optional distant heavy rig in outer slow lane (keeps total traffic light at 6..7 vehicles max)
+            val targetCount = (7f * diff.trafficMult.coerceAtMost(1.0f)).toInt().coerceIn(initialSpecs.size.coerceAtMost(capacity), capacity)
             for (idx in initialSpecs.size until targetCount) {
                 val rawKind = if (idx == initialSpecs.size) {
                     TrafficKind.HEAVY_TRUCK
@@ -139,7 +146,7 @@ object TrafficAI {
                     TrafficKind.VAN -> innerRight
                     else -> lanes[(idx * 3) % lanes.size]
                 }
-                val zPos = 176f + (idx - initialSpecs.size) * 44f
+                val zPos = 192f + (idx - initialSpecs.size) * 64f
                 slots[idx] = TrafficCar(
                     id = nextId++,
                     x = laneX,
@@ -153,13 +160,14 @@ object TrafficAI {
                     aiState = PettyAiState.CRUISING,
                     isRival = false
                 )
+                laneTargets[idx] = laneX
             }
             rebuildSnapshot()
         }
 
         /**
-         * Instantly locks the Active Rival (or closest adjacent-lane vehicle) into Petty Blocker mode
-         * the exact frame the player toggles a turn signal.
+         * Locks the closest adjacent-lane vehicle into Signal Trap's brief playful blocker reaction
+         * ONLY when the player actively flips a turn signal next to that car.
          */
         fun lockClosestAdjacentBlockerNow(
             playerX: Float,
@@ -234,113 +242,52 @@ object TrafficAI {
         ): Int {
             var activeBlockers = 0
             val allLanes = GameConstants.LANE_CENTERS_NORM
-            val exitDist = if (exitObjective != null) exitObjective.exitZ - playerZ else Float.MAX_VALUE
-            val exitApproachUrgent = exitDist in 0f..380f
-            val preferredExitLaneX = if (exitObjective?.isRightSide != false) allLanes[3] else allLanes[0]
             rivalClearGraceTimer = (rivalClearGraceTimer - dt).coerceAtLeast(0f)
 
-            val playerLane = GameConstants.nearestLaneIndex(playerX)
-            val rivalRightLaneIdx = (playerLane + 1).coerceAtMost(allLanes.lastIndex)
-            val desiredRivalLaneX = if (playerLane < allLanes.lastIndex) {
-                allLanes[rivalRightLaneIdx]
-            } else {
-                allLanes[allLanes.lastIndex - 1]
-            }
-
-            // Keep close-quarters traffic relaxed (max 1 ambient close car + Active Rival -> at least 2 wide-open lanes!)
-            var closePackCount = 0
-            var hasExitLaneCloseCar = false
-            for (i in 0 until capacity) {
-                val c = slots[i] ?: continue
-                if (c.aiState == PettyAiState.WRECKED) continue
-                val dz = c.z - playerZ
-                if (dz in CRUISE_PACK_MIN_DZ..CRUISE_PACK_MAX_DZ && abs(c.x - playerX) >= 0.16f) {
-                    closePackCount++
-                    if (abs(c.x - preferredExitLaneX) < 0.24f) hasExitLaneCloseCar = true
-                }
-            }
-
-            // 1. Advance active slots and detect Petty Blocker / Collision / Near Miss
+            // 1. Advance independent traffic slots — zero speed-gluing & zero playerZ teleporting!
             for (i in 0 until capacity) {
                 val raw = slots[i] ?: continue
                 val dz = raw.z - playerZ
 
-                if (dz < -RECYCLE_BEHIND_M || dz > 390f ||
-                    (raw.isRival && raw.aiState == PettyAiState.CRUISING && exitApproachUrgent && rivalClearGraceTimer <= 0f && (dz < -12f || dz > 75f))
-                ) {
-                    if (raw.isRival) {
-                        if (rivalClearGraceTimer > 0f) continue
-                        val spawnZ = playerZ + if (exitApproachUrgent) 18f else 28f
-                        val rivalKind = if (nextId % 2 == 0) TrafficKind.SPORTS else TrafficKind.MUSCLE
-                        slots[i] = TrafficCar(
-                            id = nextId++,
-                            x = desiredRivalLaneX,
-                            z = spawnZ,
-                            speed = playerSpeedMph.coerceAtLeast(6f),
-                            oncoming = false,
-                            kind = rivalKind,
-                            color = pickVehicleColor(rivalKind, nextId),
-                            branch = RouteBranch.MAIN,
-                            reactionDelay = 0.30f,
-                            aiState = PettyAiState.CRUISING,
-                            isRival = true
-                        )
-                        continue
-                    }
-                    val needExitBlocker = exitApproachUrgent && !hasExitLaneCloseCar
-                    val spawnInClosePack = needExitBlocker || closePackCount < 1
+                if (dz < -RECYCLE_BEHIND_M || dz > 420f) {
                     val recycled = recycleAhead(
                         old = raw,
-                        playerX = playerX,
                         playerZ = playerZ,
-                        playerSpeedMph = playerSpeedMph,
                         allLanes = allLanes,
-                        isLeftHandTraffic = track.isLeftHandTraffic,
-                        preferClosePack = spawnInClosePack,
-                        preferredLaneX = if (needExitBlocker) preferredExitLaneX else null
+                        isLeftHandTraffic = track.isLeftHandTraffic
                     )
-                    if (spawnInClosePack && (recycled.z - playerZ) in CRUISE_PACK_MIN_DZ..CRUISE_PACK_MAX_DZ) {
-                        closePackCount++
-                        if (abs(recycled.x - preferredExitLaneX) < 0.24f) hasExitLaneCloseCar = true
-                    }
                     slots[i] = recycled
+                    laneTargets[i] = recycled.x
                     continue
                 }
 
                 var steppedX = raw.x
-                var desiredSpeed = if (raw.aiState == PettyAiState.CRUISING) {
-                    applyHeadwaySpacing(i, raw, dt)
-                } else raw.speed
+                var desiredSpeed = raw.speed
+                var blinkerDir = raw.blinkerDir
 
-                if (raw.isRival && raw.aiState == PettyAiState.CRUISING && exitApproachUrgent && rivalClearGraceTimer <= 0f) {
-                    steppedX = raw.x + (desiredRivalLaneX - raw.x) * (dt * 4.5f).coerceAtMost(1f)
-                    val dzTarget = 3.6f
-                    val dzErrorM = (dzTarget - dz).coerceIn(-20f, 20f)
-                    val relMps = (dzErrorM * 3.0f).coerceIn(-26f, 28f)
-                    val relMph = relMps * 2.23694f
-                    val minRivalPace = if (playerSpeedMph < 18f) 0f else 10f
-                    val rivalTargetSpeed = (playerSpeedMph + relMph).coerceIn(minRivalPace, 195f)
-                    desiredSpeed += (rivalTargetSpeed - desiredSpeed) * (dt * 12f).coerceAtMost(1f)
-                } else if (!raw.isRival) {
-                    val needCloseOrExit = closePackCount < 1 ||
-                        (exitApproachUrgent && !hasExitLaneCloseCar && abs(raw.x - preferredExitLaneX) < 0.24f)
-                    if (raw.aiState == PettyAiState.CRUISING && needCloseOrExit && abs(raw.x - playerX) >= 0.16f && dz in 1f..58f) {
-                        val cruiseFloor = playerSpeedMph.coerceAtLeast(42f)
-                        if (dz > CRUISE_PACK_MAX_DZ + 1f) {
-                            val target = (cruiseFloor - 8f).coerceAtLeast(30f)
-                            desiredSpeed += (target - desiredSpeed) * (dt * 3.2f).coerceAtMost(1f)
-                        }
-                    } else if (raw.aiState == PettyAiState.CRUISING && dz in CRUISE_PACK_MIN_DZ..CRUISE_PACK_MAX_DZ) {
-                        val cruiseBase = baseSpeedForKind(raw.kind, raw.id)
-                        val maxNatural = (playerSpeedMph + 6f).coerceIn(32f, 145f)
-                        val minNatural = (cruiseBase - 4f).coerceIn(28f, maxNatural)
-                        val naturalTarget = cruiseBase.coerceIn(minNatural, maxNatural)
-                        desiredSpeed += (naturalTarget - desiredSpeed) * (dt * 2.4f).coerceAtMost(1f)
+                if (raw.aiState == PettyAiState.CRUISING) {
+                    val naturalCruise = baseSpeedForKind(raw.kind, raw.id)
+                    val (targetLane, headwaySpeed) = computeAutonomousTrafficSteerAndSpeed(
+                        slotIdx = i,
+                        car = raw,
+                        naturalCruise = naturalCruise,
+                        allLanes = allLanes,
+                        isLeftHandTraffic = track.isLeftHandTraffic
+                    )
+                    laneTargets[i] = targetLane
+                    val latDiff = targetLane - raw.x
+                    if (abs(latDiff) > 0.02f) {
+                        val steerRate = if (raw.kind == TrafficKind.HEAVY_TRUCK) 1.0f else 1.85f
+                        steppedX = raw.x + latDiff.coerceIn(-steerRate * dt, steerRate * dt)
+                        blinkerDir = if (latDiff > 0f) SignalDirection.RIGHT else SignalDirection.LEFT
+                    } else {
+                        blinkerDir = SignalDirection.NONE
                     }
+                    desiredSpeed = raw.speed + (headwaySpeed - raw.speed) * (dt * 2.6f).coerceAtMost(1f)
                 }
 
-                val preStepped = if (desiredSpeed != raw.speed || steppedX != raw.x) {
-                    raw.copy(x = steppedX, speed = desiredSpeed)
+                val preStepped = if (desiredSpeed != raw.speed || steppedX != raw.x || blinkerDir != raw.blinkerDir) {
+                    raw.copy(x = steppedX, speed = desiredSpeed, blinkerDir = blinkerDir)
                 } else raw
 
                 val car = SignalTrapAiEngine.stepTrafficCar(
@@ -409,61 +356,96 @@ object TrafficAI {
             return activeBlockers
         }
 
-        private fun applyHeadwaySpacing(slotIdx: Int, car: TrafficCar, dt: Float): Float {
-            var targetSpeed = car.speed
+        /**
+         * Independent cruising AI: maintains its own vehicle-class cruise speed, slows gracefully
+         * if boxed behind another vehicle, and autonomously merges into an open adjacent lane to pass.
+         */
+        private fun computeAutonomousTrafficSteerAndSpeed(
+            slotIdx: Int,
+            car: TrafficCar,
+            naturalCruise: Float,
+            allLanes: FloatArray,
+            isLeftHandTraffic: Boolean
+        ): Pair<Float, Float> {
+            val currentLaneIdx = GameConstants.nearestLaneIndex(car.x)
+            var desiredLaneX = laneTargets[slotIdx].takeIf { it != 0f } ?: allLanes[currentLaneIdx]
+            var blockedGap = Float.MAX_VALUE
+            var blockingSpeed = naturalCruise
+
             for (j in 0 until capacity) {
                 if (j == slotIdx) continue
                 val other = slots[j] ?: continue
                 if (other.aiState == PettyAiState.WRECKED) continue
-                if (abs(other.x - car.x) > 0.24f) continue
+                if (abs(other.x - desiredLaneX) > 0.24f) continue
                 val gap = other.z - car.z
-                if (gap in 2f..MIN_HEADWAY_M && other.speed < targetSpeed) {
-                    targetSpeed = (other.speed - 2f).coerceAtLeast(24f)
+                if (gap in 2f..MIN_HEADWAY_M && other.speed < naturalCruise && gap < blockedGap) {
+                    blockedGap = gap
+                    blockingSpeed = other.speed
                 }
             }
-            return car.speed + (targetSpeed - car.speed) * (dt * 4.5f).coerceAtMost(1f)
+
+            // Try autonomous lane-change overtake if closing in on a slower car
+            if (blockedGap < OVERTAKE_TRIGGER_M && car.kind != TrafficKind.HEAVY_TRUCK) {
+                val candOffsets = if ((car.id % 2) == 0) intArrayOf(-1, 1) else intArrayOf(1, -1)
+                for (off in candOffsets) {
+                    val adjIdx = currentLaneIdx + off
+                    if (adjIdx !in allLanes.indices) continue
+                    // Keep vans out of the fastest inner lane
+                    val isFastLane = if (isLeftHandTraffic) adjIdx >= 2 else adjIdx <= 1
+                    if (car.kind == TrafficKind.VAN && isFastLane) continue
+                    val candX = allLanes[adjIdx]
+                    var laneClear = true
+                    for (j in 0 until capacity) {
+                        if (j == slotIdx) continue
+                        val other = slots[j] ?: continue
+                        if (abs(other.x - candX) < 0.26f && abs(other.z - car.z) < 34f) {
+                            laneClear = false
+                            break
+                        }
+                    }
+                    if (laneClear) {
+                        desiredLaneX = candX
+                        return desiredLaneX to naturalCruise
+                    }
+                }
+            }
+
+            val targetSpeed = if (blockedGap < MIN_HEADWAY_M) {
+                (blockingSpeed - 1.5f).coerceAtLeast(24f)
+            } else {
+                naturalCruise
+            }
+            return desiredLaneX to targetSpeed
         }
 
         private fun recycleAhead(
             old: TrafficCar,
-            playerX: Float,
             playerZ: Float,
-            playerSpeedMph: Float,
             allLanes: FloatArray,
-            isLeftHandTraffic: Boolean,
-            preferClosePack: Boolean,
-            preferredLaneX: Float? = null
+            isLeftHandTraffic: Boolean
         ): TrafficCar {
-            var laneX = when {
-                preferredLaneX != null && abs(preferredLaneX - playerX) >= 0.20f -> preferredLaneX
-                preferClosePack -> allLanes.firstOrNull { abs(it - playerX) >= 0.24f } ?: allLanes[Random.nextInt(allLanes.size)]
-                else -> allLanes[Random.nextInt(allLanes.size)]
-            }
-            var bestZ = if (preferClosePack) {
-                playerZ + 12f + Random.nextFloat() * 14f
-            } else {
-                playerZ + 145f + Random.nextFloat() * 195f
-            }
-            // Anti-tailgate AND anti-wall-off check: ensure no tight same-lane overlap AND max 2 lanes occupied in any 20m slice
-            for (pass in 0..5) {
+            var laneX = allLanes[Random.nextInt(allLanes.size)]
+            var bestZ = playerZ + 125f + Random.nextFloat() * 175f
+            // Wide anti-tailgate & anti-wall-off check: max 1 car per 26m slice for spacious highway flow
+            for (pass in 0..6) {
                 var sameLaneClash = false
                 var bandCrowdedCount = 0
                 for (k in 0 until capacity) {
                     val other = slots[k] ?: continue
                     if (other.id == old.id) continue
                     val dzDiff = abs(other.z - bestZ)
-                    if (abs(other.x - laneX) < 0.24f && dzDiff < MIN_HEADWAY_M) {
+                    if (abs(other.x - laneX) < 0.26f && dzDiff < MIN_HEADWAY_M) {
                         sameLaneClash = true
                     }
-                    if (dzDiff < 20f) {
+                    if (dzDiff < 26f) {
                         bandCrowdedCount++
                     }
                 }
-                if (!sameLaneClash && bandCrowdedCount < 2) break
-                if (pass == 2 && preferredLaneX == null) {
+                if (!sameLaneClash && bandCrowdedCount < 1) break
+                if (pass == 2) {
                     laneX = allLanes[(GameConstants.nearestLaneIndex(laneX) + 1) % allLanes.size]
                 }
-                bestZ += 36f
+                bestZ += 42f
             }
 
             // Respect LHT/RHT lane discipline: keep heavy trucks & vans strictly in outer/slow lanes
@@ -472,18 +454,12 @@ object TrafficAI {
             val candidateKind = HIGHWAY_TRAFFIC_ROTATION[(nextId * 3 + laneIdx) % HIGHWAY_TRAFFIC_ROTATION.size]
             val kind = if (isFastLane && (candidateKind == TrafficKind.HEAVY_TRUCK || candidateKind == TrafficKind.VAN)) {
                 if (nextId % 2 == 0) TrafficKind.SPORTS else TrafficKind.SEDAN
-            } else if (!isFastLane && preferClosePack && candidateKind == TrafficKind.HEAVY_TRUCK) {
-                // Don't drop a slow heavy truck directly into the close-quarters exit-approach slot
-                TrafficKind.PICKUP
             } else {
                 candidateKind
             }
 
-            val baseSpeed = if (preferClosePack) {
-                (playerSpeedMph.coerceAtLeast(40f) - 4f + Random.nextFloat() * 8f).coerceIn(34f, 138f)
-            } else {
-                baseSpeedForKind(kind, nextId)
-            }
+            // Completely independent natural cruising speed (never tied to player's speed!)
+            val baseSpeed = baseSpeedForKind(kind, nextId)
             return TrafficCar(
                 id = nextId++,
                 x = laneX,

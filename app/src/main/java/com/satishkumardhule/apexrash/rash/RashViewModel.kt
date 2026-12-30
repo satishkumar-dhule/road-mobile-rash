@@ -89,6 +89,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var cachedTrackMusic: com.satishkumardhule.apexrash.game.TrackMusicProfile? = null
     private var leanVel = 0f
     private var lateralVel = 0f
+    private var playerYawRad = 0f
+    private var playerYawRate = 0f
+    private var driftSlipRad = 0f
+    private var isDriftingNow = false
     private var prevRoadSlope = 0f
     private var suspOffset = 0f
     private var suspVel = 0f
@@ -431,26 +435,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 3-2-1-GO launch countdown pulse
-        if (countdownTimer > 0f) {
-            countdownTimer = (countdownTimer - rawDt).coerceAtLeast(0f)
-            val secLeft = when {
-                countdownTimer > 1.2f -> 3
-                countdownTimer > 0.6f -> 2
-                countdownTimer > 0f -> 1
-                else -> 0
-            }
-            if (secLeft != lastCountdownSec) {
-                lastCountdownSec = secLeft
-                if (secLeft > 0) {
-                    sfx.playCountdownBeep(isGo = false)
-                } else {
-                    sfx.playCountdownBeep(isGo = true)
-                    pushBanner("GO! GO! GO!", "${curTrack.name} • ${curTrack.drivingSideInstruction}", curTrack.accent, 1.3f)
-                }
-            }
-        }
-
         // Event banner timeout
         if (bannerTimer > 0f) {
             bannerTimer -= rawDt
@@ -646,14 +630,49 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val maxPossibleMph = topSpeed + GameConstants.NITRO_TOP_SPEED_BONUS_MPH
             val gearMaxMph = maxPossibleMph * GEAR_TOP_FRAC[(gear - 1).coerceIn(0, 5)]
             val prevGearMin = if (gear <= 1) 0f else maxPossibleMph * GEAR_TOP_FRAC[gear - 2] * 0.78f
-            rpm = ((speed - prevGearMin) / (gearMaxMph - prevGearMin).coerceAtLeast(18f)).coerceIn(0.18f, 0.96f)
-            if (rpm >= 0.92f && gear < 6 && !effectiveBrake) {
-                gear++
-                shiftFlash = 0.72f
-                shiftCutTimer = 0.068f
-                sfx.playUpshiftPop(cachedBike.engine)
-            } else if (rpm < 0.28f && gear > 1) {
-                gear--
+            if (countdownTimer > 0f) {
+                countdownTimer = (countdownTimer - rawDt).coerceAtLeast(0f)
+                val secLeft = when {
+                    countdownTimer > 1.2f -> 3
+                    countdownTimer > 0.6f -> 2
+                    countdownTimer > 0f -> 1
+                    else -> 0
+                }
+                if (secLeft != lastCountdownSec) {
+                    lastCountdownSec = secLeft
+                    if (secLeft > 0) {
+                        sfx.playCountdownBeep(isGo = false)
+                    } else {
+                        sfx.playCountdownBeep(isGo = true)
+                        if (rpm in 0.72f..0.91f) {
+                            speed = 36f
+                            pushBanner("PERFECT LAUNCH!", "+36 MPH BOOST", Color(0xFF00F5D4), 1.6f)
+                            sfx.playRashNitro()
+                            shiftFlash = 0.9f
+                        } else if (rpm > 0.93f) {
+                            speed = 9f
+                            tireSlip = 0.88f
+                            pushBanner("WHEELSPIN!", "TRACTION LOST", Color(0xFFFF5252), 1.2f)
+                        } else {
+                            pushBanner("GO! GO! GO!", "${curTrack.name} • ${curTrack.drivingSideInstruction}", curTrack.accent, 1.3f)
+                        }
+                    }
+                }
+                if (effectiveGas || isNitro) {
+                    rpm = (rpm + rawDt * 1.6f).coerceAtMost(0.98f)
+                } else {
+                    rpm = (rpm - rawDt * 1.4f).coerceAtLeast(0.22f)
+                }
+            } else {
+                rpm = ((speed - prevGearMin) / (gearMaxMph - prevGearMin).coerceAtLeast(18f)).coerceIn(0.18f, 0.96f)
+                if (rpm >= 0.92f && gear < 6 && !effectiveBrake) {
+                    gear++
+                    shiftFlash = 0.72f
+                    shiftCutTimer = 0.068f
+                    sfx.playUpshiftPop(cachedBike.engine)
+                } else if (rpm < 0.28f && gear > 1) {
+                    gear--
+                }
             }
 
             // 2. Per-car Torque Curve, Quadratic Aero Drag, Slipstream Drag Reduction & Slope Gravity
@@ -759,7 +778,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             suspVel += ((suspTarget - suspOffset) * 62f - suspVel * 11.8f) * rawDt
             suspOffset = (suspOffset + suspVel * rawDt).coerceIn(-0.085f, 0.085f)
 
-            // 4. Critically Damped Superbike Counter-Steering & Planted High-Speed Grip (ZERO wobble!)
+            // 4. Arcade-Sim Drift, Slip-Angle & Chassis Yaw Rotation Physics
             val ctrl = s.controlConfig
             val tiltAngleNorm = if (ctrl.steerMode == RashSteerMode.TILT) {
                 val adj = (tiltRawDeg - ctrl.tiltZeroOffsetDeg) * (if (ctrl.invertTilt) -1f else 1f)
@@ -773,14 +792,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 else -> 0f
             }
             val speedNorm = (speed / 150f).coerceIn(0f, 1.45f)
-            // Trail-braking front-fork weight transfer sharpens turn-in bite while kicking controlled rear slip
-            val isTrailBraking = effectiveBrake && abs(targetSteer) > 0.22f && speed > 55f && playerY <= 0.05f
-            val trailTurnInMult = if (isTrailBraking) 1.22f else 1.0f
-            // Higher speed = silky progressive gyroscopic poise to prevent twitchy 280+ mph crashes
-            val gyroScale = (1.16f - speedNorm * 0.28f).coerceIn(0.68f, 1.16f)
-            val desiredLean = (targetSteer * (if (isTrailBraking) 0.98f else 0.94f)).coerceIn(-1f, 1f)
-            val leanSpring = 54f * handling * gyroScale * trailTurnInMult
-            // Critical damping (zeta = 1.0) eliminates rubber-band overshoot completely!
+            val grounded = playerY <= 0.05f
+            val isHandbrakeDrift = grounded && effectiveBrake && abs(targetSteer) > 0.18f && speed > 32f
+            val isPowerSlide = grounded && abs(targetSteer) > 0.56f && (abs(seg.curve) > 0.36f || abs(driftSlipRad) > 0.10f || oilSlipTimer > 0f) && speed > 52f
+            val isTrailBraking = isHandbrakeDrift && speed > 50f
+            val trailTurnInMult = if (isTrailBraking) 1.28f else 1.0f
+
+            // Progressive steering poise at high speed so car feels lively, tactile, and controllable
+            val gyroScale = (1.18f - speedNorm * 0.24f).coerceIn(0.72f, 1.18f)
+            val desiredLean = (targetSteer * (if (isHandbrakeDrift || isPowerSlide) 1.0f else 0.94f)).coerceIn(-1f, 1f)
+            val leanSpring = 52f * handling * gyroScale * trailTurnInMult
             val leanDamp = 2.0f * sqrt(leanSpring)
             leanVel += ((desiredLean - lean) * leanSpring - leanVel * leanDamp) * rawDt
             lean = (lean + leanVel * rawDt).coerceIn(-1.0f, 1.0f)
@@ -789,43 +810,85 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 leanVel = 0f
             }
 
-            // Smooth, fair curve centrifugal drift (gentle enough to hold line effortlessly like NFS 6!)
-            val centrifugal = seg.curve * 0.13f * speedNorm * speedNorm
-            val rawLatDemand = abs(lean) * 0.92f + abs(centrifugal) * 0.90f
-            val rawLongDemand = abs(accelG) * 0.65f + (if (effectiveBrake && speed > 60f) 0.58f else 0f)
+            // Rear traction break & slip-angle drift model (swings tail out cleanly up to ~30 deg!)
+            val oilSlipFactor = if (oilSlipTimer > 0f) 1.45f else 1.0f
+            val wetSlipFactor = if (curTrack.biome.wetAsphalt) 1.18f else 1.0f
+            val curveCentrifugal = seg.curve * 0.16f * speedNorm * speedNorm
+            val targetSlipRad = when {
+                !grounded -> driftSlipRad * 0.96f
+                isHandbrakeDrift -> (-targetSteer * 0.46f * oilSlipFactor * wetSlipFactor).coerceIn(-0.56f, 0.56f)
+                isPowerSlide -> (-targetSteer * 0.34f * oilSlipFactor * wetSlipFactor - curveCentrifugal * 0.18f).coerceIn(-0.52f, 0.52f)
+                else -> 0f
+            }
+            val slipEngageRate = if (abs(targetSlipRad) > abs(driftSlipRad)) 6.2f else 5.2f * tireGripMult.coerceIn(0.8f, 1.4f)
+            driftSlipRad += (targetSlipRad - driftSlipRad) * min(1f, rawDt * slipEngageRate)
+            if (abs(targetSlipRad) < 0.01f && abs(driftSlipRad) < 0.008f) {
+                driftSlipRad = 0f
+            }
+            isDriftingNow = grounded && abs(driftSlipRad) > 0.11f && speed > 30f
+
+            // Chassis heading yaw combines steering turn-in angle + rear drift slip angle + damped yaw impulse
+            val turnInYaw = -lean * (0.14f + 0.06f * speedNorm.coerceAtMost(1f))
+            val desiredYaw = (turnInYaw + driftSlipRad * 0.92f).coerceIn(-0.58f, 0.58f)
+            val yawSpring = if (isDriftingNow) 26f else 38f
+            val yawDamp = 2.0f * sqrt(yawSpring) * 0.88f
+            playerYawRate += ((desiredYaw - playerYawRad) * yawSpring - playerYawRate * yawDamp) * rawDt
+            playerYawRad = (playerYawRad + playerYawRate * rawDt).coerceIn(-0.66f, 0.66f)
+            if (targetSteer == 0f && abs(driftSlipRad) < 0.01f && abs(playerYawRad) < 0.008f && abs(playerYawRate) < 0.04f) {
+                playerYawRad = 0f
+                playerYawRate = 0f
+            }
+
+            // Combined traction-circle load & lateral velocity with natural drift momentum
+            val rawLatDemand = abs(lean) * 0.92f + abs(curveCentrifugal) * 0.90f + abs(driftSlipRad) * 0.85f
+            val rawLongDemand = abs(accelG) * 0.65f + (if (effectiveBrake && speed > 45f) 0.62f else 0f)
             gripLoad = (sqrt(rawLatDemand * rawLatDemand + rawLongDemand * rawLongDemand) / surfaceGrip).coerceIn(0f, 1.35f)
 
-            val overLimit = (gripLoad - 0.95f).coerceAtLeast(0f)
-            val effectiveGrip = if (playerY > 0.08f) 0.24f else (surfaceGrip * (1f - overLimit * 0.22f)).coerceIn(0.42f, 1.15f)
-            val maxLatSpeed = (2.40f + (speed / 220f) * 0.48f) * handling * (if (isTrailBraking) 1.08f else 1f)
-            val targetLatVel = (lean * maxLatSpeed - centrifugal * (1f - abs(targetSteer) * 0.35f))
-            val latResponse = if (offRoad) 6.5f else if (targetSteer == 0f) 13.8f else 12.2f
+            val overLimit = (gripLoad - 0.90f).coerceAtLeast(0f)
+            val effectiveGrip = if (!grounded) 0.24f else (surfaceGrip * (1f - overLimit * 0.22f) * (if (isDriftingNow) 0.84f else 1f)).coerceIn(0.42f, 1.15f)
+            val maxLatSpeed = (2.55f + (speed / 210f) * 0.55f) * handling * (if (isDriftingNow) 1.24f else 1f)
+            val targetLatVel = (lean * maxLatSpeed - curveCentrifugal * (1f - abs(targetSteer) * 0.35f))
+            val latResponse = if (offRoad) 6.5f else if (isDriftingNow) 7.4f else if (targetSteer == 0f) 13.5f else 12.2f
             lateralVel += (targetLatVel - lateralVel) * min(1f, rawDt * latResponse * effectiveGrip)
             playerX += lateralVel * rawDt
 
-            // Eliminate harsh handlebar chatter — only subtle tire-limit feedback
-            val targetWobble = if (playerY <= 0.05f && overLimit > 0.35f && speed > 120f) (overLimit * 0.18f).coerceAtMost(0.22f) else 0f
+            // Realistic sideways speed scrub during deep drifts (rewards clean exit counter-steer!)
+            if (isDriftingNow && !isNitro) {
+                val scrub = (abs(driftSlipRad) * 0.14f).coerceAtMost(0.10f)
+                speed = (speed * (1f - scrub * rawDt)).coerceAtLeast(22f)
+            }
+
+            // Subtle tire-limit vibration
+            val targetWobble = if (grounded && (overLimit > 0.32f || isDriftingNow) && speed > 90f) {
+                ((overLimit * 0.14f) + (if (isDriftingNow) 0.06f else 0f)).coerceAtMost(0.22f)
+            } else 0f
             wobbleAmp += (targetWobble - wobbleAmp) * min(1f, rawDt * 6.0f)
 
-            // Combined tire slip ratio rises cleanly as traction circle saturates (extra bite when trail-braking!)
-            val trailSlipBonus = if (isTrailBraking) 0.22f else 0f
-            val slipDemand = ((gripLoad - 0.62f) * 1.1f + (if (offRoad && speed > 45f) 0.40f else 0f) + abs(lean - desiredLean) * 0.38f + trailSlipBonus).coerceIn(0f, 1f)
-            tireSlip += (slipDemand - tireSlip) * min(1f, rawDt * 8.5f)
+            // Combined tire slip ratio spikes cleanly during drifts & trail-braking (drives rear smoke & screech!)
+            val driftSlipRatio = (abs(driftSlipRad) / 0.42f).coerceIn(0f, 1f)
+            val trailSlipBonus = if (isTrailBraking) 0.28f else 0f
+            val slipDemand = max(
+                driftSlipRatio,
+                ((gripLoad - 0.58f) * 1.1f + (if (offRoad && speed > 45f) 0.40f else 0f) + abs(lean - desiredLean) * 0.35f + trailSlipBonus)
+            ).coerceIn(0f, 1f)
+            tireSlip += (slipDemand - tireSlip) * min(1f, rawDt * 9.0f)
 
-            // Cyber Drift-Charge: carving high-lean corners builds a speed burst & bonus cash (collect N2O from road!)
-            if (playerY <= 0.05f && !offRoad && abs(lean) > 0.64f && speed > 78f && (tireSlip > 0.24f || abs(seg.curve) > 0.45f)) {
-                driftCharge = (driftCharge + rawDt * 0.72f).coerceAtMost(1f)
+            // Drift-Charge: real sideways drifts charge up a juicy DRIFT BURST exit boost & cash bonus!
+            if (isDriftingNow && !offRoad) {
+                driftCharge = (driftCharge + rawDt * (0.62f + driftSlipRatio * 0.72f)).coerceAtMost(1f)
                 if (driftCharge >= 1f) {
                     driftCharge = 0f
-                    val driftBonus = (30 * oddsMultiplier).toInt()
+                    val driftBonus = (45 * oddsMultiplier).toInt()
                     raceCash += driftBonus
-                    speed = (speed + 8.5f).coerceAtMost(topSpeed + 20f)
+                    speed = (speed + 10.5f).coerceAtMost(topSpeed + 22f)
                     sfx.playSlipstreamPass()
-                    emitSparks(0.5f + (if (lean > 0f) 0.06f else -0.06f), 0.78f, 6, Color(0xFFE8741E))
+                    emitSparks(0.5f + (if (driftSlipRad > 0f) -0.06f else 0.06f), 0.78f, 6, Color(0xFFE8741E))
                     emitPopup("DRIFT BURST!", "+$$driftBonus", Color(0xFFE5B23A))
                 }
+            } else if (grounded && !offRoad && abs(lean) > 0.68f && speed > 72f && abs(seg.curve) > 0.45f) {
+                driftCharge = (driftCharge + rawDt * 0.42f).coerceAtMost(1f)
             } else {
-                driftCharge = (driftCharge - rawDt * 0.52f).coerceAtLeast(0f)
+                driftCharge = (driftCharge - rawDt * 0.46f).coerceAtLeast(0f)
             }
 
             // Strictly clamped lateral bounds so player sedan NEVER overlaps concrete Jersey barriers
@@ -834,6 +897,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 val hardScrape = abs(lateralVel) > 0.42f
                 playerX = playerX.coerceIn(minLaneBoundX, maxLaneBoundX)
                 if (lateralVel * sideSign > 0f) lateralVel = -sideSign * 0.25f
+                if (hardScrape) {
+                    playerYawRate += sideSign * 1.15f
+                }
                 speed = (speed * (1f - 0.10f * rawDt)).coerceAtLeast(24f)
                 isScrapingRail = hardScrape
                 shakeAmp = max(shakeAmp, if (hardScrape) 0.055f else 0.025f)
@@ -851,7 +917,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             wreckSlowMo = true
                             wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
                             sfx.playWreckedClosure()
-                            pushBanner("VEHICLE WRECKED!", "BARRIER IMPACT", Color(0xFFF43F5E), 1.80f)
                         }
                     }
                 }
@@ -1118,6 +1183,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 if (!s.calmMode) hitStopTimer = 0.042f
                 shakeAmp = max(shakeAmp, (if (isSideSwipe) 0.34f else 0.56f) * massRatio.coerceAtMost(1.25f))
                 lateralVel += pushSide * (if (isSideSwipe) 0.48f else 0.32f) * massRatio
+                playerYawRate += -pushSide * 1.9f * massRatio
                 impactRollVel += pushSide * 8.5f * massRatio
                 emitSparks(0.5f + (car.x - playerX) * 0.26f, 0.70f, 22, Color(0xFFFF8826))
                 sfx.playCollisionImpact(
@@ -1136,7 +1202,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         wreckSlowMo = true
                         wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
                         sfx.playWreckedClosure()
-                        pushBanner("VEHICLE WRECKED!", "CRITICAL INTEGRITY FAILURE", Color(0xFFF43F5E), 1.80f)
                     }
                 }
             },
@@ -1339,7 +1404,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                                     wreckSlowMo = true
                                     wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
                                     sfx.playWreckedClosure()
-                                    pushBanner("VEHICLE WRECKED!", "IMPEDIMENT IMPACT", Color(0xFFF43F5E), 1.80f)
                                 }
                             } else {
                                 // Clean jump clear over hazard!
@@ -1493,17 +1557,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 continue
             }
 
-            // Adaptive AI: when user rides slow, opponents dynamically throttle down to match player speed!
+            // Truly independent autonomous racing AI — NO rubber-banding and NO player magnetizing!
             val dz = r.z - playerZ
             val tierFactor = curTrack.difficultyTier.coerceIn(1, 5) + diff.tier
-            val bossBoost = if (r.isBoss) 10f else 0f
-            val playerIsSlow = countdownTimer <= 0f && speed < r.baseSpeed * 0.78f
-            val adaptiveBase = if (playerIsSlow) {
-                val slowFloor = max(34f, speed * (0.94f + (r.id % 3) * 0.05f))
-                slowFloor + bossBoost * 0.35f + (if (dz > 55f) -14f else if (dz < -40f) 18f else 2f)
-            } else {
-                r.baseSpeed + bossBoost + (if (r.id % 2 == 0) 5f else -3f)
-            }
+            val bossBoost = if (r.isBoss) 8f else 0f
+            val rRawSegIdx = (r.z / RashCatalog.segmentLengthMeters).toInt()
+            val rSeg = simSegments[((rRawSegIdx % segCount) + segCount) % segCount]
+            val cornerSlowMult = (1f - (abs(rSeg.curve) * 0.14f)).coerceIn(0.68f, 1.0f)
+            val rivalRacePace = (r.baseSpeed + bossBoost) * cornerSlowMult
             val targetSpeed = when {
                 r.isCop -> {
                     if (copHeat >= 0.22f || activeCoincidence?.kind == CoincidenceKind.COP_AMBUSH) {
@@ -1516,13 +1577,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         val maxCopSpd = ((topSpeed + 26f) * diff.aiSpeedMult.coerceAtMost(1.25f)).coerceAtLeast(minCopSpd)
                         chaseBase.coerceIn(minCopSpd, maxCopSpd)
                     } else {
-                        // Gentle patrol pacing near player so police presence feels real
-                        if (dz > 120f) max(38f, speed * 0.85f) else max(46f, speed * 0.98f)
+                        58f + (r.id % 3) * 5f
                     }
                 }
-                dz > 165f -> min(adaptiveBase, max(36f, speed * (if (tierFactor >= 5) 0.96f else 0.84f)))
-                dz < -95f -> max(adaptiveBase * 1.10f, speed * (1.02f + tierFactor * 0.015f))
-                else -> adaptiveBase
+                countdownTimer > 0f -> 0f
+                else -> rivalRacePace
             }
             val rFork = simForks.firstOrNull { r.z >= it.commitZ && r.z < it.endZ }
             val rBranch = when {
@@ -1540,25 +1599,31 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             val rGain = if (rBranchSpec != null) (1f / rBranchSpec.lengthFactor.coerceIn(0.75f, 1.10f)) else 1.0f
             val rSameBranch = rBranch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || rBranch == activeBranch
 
-            val newSpeed = r.speed + (targetSpeed - r.speed) * min(1f, rawDt * (if (tierFactor >= 3) 2.5f else 2.1f))
+            val accelResp = if (countdownTimer > 0f) 4f else if (targetSpeed > r.speed) 0.72f else 2.2f
+            val newSpeed = r.speed + (targetSpeed - r.speed) * min(1f, rawDt * accelResp)
             var newZ = r.z + newSpeed * 0.44704f * rGain * rawDt
 
-            // Rival lateral steering — cruise on legal side of the road when clear, creep near player when on same branch
-            val sameDirSign = if (curTrack.isLeftHandTraffic) -1f else 1f
-            var desiredX = if (rSameBranch && abs(dz) < 26f && crashTimer <= 0f) {
-                if (r.isCop) playerX + (if (r.x < playerX) -0.34f else 0.34f)
-                else playerX + (if (r.id % 2 == 0) -0.40f else 0.40f)
-            } else {
-                val laneSlot = if (r.id % 2 == 0) 0.28f else 0.64f
-                sameDirSign * laneSlot
+            // Autonomous lane selection & overtaking around slower traffic/rivals (independent of player!)
+            val allLanes = GameConstants.LANE_CENTERS_NORM
+            val baseLaneIdx = (r.id + (if (rSeg.curve > 1.2f) 1 else if (rSeg.curve < -1.2f) -1 else 0)).mod(allLanes.size)
+            var desiredX = allLanes[baseLaneIdx]
+            val trafficAhead = trafficSnap.firstOrNull { t ->
+                val gap = t.z - r.z
+                gap in 2f..36f && abs(t.x - desiredX) < 0.28f
             }
-            desiredX = desiredX.coerceIn(-0.92f, 0.92f)
-            var newX = r.x + r.vx * rawDt + (desiredX - r.x) * min(1f, rawDt * 2.6f)
+            if (trafficAhead != null) {
+                val clearLane = allLanes.firstOrNull { candX ->
+                    trafficSnap.none { t -> abs(t.z - r.z) < 24f && abs(t.x - candX) < 0.28f }
+                }
+                if (clearLane != null) desiredX = clearLane
+            }
+            desiredX = desiredX.coerceIn(GameConstants.PLAYER_MIN_X, GameConstants.PLAYER_MAX_X)
+            var newX = r.x + r.vx * rawDt + (desiredX - r.x) * min(1f, rawDt * 2.2f)
             val newVx = r.vx * (1f - min(1f, rawDt * 6f))
-            newX = newX.coerceIn(-1.12f, 1.12f)
+            newX = newX.coerceIn(GameConstants.PLAYER_MIN_X, GameConstants.PLAYER_MAX_X)
 
             // Rival slammed into traffic on same branch = instant TAKEDOWN!
-            val hitTraffic = simTraffic.any { t ->
+            val hitTraffic = trafficSnap.any { t ->
                 (t.branch == RouteBranch.MAIN || rBranch == RouteBranch.MAIN || t.branch == rBranch) &&
                     abs(t.z - newZ) < 4.5f && abs(t.x - newX) < 0.24f
             }
@@ -1731,7 +1796,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         wreckSlowMo = true
                         wreckSlowMoTimer = GameConstants.WRECKED_SLOWMO_SEC
                         sfx.playWreckedClosure()
-                        pushBanner("VEHICLE WRECKED!", "INTERCEPTOR IMPACT", Color(0xFFF43F5E), 1.80f)
                     }
                 }
             },
@@ -1778,7 +1842,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     bustedSlowMo = true
                     bustedSlowMoTimer = GameConstants.BUSTED_SLOWMO_SEC
                     sfx.playBustedClosure()
-                    pushBanner("BUSTED!", "BOXED IN BY INTERCEPTORS", Color(0xFFEF4444), 1.60f)
                 }
             } else if (speed > GameConstants.POLICE_ESCAPE_SPEED_MPH || (!anyCopWithinCapture && closestCopDistM > GameConstants.POLICE_BUST_ESCAPE_M)) {
                 bustMeter = (bustMeter - rawDt / GameConstants.POLICE_BUST_DRAIN_SEC).coerceAtLeast(0f)
@@ -1877,7 +1940,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Drive live procedural engine & adaptive music
-        val engineRpm = if (countdownTimer > 0f) (0.34f + (kotlin.math.sin(raceTime * 12f) * 0.12f)).coerceIn(0.22f, 0.55f) else rpm
+        val engineRpm = rpm
         sfx.updateEngine(
             active = true,
             rpm = engineRpm,
@@ -1944,6 +2007,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             rpm = rpm,
             shiftFlash = shiftFlash,
             tireSlip = tireSlip,
+            playerYawDeg = Math.toDegrees(playerYawRad.toDouble()).toFloat(),
+            driftAngleDeg = Math.toDegrees(driftSlipRad.toDouble()).toFloat(),
+            isDrifting = isDriftingNow,
             drafting = drafting,
             isScrapingRail = isScrapingRail,
             roadSlope = roadSlope,
@@ -1964,8 +2030,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             crashTimer = crashTimer,
             crashSpin = crashSpin,
             attackAnim = attackAnim,
+            attackSide = curHud.attackSide,
+            attackIsKick = curHud.attackIsKick,
             raceTimeSec = raceTime,
-            position = 1,
+            position = (simRivals.count { !it.isCop && it.z > playerZ } + 1).coerceIn(1, (simRivals.count { !it.isCop } + 1).coerceAtLeast(1)),
+            totalRacers = (simRivals.count { !it.isCop } + 1).coerceAtLeast(1),
             raceTakedowns = raceTakedowns,
             raceNearMisses = raceNearMisses,
             raceCashEarned = raceCash,
@@ -2264,8 +2333,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         totalTakedowns: Int,
         topSpeedEver: Int
     ) {
-        val racersAhead = simRivals.count { !it.isCop && it.z > curTrack.lengthMeters }
-        val place = (racersAhead + 1).coerceIn(1, curTrack.rivalCount + 1)
+        val finishZ = liveRenderState.playerZ
+        val racersAhead = simRivals.count { !it.isCop && it.z > finishZ }
+        val liveTotal = (simRivals.count { !it.isCop } + 1).coerceAtLeast(1)
+        val place = (racersAhead + 1).coerceIn(1, liveTotal)
         val op = RashCatalog.operatorById(_state.value.selectedOperatorId)
         val effectiveFirst = RashCatalog.effectivePrize(curTrack)
         val basePrize = when (place) {
@@ -2319,6 +2390,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
         _state.update {
             it.copy(
+                eventBanner = null,
+                eventBannerSub = null,
                 cash = newCash,
                 totalTakedowns = totalTakedowns,
                 topSpeedEver = topSpeedEver,
@@ -2391,6 +2464,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         bustedSlowMo = false
         _state.update {
             it.copy(
+                eventBanner = null,
+                eventBannerSub = null,
                 cash = newCash,
                 riderProfile = nextProfile,
                 wreckSlowMo = false,
@@ -2661,6 +2736,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+        // Keep the 60 Hz render snapshot and next stepFrame() in sync with attackSide/attackAnim/attackIsKick.
+        liveRenderState = _state.value
     }
 
     // --- Navigation & Garage Actions ---
@@ -2728,6 +2805,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         brakeHeld = false
         leanVel = 0f
         lateralVel = 0f
+        playerYawRad = 0f
+        playerYawRate = 0f
+        driftSlipRad = 0f
+        isDriftingNow = false
         prevRoadSlope = 0f
         suspOffset = 0f
         suspVel = 0f
@@ -2769,7 +2850,34 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val bossName: String? = null
         val prevBestTime = prefsRepo.getBestTime(safeIdx)
         oilSlipTimer = 0f
-        simRivals = mutableListOf()
+        // Spawn independent racing rivals on a clean staggered grid ahead (each runs its own natural pace!)
+        val tier = curTrack.difficultyTier.coerceIn(1, 5)
+        val rivalPalette = TrafficAI.STYLIZED_CAR_PALETTE
+        val gridLanes = if (curTrack.isLeftHandTraffic) {
+            floatArrayOf(-0.65f, -0.22f)
+        } else {
+            floatArrayOf(0.22f, 0.65f)
+        }
+        simRivals = MutableList(curTrack.rivalCount.coerceIn(3, 7)) { i ->
+            val laneX = gridLanes[i % gridLanes.size]
+            val startZ = 20f + i * 16f
+            val baseSpd = (78f + tier * 5.2f + i * 4.8f) * diff.aiSpeedMult.coerceIn(0.86f, 1.16f)
+            val rivalHp = (78 + tier * 12).coerceAtLeast(60)
+            RivalRider(
+                id = 500 + i,
+                name = RashCatalog.rivalNames[i % RashCatalog.rivalNames.size],
+                bikeColor = rivalPalette[(i + 1) % rivalPalette.size],
+                jacketColor = Color(0xFFE8E6DE),
+                x = laneX,
+                z = startZ,
+                speed = 0f,
+                baseSpeed = baseSpd,
+                hp = rivalHp,
+                maxHp = rivalHp,
+                isBoss = false,
+                isCop = false
+            )
+        }
         simHazards = RashTrackSpawner.buildTrackHazards(curTrack, simForks)
         simPickups = mutableListOf()
 
@@ -2882,6 +2990,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 rpm = 0.25f,
                 shiftFlash = 0f,
                 tireSlip = 0f,
+                playerYawDeg = 0f,
+                driftAngleDeg = 0f,
+                isDrifting = false,
                 drafting = false,
                 isScrapingRail = false,
                 roadSlope = 0f,
@@ -2904,8 +3015,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 crashSpin = 0f,
                 attackAnim = 0f,
                 raceTimeSec = 0f,
-                position = 1,
-                totalRacers = 1,
+                position = (simRivals.count { !it.isCop } + 1).coerceAtLeast(1),
+                totalRacers = (simRivals.count { !it.isCop } + 1).coerceAtLeast(1),
                 raceTakedowns = 0,
                 raceNearMisses = 0,
                 raceCashEarned = 0,
@@ -2918,7 +3029,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 comboCount = 0,
                 comboTimer = 0f,
                 eventBanner = "GET READY",
-                eventBannerSub = "${curTrack.name} • 3-LAP CIRCUIT",
+                eventBannerSub = "${curTrack.name} • ${if (curTrack.isLeftHandTraffic) "LHT" else "RHT"} • 3-LAP CIRCUIT",
                 eventBannerColor = curTrack.accent,
                 pbTimeSec = prevBestTime,
                 pbDeltaSec = null,
@@ -3646,6 +3757,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     internal fun stepSimulationForTest(dt: Float) {
+        lastHudEmitNs = 0L
         stepFrame(dt.coerceIn(0.006f, 0.032f))
     }
 
@@ -3674,6 +3786,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 nitroLevel = nitroLvl.coerceIn(0, RashCatalog.MAX_UPGRADE_LEVEL)
             )
         }
+        liveRenderState = _state.value
     }
 
     internal fun triggerBustForTest() {

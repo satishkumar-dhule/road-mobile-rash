@@ -160,6 +160,9 @@ object GlShaders {
         uniform sampler2D uShadowMap;
         uniform float uShadowsEnabled;
         uniform sampler2D uEnvMap;
+        uniform float uAlpha;
+        uniform float uTime;
+        uniform float uWetRoad;
 
         out vec4 fragColor;
 
@@ -184,17 +187,40 @@ object GlShaders {
             if (proj.z > 1.0 || proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0) {
                 return 1.0;
             }
-            float bias = max(0.0026 * (1.0 - max(dot(N, L), 0.0)), 0.0009);
-            vec2 texel = vec2(1.0 / 1024.0) * 1.65;
+            float bias = max(0.0020 * (1.0 - max(dot(N, L), 0.0)), 0.0007);
+            vec2 texel = vec2(1.0 / 1024.0) * 1.38;
             float lit = 0.0;
-            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.65, -0.35) * texel).r) ? 1.0 : 0.0;
-            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.72, -0.28) * texel).r) ? 1.0 : 0.0;
-            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.24,  0.76) * texel).r) ? 1.0 : 0.0;
-            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.34,  0.62) * texel).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.68, -0.34) * texel).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.72, -0.26) * texel).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2(-0.24,  0.74) * texel).r) ? 1.0 : 0.0;
+            lit += (proj.z - bias <= texture(uShadowMap, proj.xy + vec2( 0.32,  0.62) * texel).r) ? 1.0 : 0.0;
             float shadow = lit * 0.25;
             float edge = max(abs(proj.x - 0.5), abs(proj.y - 0.5));
-            float fade = 1.0 - smoothstep(0.42, 0.50, edge);
-            return mix(1.0, shadow, fade * 0.86);
+            float fade = 1.0 - smoothstep(0.40, 0.50, edge);
+            return mix(1.0, shadow, fade * 0.92);
+        }
+
+        // Atmospheric cloud shadow projection drifting gently over the landscape
+        float computeCloudShadow(vec3 wp) {
+            vec2 cUv = wp.xz * 0.008 + vec2(uTime * 0.014, uTime * 0.007);
+            float c1 = sin(cUv.x * 2.4 + cos(cUv.y * 2.0)) * 0.5 + 0.5;
+            float c2 = cos(cUv.x * 4.8 - cUv.y * 3.6 + uTime * 0.02) * 0.5 + 0.5;
+            float cCover = smoothstep(0.42, 0.78, c1 * 0.65 + c2 * 0.35);
+            return mix(1.0, 0.72, cCover);
+        }
+
+        // Interleaved gradient noise micro-dither to eliminate 8-bit banding on sky & matte asphalt
+        float filmDither(vec2 fragXY) {
+            return fract(52.9829189 * fract(dot(fragXY, vec2(0.06711056, 0.00583715)))) - 0.5;
+        }
+
+        // Subtle cinema warm-key / cool-shadow split-tone
+        vec3 cinemaSplitTone(vec3 col) {
+            float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            vec3 shadowCool = vec3(0.95, 0.985, 1.05);
+            vec3 highlightWarm = vec3(1.045, 1.012, 0.955);
+            vec3 grade = mix(shadowCool, highlightWarm, smoothstep(0.10, 0.78, luma));
+            return col * grade;
         }
 
         // ACES Filmic Tone Mapping
@@ -217,13 +243,16 @@ object GlShaders {
             vec3 baseColor = (uUseTint > 0.5) ? (uTint * vColor) : vColor;
             float effRough = uRoughness;
             float effEnv = uEnvStrength;
+            float asphaltGlint = (uUsePackedRough > 0.5) ? 0.28 : 0.38;
             if (uUseTex > 0.5) {
                 vec4 texSample = texture(uAlbedoTex, vUv);
                 baseColor *= texSample.rgb * texSample.rgb;
                 if (uUsePackedRough > 0.5) {
                     // Asphalt alpha channel: low alpha in tire ruts = glossy sunset streak reflection!
-                    effRough = clamp(texSample.a * 0.85, 0.18, 0.92);
-                    effEnv = mix(0.46, 0.06, effRough);
+                    float wetness = clamp(uWetRoad, 0.0, 1.0);
+                    effRough = mix(clamp(texSample.a * 0.85, 0.18, 0.92), 0.08, wetness * 0.70);
+                    effEnv = mix(mix(0.46, 0.06, effRough), 0.65, wetness * 0.78);
+                    asphaltGlint = mix(asphaltGlint, 1.25, wetness * 0.85);
                 }
             } else {
                 baseColor = baseColor * baseColor;
@@ -234,64 +263,70 @@ object GlShaders {
             float diffLight = mix(NdotL, wrapNdotL, 0.32);
             float NdotV = max(dot(N, V), 0.001);
             float NdotH = max(dot(N, H), 0.0001);
-            float shadow = computeShadow(N, L);
+            float shadow = computeShadow(N, L) * computeCloudShadow(vWorldPos);
 
-            // Golden-hour warm/cool hemisphere fill (indigo dusk sky above / warm dusk ground bounce below)
+            // Clean sunlit/cool-shadow hemisphere fill (cool slate-blue shadows contrast cleanly with sunlit tops)
             float hemi = N.y * 0.5 + 0.5;
-            vec3 ambient = mix(uGroundColor, uSkyColor, hemi) * (0.76 * max(uAmbientBoost, 1.0));
+            vec3 skyFill = mix(uSkyColor * vec3(0.76, 0.90, 1.12), uSkyColor, shadow);
+            vec3 ambient = mix(uGroundColor, skyFill, hemi) * (0.78 * max(uAmbientBoost, 1.0));
             if (uAmbientBoost > 1.2) {
-                ambient = max(ambient, vec3(0.24, 0.26, 0.34));
+                ambient = max(ambient, vec3(0.24, 0.28, 0.24));
             }
+            // Cool slate-blue shadow darkening bias for crisp miniature-render readability
+            vec3 shadowTint = mix(vec3(0.54, 0.68, 0.90), vec3(1.0), shadow);
+            ambient *= mix(shadowTint, vec3(1.0), clamp(uAmbientBoost - 1.0, 0.0, 0.65));
 
-            // Sunlit diffuse with long dramatic shadow contrast
-            vec3 diffuseColor = baseColor * (1.0 - uMetalness * 0.82);
-            vec3 directDiff = diffuseColor * uSunColor * mix(diffLight * shadow, NdotL * shadow, 0.65) * 1.28;
+            // Crisp sunlit diffuse
+            vec3 diffuseColor = baseColor * (1.0 - uMetalness * 0.80);
+            vec3 directDiff = diffuseColor * uSunColor * mix(diffLight * shadow, NdotL * shadow, 0.68) * 1.18;
 
-            // Warm backlit golden rim glow on foliage & cars against the low sunset sun
+            // Automotive studio rim kiss on car shoulders, glass & sunlit foliage
             float rimFresnel = pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.0);
             vec3 rimLight = vec3(0.0);
             if (uAmbientBoost > 1.2) {
-                rimLight = uSunColor * rimFresnel * max(dot(-V, L), 0.15) * 0.55;
-            } else if (uClearcoat > 0.4) {
-                rimLight = uSunColor * rimFresnel * max(dot(N, L) * 0.5 + 0.5, 0.2) * 0.34;
+                rimLight = uSunColor * rimFresnel * max(dot(-V, L), 0.14) * 0.34;
+            } else if (uClearcoat > 0.35) {
+                rimLight = uSunColor * rimFresnel * max(dot(N, L) * 0.5 + 0.5, 0.26) * 0.24;
             }
 
-            // Base specular (strong grazing golden highway streak on low-roughness asphalt ruts!)
-            float specPow = mix(220.0, 10.0, effRough * effRough);
-            vec3 F0 = mix(vec3(0.045), baseColor, uMetalness);
+            // Base specular (silky matte-satin road, crisp die-cast sheen on cars)
+            float specPow = mix(190.0, 12.0, effRough * effRough);
+            vec3 F0 = mix(vec3(0.04), baseColor, uMetalness);
             float fresnel = pow(clamp(1.0 - NdotV, 0.0001, 1.0), 5.0);
             vec3 F = F0 + (1.0 - F0) * fresnel;
             float spec = pow(NdotH, specPow) * ((specPow + 8.0) / 26.0);
-            float asphaltGlint = (uUsePackedRough > 0.5) ? 1.85 : 0.48;
-            vec3 directSpec = F * spec * uSunColor * max(NdotL, 0.08) * mix(0.28, 1.0, shadow) * asphaltGlint;
+            vec3 directSpec = F * spec * uSunColor * max(NdotL, 0.08) * mix(0.22, 1.0, shadow) * asphaltGlint;
 
-            // Clearcoat glossy lacquer layer + golden-hour PMREM sky reflection glide
+            // Clean satin lacquer clearcoat layer + bright sky reflection
             vec3 clearcoatSpec = vec3(0.0);
             vec3 envContrib = vec3(0.0);
             if (uClearcoat > 0.01 || effEnv > 0.01) {
                 vec3 R = reflect(-V, N);
                 vec3 baseEnv = sampleSkyEnv(R, effRough);
                 vec3 ccEnv = (uClearcoat > 0.05) ? sampleSkyEnv(R, uClearcoatRoughness) : baseEnv;
-                float ccPow = mix(320.0, 36.0, uClearcoatRoughness);
-                float ccFresnel = 0.08 + 0.92 * pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.6);
-                float ccLobe = pow(NdotH, ccPow) * 2.6;
+                float ccPow = mix(240.0, 28.0, uClearcoatRoughness);
+                float ccFresnel = 0.06 + 0.94 * pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.8);
+                float ccLobe = pow(NdotH, ccPow) * 1.72;
                 clearcoatSpec = uSunColor * ccLobe * uClearcoat * NdotL * shadow;
-                envContrib = mix(baseEnv, ccEnv, uClearcoat) * mix(0.30, ccFresnel, 0.86) * (effEnv + uClearcoat * 0.62);
+                envContrib = mix(baseEnv, ccEnv, uClearcoat) * mix(0.22, ccFresnel, 0.84) * (effEnv + uClearcoat * 0.40);
             }
 
             vec3 color = ambient * baseColor + directDiff + directSpec + clearcoatSpec + envContrib + rimLight + uEmissive;
 
-            // Warm apricot-rose sunset horizon fog (crisp 0..78m, atmospheric fade 78..255m)
+            // Height-aware aerial perspective haze (crystal-clear hero zone 0..108m, lush filmic fade 108..310m)
             float dist = length(uCamPos - vWorldPos);
-            float fogT = clamp((dist - 78.0) / 178.0, 0.0, 1.0);
-            float fogFactor = smoothstep(0.0, 1.0, fogT) * (0.64 + clamp(uFogDensity * 44.0, 0.0, 0.22));
+            float fogT = clamp((dist - 108.0) / 202.0, 0.0, 1.0);
+            float lowHeightBoost = 1.0 + clamp((4.5 - vWorldPos.y) * 0.08, 0.0, 0.32);
+            float fogFactor = smoothstep(0.0, 1.0, fogT) * (0.46 + clamp(uFogDensity * 42.0, 0.0, 0.28)) * lowHeightBoost;
             vec3 linearFog = uFogColor * uFogColor;
-            color = mix(color, linearFog, clamp(fogFactor, 0.0, 0.84));
+            color = mix(color, linearFog, clamp(fogFactor, 0.0, 0.80));
 
-            // Golden-hour exposure + ACESFilmicToneMapping + fast sqrt-tuned sRGB output
-            color = acesFilm(color * 1.12);
+            // Cinema split-tone + ACESFilmicToneMapping + sRGB + micro-dither
+            color = cinemaSplitTone(color);
+            color = acesFilm(color * 1.06);
             color = pow(max(color, vec3(0.0001)), vec3(0.4545));
-            fragColor = vec4(color, 1.0);
+            color += filmDither(gl_FragCoord.xy) / 255.0;
+            fragColor = vec4(clamp(color, 0.0, 1.0), clamp(uAlpha, 0.05, 1.0));
         }
     """
 
@@ -338,14 +373,18 @@ object GlShaders {
             vec3 tintedClouds = mix(biomeGrad, biomeGrad * (0.62 + cloudLuma * 0.85), 0.55);
             vec3 sky = mix(skyTex * mix(vec3(1.0), biomeGrad * 1.45, 0.52), tintedClouds, 0.58);
 
-            // Atmospheric sun/moon disc & forward-scattering glow (dimmed softly on night tracks)
+            // Atmospheric sun/moon disc, horizon scatter band & forward-scattering glow
             float sunDot = max(dot(dir, normalize(uSunDir)), 0.0001);
             float sunVis = 1.0 - uSkyNightMix * 0.72;
-            sky += uSunGlowColor * pow(sunDot, 6.0) * (0.30 * sunVis);
-            sky += uSunGlowColor * pow(sunDot, 42.0) * (0.46 * sunVis);
-            sky += mix(uSunGlowColor, vec3(1.0, 0.96, 0.86), 0.65) * smoothstep(0.9968, 0.9992, sunDot) * (1.05 * sunVis);
+            float horizonBand = exp(-abs(dir.y) * 6.5);
+            sky += uSunGlowColor * horizonBand * (0.14 * sunVis);
+            sky += uSunGlowColor * pow(sunDot, 5.0) * (0.32 * sunVis);
+            sky += uSunGlowColor * pow(sunDot, 40.0) * (0.50 * sunVis);
+            sky += mix(uSunGlowColor, vec3(1.0, 0.96, 0.86), 0.65) * smoothstep(0.9964, 0.9992, sunDot) * (1.12 * sunVis);
 
-            fragColor = vec4(sky, 1.0);
+            // Micro-dither sky gradients to eliminate 8-bit banding completely
+            float skyDither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+            fragColor = vec4(clamp(sky + skyDither, 0.0, 1.0), 1.0);
         }
     """
 

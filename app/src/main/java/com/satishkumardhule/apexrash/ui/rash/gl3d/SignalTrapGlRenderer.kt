@@ -69,6 +69,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var exitSignTex = 0
     private var finishBannerTex = 0
     private var skyEnvTex = 0
+    private var plateTex = 0
     private var lastExitNumber = Int.MIN_VALUE
     private var lastExitName = ""
     private var lastExitDistBucket = Int.MIN_VALUE
@@ -109,13 +110,17 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private lateinit var flatRoadDecal: GlMesh
     private lateinit var crossingProp: GlMesh
     private lateinit var forkGoreIsland: GlMesh
+    private lateinit var delineatorPost: GlMesh
+    private lateinit var grassTuft: GlMesh
 
-    // Zero-allocation GPU instancing batches (trees, shrubs, concrete Jersey barriers -> 3 draws total!)
+    // Zero-allocation GPU instancing batches (trees, shrubs, concrete Jersey barriers, delineators, tufts)
     private lateinit var barrierBatch: InstancedBatch
     private lateinit var barrierShadowBatch: InstancedBatch
     private lateinit var pineBatch: InstancedBatch
     private lateinit var pineShadowBatch: InstancedBatch
     private lateinit var shrubBatch: InstancedBatch
+    private lateinit var delineatorBatch: InstancedBatch
+    private lateinit var tuftBatch: InstancedBatch
 
     // Fullscreen sky quad VAO
     private var skyVao = 0
@@ -161,14 +166,22 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var lastTimeNs = 0L
     private var elapsedSec = 0f
 
-    // Low wide heroic sunset chase cam (trunk/roofline height revealing burning horizon above car)
+    // High-angle telephoto 3/4 miniature-diorama chase cam showing cream roofs, interior headrests & blue cast shadows
     private var camX = 0f
-    private var camY = 1.76f
-    private var camZ = 6.35f
-    private var camFov = 60f
+    private var camY = 5.15f
+    private var camZ = 9.20f
+    private var camFov = 35f
     private var camRollRad = 0f
     private var prevShakeAmp = 0f
     private var microShake = 0f
+    private var prevRacePos = 0
+    private var overtakePunch = 0f
+    private var prevNearMissCount = 0
+    private var nearMissPunch = 0f
+    private var driftSparkCooldown = 0f
+    private var smoothLookX = 0f
+    private var smoothLookY = 0.60f
+    private var smoothLookZ = -10.5f
 
     // Player suspension, damage smoke & wheel state
     private var playerWheelRot = 0f
@@ -252,6 +265,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var uPbrAlbedoTex = 0; private var uPbrUseTex = 0; private var uPbrUsePackedRough = 0
     private var uPbrShadowMap = 0; private var uPbrShadowsEnabled = 0; private var uPbrEnvMap = 0
     private var uPbrAmbientBoost = 0
+    private var uPbrAlpha = 0
+    private var uPbrTime = 0
+    private var uPbrWetRoad = 0
 
     // Instanced PBR program uniforms
     private var uPbrInstViewProj = 0; private var uPbrInstLightVP = 0
@@ -263,6 +279,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var uPbrInstUseTex = 0; private var uPbrInstUsePackedRough = 0
     private var uPbrInstShadowMap = 0; private var uPbrInstShadowsEnabled = 0; private var uPbrInstEnvMap = 0
     private var uPbrInstAmbientBoost = 0
+    private var uPbrInstAlpha = 0
+    private var uPbrInstTime = 0
+    private var uPbrInstWetRoad = 0
 
     // Dynamic biome lighting cache (updated only when trackIndex changes -> zero per-frame allocations!)
     private var cachedBiomeTrackIdx = -1
@@ -288,14 +307,14 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var uSpriteMVP = 0; private var uSpriteTex = 0; private var uSpriteColor = 0; private var uSpriteUseTex = 0
 
     private val sedanPalette = arrayOf(
-        floatArrayOf(0.89f, 0.22f, 0.26f), // Vintage Red
-        floatArrayOf(0.08f, 0.63f, 0.64f), // Coastal Teal
-        floatArrayOf(0.95f, 0.75f, 0.16f), // Taxi Yellow
-        floatArrayOf(0.93f, 0.89f, 0.78f), // Retro Cream
-        floatArrayOf(0.22f, 0.56f, 0.90f), // Sky Blue
-        floatArrayOf(0.28f, 0.77f, 0.54f), // Mint Green
-        floatArrayOf(0.92f, 0.44f, 0.18f), // Burnt Orange
-        floatArrayOf(0.60f, 0.44f, 0.86f)  // Lavender
+        floatArrayOf(0.29f, 0.61f, 0.63f), // Dusty Coastal Teal (hero reference car!)
+        floatArrayOf(0.72f, 0.27f, 0.24f), // Terracotta Vintage Red
+        floatArrayOf(0.86f, 0.63f, 0.26f), // Mustard Ochre Yellow
+        floatArrayOf(0.90f, 0.89f, 0.86f), // Porcelain Ivory Cream
+        floatArrayOf(0.29f, 0.45f, 0.63f), // Classic Steel Blue
+        floatArrayOf(0.41f, 0.66f, 0.52f), // Muted Sage Mint
+        floatArrayOf(0.82f, 0.44f, 0.27f), // Warm Apricot Clay
+        floatArrayOf(0.54f, 0.47f, 0.68f)  // Dusty Slate Lavender
     )
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -322,6 +341,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         skyEnvTex = GlTextures.createSkyEnvMapTexture()
         exitSignTex = GlTextures.createOrUpdateExitSignTexture(0, "47", "MIDTOWN RAMP", 300, true)
         finishBannerTex = GlTextures.createFinishBannerTexture()
+        plateTex = GlTextures.createLicensePlateTexture("CAL 009")
 
         // Build sculpted 3D vehicle & prop meshes
         sedan = GlMeshFactory.buildVintageSedan()
@@ -358,12 +378,16 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         flatRoadDecal = GlMeshFactory.buildFlatRoadDecal()
         crossingProp = GlMeshFactory.buildCrossingProp()
         forkGoreIsland = GlMeshFactory.buildForkGoreIsland()
+        delineatorPost = GlMeshFactory.buildDelineatorPost()
+        grassTuft = GlMeshFactory.buildGrassTuft()
 
         barrierBatch = InstancedBatch(barrier, 80)
         barrierShadowBatch = InstancedBatch(barrier, 28)
         pineBatch = InstancedBatch(pineTree, 128)
         pineShadowBatch = InstancedBatch(pineTree, 24)
         shrubBatch = InstancedBatch(shrub, 48)
+        delineatorBatch = InstancedBatch(delineatorPost, 64)
+        tuftBatch = InstancedBatch(grassTuft, 96)
 
         roadMesh = DynamicGlMesh(roadSlices * 24)
         hillsMesh = DynamicGlMesh(roadSlices * 12)
@@ -470,6 +494,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         uPbrShadowsEnabled = GLES30.glGetUniformLocation(pbrProg, "uShadowsEnabled")
         uPbrEnvMap = GLES30.glGetUniformLocation(pbrProg, "uEnvMap")
         uPbrAmbientBoost = GLES30.glGetUniformLocation(pbrProg, "uAmbientBoost")
+        uPbrAlpha = GLES30.glGetUniformLocation(pbrProg, "uAlpha")
+        uPbrTime = GLES30.glGetUniformLocation(pbrProg, "uTime")
+        uPbrWetRoad = GLES30.glGetUniformLocation(pbrProg, "uWetRoad")
 
         uPbrInstViewProj = GLES30.glGetUniformLocation(pbrInstProg, "uViewProj")
         uPbrInstLightVP = GLES30.glGetUniformLocation(pbrInstProg, "uLightVP")
@@ -494,6 +521,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         uPbrInstShadowsEnabled = GLES30.glGetUniformLocation(pbrInstProg, "uShadowsEnabled")
         uPbrInstEnvMap = GLES30.glGetUniformLocation(pbrInstProg, "uEnvMap")
         uPbrInstAmbientBoost = GLES30.glGetUniformLocation(pbrInstProg, "uAmbientBoost")
+        uPbrInstAlpha = GLES30.glGetUniformLocation(pbrInstProg, "uAlpha")
+        uPbrInstTime = GLES30.glGetUniformLocation(pbrInstProg, "uTime")
+        uPbrInstWetRoad = GLES30.glGetUniformLocation(pbrInstProg, "uWetRoad")
 
         uSkyInvProj = GLES30.glGetUniformLocation(skyProg, "uInvProj")
         uSkyInvViewRot = GLES30.glGetUniformLocation(skyProg, "uInvViewRot")
@@ -623,14 +653,33 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             (if (state.isBraking) -0.022f else if (state.isNitroActive) -0.016f else 0f)
         playerSquat += (targetSquat - playerSquat) * (dt * 14f).coerceAtMost(1f)
 
-        // 6 distinct live 3D camera angles driven by state.cameraView (CHASE, LOW, HOOD, HELMET, AERIAL, CINEMATIC)
+        // Cinema Director State Updates: Rank-Climb Lens Punch & Near-Miss Whip Pulse
+        if (prevRacePos in 1..12 && state.position < prevRacePos && state.countdownTimer <= 0f) {
+            overtakePunch = 1.0f
+            val wx = state.playerX * GameConstants.ROAD_HALF_WIDTH
+            spawnSmokePuff(wx, 0.65f, 1.8f, 0.55f, 1.0f, 0.86f, 0.42f)
+        }
+        prevRacePos = state.position
+        overtakePunch = (overtakePunch - dt * 2.2f).coerceAtLeast(0f)
+
+        if (state.raceNearMisses > prevNearMissCount && state.countdownTimer <= 0f) {
+            nearMissPunch = 1.0f
+        }
+        prevNearMissCount = state.raceNearMisses
+        nearMissPunch = (nearMissPunch - dt * 3.1f).coerceAtLeast(0f)
+
+        // 6 distinct cinema-choreographed 3D camera rigs driven by state.cameraView
         val playerWorldX = state.playerX * GameConstants.ROAD_HALF_WIDTH
         val speedNorm = ((state.playerSpeed - 28f) / 110f).coerceIn(0f, 1f)
-        val nitroFovBoost = if (state.isNitroActive) 8.0f else 0f
-        val zPull = if (state.isNitroActive) 0.95f else if (state.isBraking) -0.55f else 0f
+        val accelDolly = (accel / 48f).coerceIn(-0.42f, 0.52f)
+        val nitroFovBoost = if (state.isNitroActive) 9.5f else 0f
+        val punchFov = overtakePunch * 3.8f + nearMissPunch * 2.4f
+        val zPull = (if (state.isNitroActive) 1.05f else if (state.isBraking) -0.62f else 0f) + accelDolly * 0.42f
         val pAirY = state.playerY
-        val orbitSway = sin(elapsedSec * 0.72f) * 2.25f + state.playerLean * 1.4f
-        val apexLookX = sampleRoadX(32f) * 0.45f
+        val orbitSway = sin(elapsedSec * 0.72f) * 2.35f + state.playerLean * 1.55f
+        val apexLookX = sampleRoadX(28f) * 0.34f + sampleRoadX(54f) * 0.22f
+        val driftRad = Math.toRadians(state.driftAngleDeg.toDouble()).toFloat()
+        val driftBreath = sin(elapsedSec * 1.8f) * 0.04f * speedNorm
 
         val targetCamX: Float
         val targetCamY: Float
@@ -641,90 +690,151 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val lookZ: Float
         val targetBank: Float
 
-        // Dramatic cinematic slow-mo orbit when wrecked or busted
-        if (state.wreckSlowMo) {
-            targetCamX = playerWorldX + sin(elapsedSec * 1.35f) * 5.2f
-            targetCamY = 2.45f + pAirY * 0.65f + cos(elapsedSec * 0.9f) * 0.35f
-            targetCamZ = 6.2f + cos(elapsedSec * 1.35f) * 2.1f
-            targetFov = 58f
+        val isEndFinish = state.overlay is com.satishkumardhule.apexrash.rash.RashOverlay.RaceFinish
+        val isEndFail = state.overlay is com.satishkumardhule.apexrash.rash.RashOverlay.RaceFail
+
+        // 1) Cinematic 3D camera showcase when wrecked, busted, or race completed
+        if (state.wreckSlowMo || (isEndFail && state.playerHp <= 0)) {
+            targetCamX = playerWorldX + sin(elapsedSec * 1.15f) * 4.9f
+            targetCamY = 2.40f + pAirY * 0.65f + cos(elapsedSec * 0.85f) * 0.35f
+            targetCamZ = 6.2f + cos(elapsedSec * 1.15f) * 2.1f
+            targetFov = 52f
             lookX = playerWorldX
-            lookY = 0.92f + pAirY * 0.7f
+            lookY = 0.85f + pAirY * 0.7f
             lookZ = 0f
-            targetBank = sin(elapsedSec * 1.1f) * 0.06f
+            targetBank = sin(elapsedSec * 0.95f) * 0.05f
+        } else if (state.bustedSlowMo || isEndFail) {
+            targetCamX = playerWorldX + 3.8f + sin(elapsedSec * 0.75f) * 1.2f
+            targetCamY = 3.10f + cos(elapsedSec * 0.55f) * 0.35f
+            targetCamZ = 7.4f
+            targetFov = 50f
+            lookX = playerWorldX
+            lookY = 0.85f
+            lookZ = -2.0f
+            targetBank = 0.02f
+        } else if (isEndFinish) {
+            targetCamX = playerWorldX + sin(elapsedSec * 0.75f) * 4.4f
+            targetCamY = 2.75f + cos(elapsedSec * 0.55f) * 0.30f
+            targetCamZ = 6.6f + cos(elapsedSec * 0.75f) * 1.8f
+            targetFov = 42f
+            lookX = playerWorldX
+            lookY = 0.75f
+            lookZ = -1.5f
+            targetBank = sin(elapsedSec * 0.65f) * 0.035f
+        // 2) Establishing 3/4 Crane Reveal sweeping down onto the starting grid during 3-2-1 countdown
+        } else if (state.countdownTimer > 0.05f) {
+            val revealT = (state.countdownTimer / 1.8f).coerceIn(0f, 1f)
+            val ease = revealT * revealT * (3f - 2f * revealT)
+            targetCamX = playerWorldX * 0.84f + ease * 2.85f
+            targetCamY = 5.15f + ease * 2.35f
+            targetCamZ = 9.20f + ease * 4.40f
+            targetFov = 35f + ease * 7f
+            lookX = playerWorldX * 0.68f + ease * 0.45f
+            lookY = 0.60f + ease * 0.32f
+            lookZ = -10.5f - ease * 14f
+            targetBank = -ease * 0.035f
         } else when (state.cameraView) {
             RashCameraView.CHASE -> {
-                targetCamX = playerWorldX * 0.84f
-                targetCamY = 1.76f - speedNorm * 0.14f + pAirY * 0.68f + (if (state.isNitroActive) -0.08f else 0f)
-                targetCamZ = 6.35f + speedNorm * 0.45f + zPull
-                targetFov = (60f + speedNorm * 10f + nitroFovBoost).coerceAtMost(80f)
-                lookX = playerWorldX * 0.78f + apexLookX * 0.38f
-                lookY = 1.22f + pAirY * 0.58f
-                lookZ = -26f
-                targetBank = -state.playerLean * 0.062f + state.impactRollOffset * 0.008f
+                val driftShoulder = driftRad * 1.65f
+                val airHeroDrop = (pAirY * 0.32f).coerceAtMost(0.85f)
+                targetCamX = playerWorldX * 0.82f + driftShoulder + apexLookX * 0.14f
+                targetCamY = (5.12f - speedNorm * 0.38f + pAirY * 0.48f - airHeroDrop + driftBreath).coerceAtLeast(3.6f)
+                targetCamZ = 9.18f + speedNorm * 0.72f + zPull - overtakePunch * 0.45f
+                targetFov = (35f + speedNorm * 6.5f + nitroFovBoost * 0.65f + punchFov).coerceAtMost(52f)
+                lookX = playerWorldX * 0.80f + apexLookX * 0.42f - driftShoulder * 0.28f
+                lookY = 0.60f + pAirY * 0.68f - (if (state.isBraking) 0.08f else 0f)
+                lookZ = -10.5f - speedNorm * 5.0f
+                targetBank = -state.playerLean * 0.044f - driftRad * 0.055f + state.impactRollOffset * 0.006f
             }
             RashCameraView.LOW -> {
-                targetCamX = playerWorldX * 0.92f
-                targetCamY = 0.74f + pAirY * 0.55f
-                targetCamZ = 3.90f + speedNorm * 0.35f + zPull * 0.65f
-                targetFov = (68f + speedNorm * 11f + nitroFovBoost).coerceAtMost(86f)
-                lookX = playerWorldX * 0.86f + apexLookX * 0.42f
-                lookY = 0.92f + pAirY * 0.52f
-                lookZ = -32f
-                targetBank = -state.playerLean * 0.095f + state.impactRollOffset * 0.010f
+                val driftShoulder = driftRad * 1.15f
+                targetCamX = playerWorldX * 0.90f + driftShoulder
+                targetCamY = 0.70f + pAirY * 0.45f + driftBreath * 0.5f
+                targetCamZ = 3.85f + speedNorm * 0.48f + zPull * 0.65f
+                targetFov = (68f + speedNorm * 13f + nitroFovBoost + punchFov).coerceAtMost(90f)
+                lookX = playerWorldX * 0.86f + apexLookX * 0.55f - driftShoulder * 0.20f
+                lookY = 0.92f + pAirY * 0.62f
+                lookZ = -34f
+                targetBank = -state.playerLean * 0.105f - driftRad * 0.06f + state.impactRollOffset * 0.010f
             }
             RashCameraView.HOOD -> {
                 targetCamX = playerWorldX
                 targetCamY = 1.20f + pAirY * 0.90f + playerSquat * 0.6f
                 targetCamZ = -1.05f
-                targetFov = (66f + speedNorm * 11f + nitroFovBoost).coerceAtMost(86f)
-                lookX = playerWorldX + apexLookX * 0.72f
+                targetFov = (66f + speedNorm * 12f + nitroFovBoost + punchFov * 0.7f).coerceAtMost(88f)
+                lookX = playerWorldX + apexLookX * 0.80f
                 lookY = 1.08f + pAirY * 0.85f + playerPitch * 3.2f
-                lookZ = -40f
-                targetBank = -state.playerLean * 0.105f
+                lookZ = -42f
+                targetBank = -state.playerLean * 0.105f - driftRad * 0.04f
             }
             RashCameraView.HELMET -> {
                 targetCamX = playerWorldX - state.playerLean * 0.14f
                 targetCamY = 1.32f + pAirY * 0.92f + playerSquat * 0.7f
                 targetCamZ = -0.25f
-                targetFov = (64f + speedNorm * 10f + nitroFovBoost).coerceAtMost(82f)
-                lookX = playerWorldX + apexLookX * 0.85f
+                targetFov = (64f + speedNorm * 11f + nitroFovBoost + punchFov * 0.6f).coerceAtMost(84f)
+                lookX = playerWorldX + apexLookX * 0.90f
                 lookY = 1.16f + pAirY * 0.85f + playerPitch * 3.6f
-                lookZ = -38f
-                targetBank = -state.playerLean * 0.145f
+                lookZ = -40f
+                targetBank = -state.playerLean * 0.145f - driftRad * 0.045f
             }
             RashCameraView.AERIAL -> {
-                targetCamX = playerWorldX * 0.48f
-                targetCamY = 12.6f + pAirY * 0.25f + (if (state.isNitroActive) 1.6f else 0f)
-                targetCamZ = 12.2f + speedNorm * 1.4f
-                targetFov = (56f + speedNorm * 6f).coerceAtMost(66f)
-                lookX = playerWorldX * 0.42f + apexLookX * 0.50f
+                targetCamX = playerWorldX * 0.45f + apexLookX * 0.30f
+                targetCamY = 12.6f + pAirY * 0.25f + (if (state.isNitroActive) 1.8f else 0f)
+                targetCamZ = 12.2f + speedNorm * 1.6f
+                targetFov = (56f + speedNorm * 6f + punchFov * 0.5f).coerceAtMost(68f)
+                lookX = playerWorldX * 0.42f + apexLookX * 0.55f
                 lookY = 0.6f
-                lookZ = -22f
+                lookZ = -24f
                 targetBank = -state.playerLean * 0.025f
             }
             RashCameraView.CINEMATIC -> {
-                targetCamX = (playerWorldX * 0.72f + orbitSway).coerceIn(-9.5f, 9.5f)
-                targetCamY = 2.65f + sin(elapsedSec * 0.45f) * 0.55f + pAirY * 0.70f
-                targetCamZ = 7.45f + (if (state.isNitroActive) 1.2f else 0f)
-                targetFov = (62f + speedNorm * 9f + nitroFovBoost * 0.7f).coerceAtMost(79f)
-                lookX = playerWorldX * 0.90f
-                lookY = 1.18f + pAirY * 0.65f
+                targetCamX = (playerWorldX * 0.70f + orbitSway + driftRad * 2.2f).coerceIn(-9.8f, 9.8f)
+                targetCamY = 2.45f + sin(elapsedSec * 0.45f) * 0.62f + pAirY * 0.65f
+                targetCamZ = 7.35f + (if (state.isNitroActive) 1.35f else 0f) - overtakePunch * 0.65f
+                targetFov = (60f + speedNorm * 10f + nitroFovBoost * 0.75f + punchFov).coerceAtMost(82f)
+                lookX = playerWorldX * 0.90f + apexLookX * 0.35f
+                lookY = 1.15f + pAirY * 0.65f
                 lookZ = -18f
-                targetBank = -state.playerLean * 0.080f + sin(elapsedSec * 0.72f) * 0.045f
+                targetBank = -state.playerLean * 0.088f - driftRad * 0.06f + sin(elapsedSec * 0.72f) * 0.045f
             }
         }
 
-        camX += (targetCamX - camX) * (dt * 8.0f).coerceAtMost(1f)
-        camFov += (targetFov - camFov) * (dt * 6.8f).coerceAtMost(1f)
-        camY += (targetCamY - camY) * (dt * 6.4f).coerceAtMost(1f)
-        camZ += (targetCamZ - camZ) * (dt * 6.6f).coerceAtMost(1f)
+        val camDamp = if (state.countdownTimer > 0.05f) 4.2f else 7.6f
+        camX += (targetCamX - camX) * (dt * camDamp).coerceAtMost(1f)
+        camFov += (targetFov - camFov) * (dt * 6.5f).coerceAtMost(1f)
+        camY += (targetCamY - camY) * (dt * 6.0f).coerceAtMost(1f)
+        camZ += (targetCamZ - camZ) * (dt * 6.2f).coerceAtMost(1f)
+        smoothLookX += (lookX - smoothLookX) * (dt * 8.5f).coerceAtMost(1f)
+        smoothLookY += (lookY - smoothLookY) * (dt * 7.5f).coerceAtMost(1f)
+        smoothLookZ += (lookZ - smoothLookZ) * (dt * 7.0f).coerceAtMost(1f)
 
-        // Emit pooled white tire-brake smoke puffs from rear tires under heavy braking
+        // Emit pooled white-gray tire smoke plumes + warm charge embers from BOTH rear tires during braking or drifting!
         brakeSmokeCooldown = (brakeSmokeCooldown - dt).coerceAtLeast(0f)
-        if (state.isBraking && state.playerSpeed > 42f && brakeSmokeCooldown <= 0f) {
-            brakeSmokeCooldown = 0.065f
-            spawnSmokePuff(playerWorldX - 0.96f, 0.14f, 1.24f, 0.36f, 0.94f, 0.95f, 0.97f)
-            spawnSmokePuff(playerWorldX + 0.96f, 0.14f, 1.24f, 0.36f, 0.94f, 0.95f, 0.97f)
+        driftSparkCooldown = (driftSparkCooldown - dt).coerceAtLeast(0f)
+        val smokingRear = (state.isBraking && state.playerSpeed > 42f) ||
+            (state.isDrifting && state.playerSpeed > 28f) ||
+            (state.tireSlip > 0.36f && state.playerSpeed > 34f && state.playerY <= 0.08f)
+        if (smokingRear && brakeSmokeCooldown <= 0f) {
+            brakeSmokeCooldown = if (state.isDrifting) 0.036f else 0.065f
+            val pYawRad = state.playerYawDeg * DEG_TO_RAD + sampleRoadYaw(0f) * 0.22f
+            val sinY = sin(pYawRad)
+            val cosY = cos(pYawRad)
+            val puffSize = if (state.isDrifting) 0.48f else 0.36f
+            // Rear left & right wheel contact offsets rotated by real chassis yaw
+            val rlx = playerWorldX + (-0.78f * cosY + 1.24f * sinY)
+            val rlz = 0.78f * sinY + 1.24f * cosY
+            val rrx = playerWorldX + (0.78f * cosY + 1.24f * sinY)
+            val rrz = -0.78f * sinY + 1.24f * cosY
+            spawnSmokePuff(rlx, 0.14f, rlz, puffSize, 0.93f, 0.94f, 0.97f)
+            spawnSmokePuff(rrx, 0.14f, rrz, puffSize, 0.93f, 0.94f, 0.97f)
+            // Warm glowing drift sparks when drift burst charge is nearly full
+            if (state.isDrifting && state.driftCharge > 0.55f && driftSparkCooldown <= 0f) {
+                driftSparkCooldown = 0.05f
+                val hotLeft = state.driftAngleDeg >= 0f
+                val sx = if (hotLeft) rlx else rrx
+                val sz = if (hotLeft) rlz else rrz
+                spawnSmokePuff(sx, 0.12f, sz, 0.18f, 1.0f, 0.76f, 0.22f)
+            }
         }
 
         // Progressive damage smoke & spark emissions (< 60% light gray, < 30% thick dark + sparks, WRECKED fire plumes)
@@ -776,7 +886,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GlMath.lookAt(
             viewMat,
             camX + shakeX, camY + shakeY, camZ,
-            lookX, lookY, lookZ,
+            smoothLookX, smoothLookY, smoothLookZ,
             upX, upY, 0f
         )
         GlMath.multiply(viewProjMat, projMat, viewMat)
@@ -786,16 +896,16 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         viewRotOnly[12] = 0f; viewRotOnly[13] = 0f; viewRotOnly[14] = 0f
         Matrix.invertM(invViewRot, 0, viewRotOnly, 0)
 
-        // Expanded orthographic shadow frustum for long golden-hour sunset shadows across all lanes
+        // Tightened orthographic shadow frustum for razor-sharp crisp cool-blue car cast shadows
         val sunFocusX = playerWorldX * 0.4f
-        val sunFocusZ = -20f
+        val sunFocusZ = -14f
         GlMath.lookAt(
             lightViewMat,
-            sunFocusX + sunDir[0] * 64f, sunDir[1] * 64f, sunFocusZ + sunDir[2] * 64f,
+            sunFocusX + sunDir[0] * 56f, sunDir[1] * 56f, sunFocusZ + sunDir[2] * 56f,
             sunFocusX, 0f, sunFocusZ,
             0f, 1f, 0f
         )
-        GlMath.ortho(lightProjMat, -36f, 36f, -26f, 56f, 5f, 140f)
+        GlMath.ortho(lightProjMat, -22f, 22f, -14f, 44f, 5f, 128f)
         GlMath.multiply(lightVPMat, lightProjMat, lightViewMat)
     }
 
@@ -1001,6 +1111,36 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 }
             }
         }
+
+        // Independent racing rival car animation states
+        val rivals = state.rivals
+        for (i in rivals.indices) {
+            val r = rivals[i]
+            if (r.isCop) continue
+            val dz = r.z - state.playerZ
+            if (dz < -20f || dz > 240f) continue
+            val anim = getCarAnim(r.id, r.x, r.speed)
+            val mps = abs(r.speed) * 0.44704f
+            anim.wheelRot -= (mps / VehicleMesh.WHEEL_RADIUS) * dt
+            val vx = (r.x - anim.prevX) / dt.coerceAtLeast(0.01f)
+            anim.prevX = r.x
+            anim.bodyRoll += ((-vx * 0.09f).coerceIn(-0.10f, 0.10f) - anim.bodyRoll) * (dt * 8f).coerceAtMost(1f)
+            val targetSteerYaw = (-vx * 0.26f).coerceIn(-MAX_LANE_STEER_RAD, MAX_LANE_STEER_RAD)
+            anim.steerYaw += (targetSteerYaw - anim.steerYaw) * (dt * 10f).coerceAtMost(1f)
+            if (!r.wrecked) {
+                anim.wasWrecked = false
+                anim.spinAngle = 0f
+            } else {
+                anim.spinAngle = r.wreckSpin
+                anim.smokeCooldown -= dt
+                if (anim.smokeCooldown <= 0f) {
+                    anim.smokeCooldown = 0.06f
+                    val wx = sampleRoadX(dz) + r.x * GameConstants.ROAD_HALF_WIDTH
+                    val wy = sampleRoadY(dz) + 0.72f
+                    spawnSmokePuff(wx, wy, -dz, 0.52f, 0.85f, 0.86f, 0.90f)
+                }
+            }
+        }
     }
 
     private fun spawnSmokePuff(x: Float, y: Float, z: Float, size: Float, r: Float, g: Float, b: Float) {
@@ -1105,12 +1245,13 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val pYaw = if (state.wreckSlowMo) {
             Math.toRadians(state.crashSpin.toDouble()).toFloat()
         } else {
-            sampleRoadYaw(0f) * 0.2f - state.playerLean * 0.08f
+            sampleRoadYaw(0f) * 0.22f + state.playerYawDeg * DEG_TO_RAD
         }
         buildSedanModelMatrix(state.playerX * GameConstants.ROAD_HALF_WIDTH, playerSquat + state.playerY, 0f, pYaw, playerRoll, playerPitch)
         GlMath.multiply(mvpMat, lightVPMat, modelMat)
         GLES30.glUniformMatrix4fv(uDepthLightMVP, 1, false, mvpMat, 0)
         pMesh.bodyPaint.draw()
+        pMesh.roofPaint?.draw()
         if (pBike.carKind == TrafficKind.HEAVY_TRUCK) {
             pMesh.trim.draw()
         }
@@ -1131,6 +1272,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GlMath.multiply(mvpMat, lightVPMat, modelMat)
             GLES30.glUniformMatrix4fv(uDepthLightMVP, 1, false, mvpMat, 0)
             mesh.bodyPaint.draw()
+            mesh.roofPaint?.draw()
             if (car.kind == TrafficKind.HEAVY_TRUCK) {
                 mesh.trim.draw()
             }
@@ -1151,6 +1293,30 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GlMath.multiply(mvpMat, lightVPMat, modelMat)
             GLES30.glUniformMatrix4fv(uDepthLightMVP, 1, false, mvpMat, 0)
             sedan.bodyPaint.draw()
+            sedan.roofPaint?.draw()
+        }
+
+        // Independent racing rival cars casting PCF shadows
+        val rivals = state.rivals
+        for (i in rivals.indices) {
+            val r = rivals[i]
+            if (r.isCop) continue
+            val dz = r.z - state.playerZ
+            if (dz < -14f || dz > 58f) continue
+            val anim = getCarAnim(r.id, r.x, r.speed)
+            val wx = sampleRoadX(dz) + r.x * GameConstants.ROAD_HALF_WIDTH
+            val wy = sampleRoadY(dz)
+            val yaw = computeTrafficCarYawRad(sampleRoadYaw(dz), anim.steerYaw, false, r.wrecked, anim.spinAngle)
+            val rMesh = when (r.id % 3) {
+                0 -> meshForKind(TrafficKind.SEDAN)
+                1 -> meshForKind(TrafficKind.SPORTS)
+                else -> meshForKind(TrafficKind.MUSCLE)
+            }
+            buildSedanModelMatrix(wx, wy, -dz, yaw, anim.bodyRoll, 0f)
+            GlMath.multiply(mvpMat, lightVPMat, modelMat)
+            GLES30.glUniformMatrix4fv(uDepthLightMVP, 1, false, mvpMat, 0)
+            rMesh.bodyPaint.draw()
+            rMesh.roofPaint?.draw()
         }
 
         val ex = state.signalTrap.exitObjective
@@ -1167,13 +1333,14 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             val ry = sampleRoadY(bz)
             val yaw = sampleRoadYaw(bz)
             val extraExit = RoadGeometry.exitExtraWidthAt(ex, state.playerZ, bz)
-            for (side in -1..1 step 2) {
-                val bx = if (side == exitBarrierSide && extraExit > 0.05f) {
-                    if (extraExit < 1.35f) continue
-                    rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraExit)
-                } else {
-                    rx + side * GameConstants.BARRIER_CENTER_OFFSET
-                }
+            // Left-side barrier only — right side stays clean open grassy shoulder with delineator posts
+            val side = -1
+            val bx = if (side == exitBarrierSide && extraExit > 0.05f) {
+                if (extraExit >= 1.35f) rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraExit) else null
+            } else {
+                rx + side * GameConstants.BARRIER_CENTER_OFFSET
+            }
+            if (bx != null) {
                 barrierShadowBatch.push(bx, ry, -bz, 1f, yaw, 1f, 1f, 1f)
             }
             bz += barrierSpacing
@@ -1280,27 +1447,31 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             sunDir[0] = -0.46f; sunDir[1] = 0.48f; sunDir[2] = -0.74f
             biomeFoliageTint[0] = 0.68f; biomeFoliageTint[1] = 0.86f; biomeFoliageTint[2] = 0.82f
         } else {
-            // Clear golden hour / coastal / alpine sunlight adapted to track's sky & ground mood
-            biomeSkyAmb[0] = 0.32f + b.skyMid.red * 0.30f
-            biomeSkyAmb[1] = 0.30f + b.skyMid.green * 0.30f
-            biomeSkyAmb[2] = 0.44f + b.skyMid.blue * 0.30f
-            biomeGroundAmb[0] = 0.18f + b.groundA.red * 0.26f
-            biomeGroundAmb[1] = 0.16f + b.groundA.green * 0.24f
-            biomeGroundAmb[2] = 0.14f + b.groundA.blue * 0.20f
-            biomeFogDensity = 0.0036f
-            sunDir[0] = -0.66f; sunDir[1] = 0.30f; sunDir[2] = -0.69f
-            biomeFoliageTint[0] = 0.72f + b.groundA.red * 0.68f
-            biomeFoliageTint[1] = 0.66f + b.groundA.green * 0.72f
-            biomeFoliageTint[2] = 0.56f + b.groundA.blue * 0.68f
+            // Cinema sunlit coastal diorama daylight: warmer golden key vs cool slate-blue cast shadows right-rear
+            biomeSkyTop[0] = 0.40f; biomeSkyTop[1] = 0.65f; biomeSkyTop[2] = 0.88f
+            biomeSkyHorizon[0] = 0.88f; biomeSkyHorizon[1] = 0.90f; biomeSkyHorizon[2] = 0.92f
+            biomeSunColor[0] = 1.0f; biomeSunColor[1] = 0.94f; biomeSunColor[2] = 0.84f
+            biomeSkyAmb[0] = 0.46f; biomeSkyAmb[1] = 0.60f; biomeSkyAmb[2] = 0.80f
+            biomeGroundAmb[0] = 0.34f; biomeGroundAmb[1] = 0.39f; biomeGroundAmb[2] = 0.38f
+            biomeFogColor[0] = 0.80f; biomeFogColor[1] = 0.85f; biomeFogColor[2] = 0.90f
+            biomeFogDensity = 0.0018f
+            sunDir[0] = -0.68f; sunDir[1] = 0.58f; sunDir[2] = -0.44f
+            biomeFoliageTint[0] = 0.84f; biomeFoliageTint[1] = 0.95f; biomeFoliageTint[2] = 0.68f
         }
 
         // Compute normalized tint multipliers so existing vertex colors shift smoothly into each track's biome
-        biomeHillTint[0] = (0.58f + b.groundA.red * 1.15f).coerceIn(0.28f, 1.45f)
-        biomeHillTint[1] = (0.56f + b.groundA.green * 1.15f).coerceIn(0.28f, 1.45f)
-        biomeHillTint[2] = (0.56f + b.groundA.blue * 1.15f).coerceIn(0.28f, 1.45f)
-        biomeRidgeTint[0] = (0.48f + b.mountainFar.red * 1.35f).coerceIn(0.24f, 1.45f)
-        biomeRidgeTint[1] = (0.48f + b.mountainFar.green * 1.35f).coerceIn(0.24f, 1.45f)
-        biomeRidgeTint[2] = (0.52f + b.mountainFar.blue * 1.35f).coerceIn(0.24f, 1.45f)
+        val isCleanDay = !b.isNight && b.weather != RashWeather.SNOW && b.weather != RashWeather.DUST && b.weather != RashWeather.RAIN
+        if (isCleanDay) {
+            biomeHillTint[0] = 1.02f; biomeHillTint[1] = 1.04f; biomeHillTint[2] = 0.96f
+            biomeRidgeTint[0] = 0.72f; biomeRidgeTint[1] = 0.82f; biomeRidgeTint[2] = 0.88f
+        } else {
+            biomeHillTint[0] = (0.58f + b.groundA.red * 1.15f).coerceIn(0.28f, 1.45f)
+            biomeHillTint[1] = (0.56f + b.groundA.green * 1.15f).coerceIn(0.28f, 1.45f)
+            biomeHillTint[2] = (0.56f + b.groundA.blue * 1.15f).coerceIn(0.28f, 1.45f)
+            biomeRidgeTint[0] = (0.48f + b.mountainFar.red * 1.35f).coerceIn(0.24f, 1.45f)
+            biomeRidgeTint[1] = (0.48f + b.mountainFar.green * 1.35f).coerceIn(0.24f, 1.45f)
+            biomeRidgeTint[2] = (0.52f + b.mountainFar.blue * 1.35f).coerceIn(0.24f, 1.45f)
+        }
     }
 
     private fun renderSkyDome() {
@@ -1343,6 +1514,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform3f(uPbrFogColor, biomeFogColor[0], biomeFogColor[1], biomeFogColor[2])
         GLES30.glUniform1f(uPbrFogDensity, biomeFogDensity)
         GLES30.glUniform1f(uPbrUsePackedRough, 0f)
+        GLES30.glUniform1f(uPbrAlpha, 1f)
+        GLES30.glUniform1f(uPbrTime, elapsedSec)
+        GLES30.glUniform1f(uPbrWetRoad, if (biomeIsWet) 1f else 0f)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowTex)
@@ -1355,11 +1529,11 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1i(uPbrEnvMap, 2)
         GLES30.glUniform1i(uPbrAlbedoTex, 0)
 
-        // 1) Curved Asphalt Highway Ribbon + 5th Exit Deceleration Lane (wet/night tracks boost mirror sheen!)
+        // 1) Curved Asphalt Highway Ribbon + 5th Exit Deceleration Lane (clean silky matte slate unless wet/night)
         GlMath.identity(modelMat)
-        val roadGloss = if (biomeIsWet) 0.56f else if (biomeIsNight) 0.42f else 0.24f
-        val roadEnv = if (biomeIsWet) 0.58f else if (biomeIsNight) 0.44f else 0.28f
-        setMaterial(useTint = false, metalness = 0.06f, roughness = if (biomeIsWet) 0.28f else 0.52f, clearcoat = roadGloss, ccRough = if (biomeIsWet) 0.14f else 0.34f, env = roadEnv, useTex = true)
+        val roadGloss = if (biomeIsWet) 0.56f else if (biomeIsNight) 0.36f else 0.02f
+        val roadEnv = if (biomeIsWet) 0.58f else if (biomeIsNight) 0.40f else 0.04f
+        setMaterial(useTint = false, metalness = 0.01f, roughness = if (biomeIsWet) 0.28f else 0.88f, clearcoat = roadGloss, ccRough = if (biomeIsWet) 0.14f else 0.72f, env = roadEnv, useTex = true)
         GLES30.glUniform1f(uPbrUsePackedRough, 1f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, asphaltTex)
@@ -1404,13 +1578,14 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             val yaw = sampleRoadYaw(bz)
             val extraExit = RoadGeometry.exitExtraWidthAt(ex, state.playerZ, bz)
             val extraFork = RoadGeometry.forkSplitOffsetAt(activeFork, state.playerZ, bz)
-            for (side in -1..1 step 2) {
-                val bx = if (side == exitBarrierSide && extraExit > 0.05f) {
-                    if (extraExit < 1.35f) continue
-                    rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraExit + extraFork)
-                } else {
-                    rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraFork)
-                }
+            // Left-side barrier wall only — right side stays clean open grassy shoulder with white delineator posts!
+            val side = -1
+            val bx = if (side == exitBarrierSide && extraExit > 0.05f) {
+                if (extraExit >= 1.35f) rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraExit + extraFork) else null
+            } else {
+                rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraFork)
+            }
+            if (bx != null) {
                 barrierBatch.push(bx, ry, -bz, 1f, yaw, 1f, 1f, 1f)
             }
             bz += barrierSpacing
@@ -1467,6 +1642,36 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             }
         }
 
+        // Crisp white roadside delineator bollard posts with black caps + sparse grass tufts
+        val postSpacing = 12f
+        val firstPostIdx = ((state.playerZ - 6f) / postSpacing).toInt()
+        delineatorBatch.reset()
+        tuftBatch.reset()
+        for (k in 0..16) {
+            val pIdx = firstPostIdx + k
+            val dz = pIdx * postSpacing - state.playerZ
+            if (dz < -8f || dz > 195f) continue
+            val rx = sampleRoadX(dz)
+            val ry = sampleRoadY(dz)
+            val pYaw = sampleRoadYaw(dz)
+            val extraExit = RoadGeometry.exitExtraWidthAt(ex, state.playerZ, dz)
+            val extraFork = RoadGeometry.forkSplitOffsetAt(activeFork, state.playerZ, dz)
+            val postRightX = rx + GameConstants.ROAD_HALF_WIDTH + GameConstants.SHOULDER_WIDTH + 0.55f + (if (exitBarrierSide > 0) extraExit else 0f) + extraFork
+            if (exitBarrierSide <= 0 || extraExit < 0.2f) {
+                delineatorBatch.push(postRightX, ry, -dz, 1.0f, pYaw, 1f, 1f, 1f)
+            }
+            for (tSide in -1..1 step 2) {
+                val th = ((pIdx * 2654435761L).toInt() xor (tSide * 97)) and 0x7FFF
+                val tLat = GameConstants.BARRIER_CENTER_OFFSET + 1.8f + (th % 95) * 0.14f
+                val tZ = dz + ((th % 11) - 5) * 0.9f
+                if (tZ in -8f..170f) {
+                    val tY = ry + (tLat - GameConstants.ROAD_HALF_WIDTH) * 0.055f
+                    val tScale = 0.72f + (th % 40) * 0.014f
+                    tuftBatch.push(rx + tSide * tLat, tY, -tZ, tScale, (th % 360) * DEG_TO_RAD, biomeFoliageTint[0], biomeFoliageTint[1], biomeFoliageTint[2])
+                }
+            }
+        }
+
         if (pbrInstProg != 0) {
             GLES30.glUseProgram(pbrInstProg)
             GLES30.glUniformMatrix4fv(uPbrInstViewProj, 1, false, viewProjMat, 0)
@@ -1485,6 +1690,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform1i(uPbrInstShadowMap, 1)
             GLES30.glUniform1f(uPbrInstShadowsEnabled, shadowsFlag)
             GLES30.glUniform1i(uPbrInstEnvMap, 2)
+            GLES30.glUniform1f(uPbrInstAlpha, 1f)
+            GLES30.glUniform1f(uPbrInstTime, elapsedSec)
+            GLES30.glUniform1f(uPbrInstWetRoad, if (biomeIsWet) 1f else 0f)
 
             // Barriers
             GLES30.glUniform1f(uPbrInstMetalness, 0.02f)
@@ -1495,14 +1703,23 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform1f(uPbrInstAmbientBoost, 1.0f)
             barrierBatch.uploadAndDraw()
 
-            // Backlit golden-rim Pine Forest
+            // Crisp roadside delineator bollard posts
+            GLES30.glUniform1f(uPbrInstRoughness, 0.68f)
+            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.05f)
+            delineatorBatch.uploadAndDraw()
+
+            // Sparse sage-olive grass tufts
             GLES30.glUniform1f(uPbrInstRoughness, 0.92f)
             GLES30.glUniform1f(uPbrInstEnvStrength, 0f)
-            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.85f)
+            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.25f)
+            tuftBatch.uploadAndDraw()
+
+            // Clean sunlit evergreen pine forest
+            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.55f)
             pineBatch.uploadAndDraw()
 
             // Roadside Shrub Clusters
-            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.55f)
+            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.40f)
             shrubBatch.uploadAndDraw()
 
             // Restore standard PBR program for vehicles, gantries, pickups & particles
@@ -1836,6 +2053,43 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             )
         }
 
+        // 6c) Independent 3D Racing Rivals (unique vintage-motorsport colors & sculpted silhouettes!)
+        val rivalsMain = state.rivals
+        for (i in rivalsMain.indices) {
+            val r = rivalsMain[i]
+            if (r.isCop) continue
+            if (r.branch != RouteBranch.MAIN && r.branch != state.activeBranch) continue
+            val dz = r.z - state.playerZ
+            if (dz < -16f || dz > 225f) continue
+            val anim = getCarAnim(r.id, r.x, r.speed)
+            val wx = sampleRoadX(dz) + r.x * GameConstants.ROAD_HALF_WIDTH
+            val wy = sampleRoadY(dz)
+            val yaw = computeTrafficCarYawRad(sampleRoadYaw(dz), anim.steerYaw, false, r.wrecked, anim.spinAngle)
+            val rMesh = when (r.id % 3) {
+                0 -> meshForKind(TrafficKind.SEDAN)
+                1 -> meshForKind(TrafficKind.SPORTS)
+                else -> meshForKind(TrafficKind.MUSCLE)
+            }
+            drawSculptedVehicle(
+                mesh = rMesh,
+                x = wx,
+                y = wy,
+                z = -dz,
+                yaw = yaw,
+                roll = anim.bodyRoll,
+                pitch = 0f,
+                squat = 0f,
+                wheelRot = anim.wheelRot,
+                r = r.bikeColor.red,
+                g = r.bikeColor.green,
+                b = r.bikeColor.blue,
+                isBraking = false,
+                signalLeft = false,
+                signalRight = false,
+                headlightsOn = biomeIsNight || biomeIsWet
+            )
+        }
+
         // 7) Player's ACTUAL Equipped 3D Car (mesh, clearcoat paint, GT wing, Police/Taxi livery, brake/signal lights & Nitro flames!)
         val playerBike: RashBikeSpec = RashCatalog.bikeById(state.playerBikeId)
         val playerMesh = meshForKind(playerBike.carKind)
@@ -1845,7 +2099,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val playerYaw = if (state.wreckSlowMo) {
             Math.toRadians(state.crashSpin.toDouble()).toFloat()
         } else {
-            sampleRoadYaw(0f) * 0.2f - state.playerLean * 0.08f
+            sampleRoadYaw(0f) * 0.22f + state.playerYawDeg * DEG_TO_RAD
         }
         val pxWorld = state.playerX * GameConstants.ROAD_HALF_WIDTH
         val pCarY = playerSquat + state.playerY
@@ -1995,13 +2249,15 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private fun drawSculptedSedan(
         x: Float, y: Float, z: Float, yaw: Float, roll: Float, pitch: Float, squat: Float, wheelRot: Float,
         r: Float, g: Float, b: Float,
-        isBraking: Boolean, signalLeft: Boolean, signalRight: Boolean, headlightsOn: Boolean
+        isBraking: Boolean, signalLeft: Boolean, signalRight: Boolean, headlightsOn: Boolean,
+        drawTwoToneRoof: Boolean = true
     ) {
         drawSculptedVehicle(
             mesh = sedan,
             x = x, y = y, z = z, yaw = yaw, roll = roll, pitch = pitch, squat = squat, wheelRot = wheelRot,
             r = r, g = g, b = b,
-            isBraking = isBraking, signalLeft = signalLeft, signalRight = signalRight, headlightsOn = headlightsOn
+            isBraking = isBraking, signalLeft = signalLeft, signalRight = signalRight, headlightsOn = headlightsOn,
+            drawTwoToneRoof = drawTwoToneRoof
         )
     }
 
@@ -2009,45 +2265,85 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         mesh: SedanMeshSet,
         x: Float, y: Float, z: Float, yaw: Float, roll: Float, pitch: Float, squat: Float, wheelRot: Float,
         r: Float, g: Float, b: Float,
-        isBraking: Boolean, signalLeft: Boolean, signalRight: Boolean, headlightsOn: Boolean
+        isBraking: Boolean, signalLeft: Boolean, signalRight: Boolean, headlightsOn: Boolean,
+        drawTwoToneRoof: Boolean = true
     ) {
         buildSedanModelMatrix(x, y + squat, z, yaw, roll, pitch)
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
+        GLES30.glUniform1f(uPbrAlpha, 1f)
 
-        // Glossy Clearcoat Paint
-        setMaterial(useTint = true, metalness = 0.15f, roughness = 0.18f, clearcoat = 1.0f, ccRough = 0.08f, env = 0.64f, useTex = false)
+        // Clean satin miniature die-cast lacquer body paint (sharp form shading, subtle daylight sheen)
+        setMaterial(useTint = true, metalness = 0.08f, roughness = 0.30f, clearcoat = 0.58f, ccRough = 0.18f, env = 0.30f, useTex = false)
         GLES30.glUniform3f(uPbrTint, r, g, b)
         mesh.bodyPaint.draw()
 
-        // Tinted glossy windshields + windows
-        setMaterial(useTint = false, metalness = 0.35f, roughness = 0.08f, clearcoat = 1.0f, ccRough = 0.04f, env = 0.95f, useTex = false)
-        mesh.glass.draw()
+        // Signature two-tone ivory-cream overhanging roof cap (useTint = false so cream stays crisp!)
+        if (mesh.roofPaint != null) {
+            if (drawTwoToneRoof) {
+                setMaterial(useTint = false, metalness = 0.04f, roughness = 0.36f, clearcoat = 0.42f, ccRough = 0.24f, env = 0.20f, useTex = false)
+            } else {
+                // Keep police interceptor roof matched to crisp cruiser white body
+                setMaterial(useTint = true, metalness = 0.08f, roughness = 0.30f, clearcoat = 0.58f, ccRough = 0.18f, env = 0.30f, useTex = false)
+                GLES30.glUniform3f(uPbrTint, r, g, b)
+            }
+            mesh.roofPaint.draw()
+        }
 
-        // Chrome bumpers, trim, side mirrors, grille, wheel wells, cargo bay
-        setMaterial(useTint = false, metalness = 0.42f, roughness = 0.30f, clearcoat = 0.35f, ccRough = 0.22f, env = 0.48f, useTex = false)
+        // Opaque warm cognac-brown miniature cabin interior (seats, headrests, dash, dark floor tub)
+        if (mesh.interior != null) {
+            setMaterial(useTint = false, metalness = 0.0f, roughness = 0.84f, clearcoat = 0.0f, ccRough = 0.8f, env = 0.04f, useTex = false)
+            mesh.interior.draw()
+        }
+
+        // Chrome bumpers, stalks, wing mirrors, grille, overriders, plate backing & wheel wells
+        setMaterial(useTint = false, metalness = 0.62f, roughness = 0.24f, clearcoat = 0.40f, ccRough = 0.16f, env = 0.58f, useTex = false)
         mesh.trim.draw()
 
+        // Real UV-mapped black California license plate ("CAL 009")
+        if (mesh.plateQuad != null && plateTex != 0) {
+            setMaterial(useTint = false, metalness = 0.05f, roughness = 0.52f, clearcoat = 0.12f, ccRough = 0.40f, env = 0.08f, useTex = true)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, plateTex)
+            mesh.plateQuad.draw()
+            GLES30.glUniform1f(uPbrUseTex, 0f)
+        }
+
         // Recessed Ruby Taillights / Brake Lights
-        val brakeGlow = if (isBraking) 6.4f else 0.65f
-        setMaterial(useTint = false, metalness = 0.1f, roughness = 0.15f, clearcoat = 0.8f, ccRough = 0.1f, env = 0.2f, useTex = false)
-        GLES30.glUniform3f(uPbrEmissive, brakeGlow, if (isBraking) 0.26f else 0.04f, 0.04f)
+        val brakeGlow = if (isBraking) 6.2f else 0.72f
+        setMaterial(useTint = false, metalness = 0.1f, roughness = 0.16f, clearcoat = 0.75f, ccRough = 0.12f, env = 0.18f, useTex = false)
+        GLES30.glUniform3f(uPbrEmissive, brakeGlow, if (isBraking) 0.24f else 0.05f, 0.04f)
         mesh.tailLeft.draw()
         mesh.tailRight.draw()
 
-        // Recessed Amber Turn Signal Lenses
-        val sigPulse = 5.6f + 1.35f * sin(elapsedSec * 18f)
-        GLES30.glUniform3f(uPbrEmissive, if (signalLeft) sigPulse else 0.08f, if (signalLeft) sigPulse * 0.48f else 0.04f, 0.02f)
+        // Recessed Amber Turn Signal Lenses (top stacked rear corners + front amber markers)
+        val sigPulse = 5.4f + 1.25f * sin(elapsedSec * 18f)
+        GLES30.glUniform3f(uPbrEmissive, if (signalLeft) sigPulse else 0.18f, if (signalLeft) sigPulse * 0.48f else 0.10f, 0.02f)
         mesh.signalLeft.draw()
-        GLES30.glUniform3f(uPbrEmissive, if (signalRight) sigPulse else 0.08f, if (signalRight) sigPulse * 0.48f else 0.04f, 0.02f)
+        GLES30.glUniform3f(uPbrEmissive, if (signalRight) sigPulse else 0.18f, if (signalRight) sigPulse * 0.48f else 0.10f, 0.02f)
         mesh.signalRight.draw()
 
         // Dual Front Headlights
-        GLES30.glUniform3f(uPbrEmissive, if (headlightsOn) 3.4f else 0.45f, if (headlightsOn) 3.0f else 0.40f, if (headlightsOn) 2.2f else 0.30f)
+        GLES30.glUniform3f(uPbrEmissive, if (headlightsOn) 3.2f else 0.55f, if (headlightsOn) 2.9f else 0.50f, if (headlightsOn) 2.2f else 0.38f)
         mesh.headlights.draw()
         GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
 
+        // Deep dark blue-slate tinted glass (crisp subtle reflection, never milky cyan washout)
+        setMaterial(useTint = false, metalness = 0.08f, roughness = 0.14f, clearcoat = 0.32f, ccRough = 0.12f, env = 0.22f, useTex = false)
+        if (mesh.interior != null) {
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            GLES30.glDepthMask(false)
+            GLES30.glUniform1f(uPbrAlpha, 0.62f)
+            mesh.glass.draw()
+            GLES30.glUniform1f(uPbrAlpha, 1f)
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
+        } else {
+            mesh.glass.draw()
+        }
+
         // 4 Rotating 3D Wheels (plus dual rear tandem axle for Heavy Box Trucks!) with zero array allocations
-        setMaterial(useTint = false, metalness = 0.25f, roughness = 0.55f, clearcoat = 0f, ccRough = 0.6f, env = 0.20f, useTex = false)
+        setMaterial(useTint = false, metalness = 0.22f, roughness = 0.56f, clearcoat = 0f, ccRough = 0.6f, env = 0.18f, useTex = false)
         val wx = mesh.wheelTrackX
         val wy = mesh.wheelRadius
         drawWheelPair(mesh, wx, wy, mesh.frontAxleZ, wheelRot)
@@ -2090,11 +2386,12 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         x: Float, y: Float, z: Float, yaw: Float, roll: Float, wheelRot: Float,
         isBraking: Boolean, redHot: Boolean, blueHot: Boolean, pitch: Float = 0f
     ) {
-        // White police body shell + wheels + glass + tail/headlights
+        // White police body shell + wheels + glass + tail/headlights (solid white roof)
         drawSculptedSedan(
             x = x, y = y, z = z, yaw = yaw, roll = roll, pitch = pitch, squat = 0f, wheelRot = wheelRot,
             r = 0.95f, g = 0.96f, b = 0.98f,
-            isBraking = isBraking, signalLeft = false, signalRight = false, headlightsOn = true
+            isBraking = isBraking, signalLeft = false, signalRight = false, headlightsOn = true,
+            drawTwoToneRoof = false
         )
         // Re-apply base cruiser transform for livery, PIT push-bumper & roof lightbar pods
         buildSedanModelMatrix(x, y, z, yaw, roll, pitch)
@@ -2138,21 +2435,22 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glDepthMask(false)
 
-        // 1) Soft Grounded Ambient-Occlusion Contact Shadows under EVERY car (alpha blend)
+        // 1) Soft tight ambient-occlusion contact shadows under cars (subtle so directional blue cast shadows stay razor sharp!)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, contactShadowTex)
         GLES30.glBindVertexArray(unitQuadVao)
-        GLES30.glUniform4f(uSpriteColor, 1f, 1f, 1f, 0.94f)
+        GLES30.glUniform4f(uSpriteColor, 0.14f, 0.22f, 0.34f, 0.38f)
 
         val pBikeShadow = RashCatalog.bikeById(state.playerBikeId)
         val pMeshShadow = meshForKind(pBikeShadow.carKind)
-        val shadowScale = (1f + state.playerY * 0.18f).coerceAtMost(1.8f)
+        val shadowScale = (0.80f * (1f + state.playerY * 0.15f)).coerceAtMost(1.4f)
         drawContactShadow(
             state.playerX * GameConstants.ROAD_HALF_WIDTH,
             0.02f,
             0f,
-            sampleRoadYaw(0f) * 0.2f - state.playerLean * 0.08f,
+            if (state.wreckSlowMo) Math.toRadians(state.crashSpin.toDouble()).toFloat()
+            else sampleRoadYaw(0f) * 0.22f + state.playerYawDeg * DEG_TO_RAD,
             pMeshShadow.shadowW * shadowScale,
             pMeshShadow.shadowL * shadowScale
         )
@@ -2168,8 +2466,28 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 sampleRoadY(dz) + 0.02f,
                 -dz,
                 computeTrafficCarYawRad(sampleRoadYaw(dz), anim.steerYaw, car.oncoming, isWrecked, anim.spinAngle),
-                mesh.shadowW,
-                mesh.shadowL
+                mesh.shadowW * 0.80f,
+                mesh.shadowL * 0.80f
+            )
+        }
+        for (i in state.rivals.indices) {
+            val r = state.rivals[i]
+            if (r.isCop) continue
+            val dz = r.z - state.playerZ
+            if (dz < -16f || dz > 140f) continue
+            val anim = getCarAnim(r.id, r.x, r.speed)
+            val rMesh = when (r.id % 3) {
+                0 -> meshForKind(TrafficKind.SEDAN)
+                1 -> meshForKind(TrafficKind.SPORTS)
+                else -> meshForKind(TrafficKind.MUSCLE)
+            }
+            drawContactShadow(
+                sampleRoadX(dz) + r.x * GameConstants.ROAD_HALF_WIDTH,
+                sampleRoadY(dz) + 0.02f,
+                -dz,
+                computeTrafficCarYawRad(sampleRoadYaw(dz), anim.steerYaw, false, r.wrecked, anim.spinAngle),
+                rMesh.shadowW * 0.80f,
+                rMesh.shadowL * 0.80f
             )
         }
         for (i in state.policeUnits.indices) {
@@ -2182,12 +2500,14 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 sampleRoadX(dz) + cop.x * GameConstants.ROAD_HALF_WIDTH,
                 sampleRoadY(dz) + 0.02f,
                 -dz,
-                computeTrafficCarYawRad(sampleRoadYaw(dz), anim.steerYaw, false, isWrecked, anim.spinAngle)
+                computeTrafficCarYawRad(sampleRoadYaw(dz), anim.steerYaw, false, isWrecked, anim.spinAngle),
+                sedan.shadowW * 0.80f,
+                sedan.shadowL * 0.80f
             )
         }
 
-        // Crisp ground shadows underneath pine trees & shrubs so foliage stays anchored on the hillsides
-        GLES30.glUniform4f(uSpriteColor, 1f, 1f, 1f, 0.72f)
+        // Crisp subtle ground shadows underneath pine trees & shrubs
+        GLES30.glUniform4f(uSpriteColor, 0.24f, 0.34f, 0.28f, 0.34f)
         val treeSpacing = 12f
         val firstTreeIdx = ((state.playerZ - 8f) / treeSpacing).toInt()
         for (k in 0..10) {
@@ -2322,6 +2642,35 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             drawBloomSprite(px - 0.56f, playerSquat + state.playerY + 0.30f, 2.38f, fSize)
             drawBloomSprite(px + 0.56f, playerSquat + state.playerY + 0.30f, 2.38f, fSize)
         }
+        // Aerodynamic slipstream wind streaks at high speeds or under Nitro
+        if ((state.playerSpeed > 88f || state.isNitroActive) && !state.wreckSlowMo) {
+            GLES30.glBindVertexArray(unitQuadVao)
+            val ribbonLen = if (state.isNitroActive) 9.6f else 5.8f
+            val sAlpha = if (state.isNitroActive) 0.55f else ((state.playerSpeed - 88f) / 75f * 0.35f).coerceIn(0f, 0.38f)
+            val rC = if (state.isNitroActive) 0.28f else 0.82f
+            val gC = if (state.isNitroActive) 0.88f else 0.94f
+            val bC = 1.0f
+            drawAsphaltGlowOval(px - 0.70f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
+            drawAsphaltGlowOval(px + 0.70f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
+            GLES30.glBindVertexArray(billboardVao)
+        }
+        // Lateral tire drift skid marks
+        if ((state.isDrifting || (state.isBraking && state.playerSpeed > 45f)) && !state.wreckSlowMo) {
+            GLES30.glBindVertexArray(unitQuadVao)
+            val skidCol = if (state.isNitroActive) 0.85f else 0.30f
+            drawAsphaltGlowOval(px - 0.65f, 0.03f, 1.4f, 0.24f, 2.8f, skidCol, skidCol, skidCol, 0.35f)
+            drawAsphaltGlowOval(px + 0.65f, 0.03f, 1.4f, 0.24f, 2.8f, skidCol, skidCol, skidCol, 0.35f)
+            GLES30.glBindVertexArray(billboardVao)
+        }
+        // Barrier spark burst when scraping guardrail
+        if (state.isScrapingRail && !state.wreckSlowMo) {
+            val sparkSide = if (state.playerX < 0f) -1.15f else 1.15f
+            val sparkY = 0.55f + playerSquat + state.playerY
+            val spkPulse = 0.75f + 0.25f * sin(elapsedSec * 50f)
+            GLES30.glUniform4f(uSpriteColor, 1.0f, 0.82f * spkPulse, 0.24f * spkPulse, 0.95f)
+            drawBloomSprite(px + sparkSide, sparkY, 0.2f, 1.45f)
+            drawBloomSprite(px + sparkSide * 1.05f, sparkY + 0.12f, 0.6f, 0.95f)
+        }
         for (i in state.policeUnits.indices) {
             val cop = state.policeUnits[i]
             if (cop.state == PolicePursuitState.WRECKED) continue
@@ -2434,8 +2783,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
 
     companion object {
         private const val DEG_TO_RAD = (PI / 180.0).toFloat()
-        // Max +/-12 degrees lane-change steering yaw in radians
-        internal const val MAX_LANE_STEER_RAD = 0.20943952f
+        // Max +/-16 degrees lane-change steering yaw in radians
+        internal const val MAX_LANE_STEER_RAD = 0.27925268f
         internal const val MAX_ROAD_TANGENT_YAW_RAD = 0.42f
 
         /**

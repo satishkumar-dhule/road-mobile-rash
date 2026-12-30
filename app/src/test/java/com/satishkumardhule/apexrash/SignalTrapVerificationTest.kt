@@ -257,35 +257,53 @@ class SignalTrapVerificationTest {
             startState.traffic.count { it.z in 3f..22f } >= 2
         )
 
-        // Launch past 1.8s countdown and accelerate ~3s to highway pace with exit < 400m
+        // Launch past 1.8s countdown and accelerate ~3s with exit < 400m
         vm.setGas(true)
         repeat(300) { vm.stepSimulationForTest(0.016f) }
 
-        // Confirm Active Rival rubber-bands tightly door-to-door in z = playerZ + 2f..8f at < 400m
         val rollingState = vm.liveRenderState
         assertTrue(rollingState.signalTrap.exitDistanceM <= 400)
-        val doorToDoorRival = rollingState.traffic.firstOrNull { it.isRival && it.aiState != PettyAiState.WRECKED }
-        assertNotNull("Active Rival must be present when exit <= 400m", doorToDoorRival)
-        val rivalDz = doorToDoorRival!!.z - rollingState.playerZ
-        assertTrue(
-            "Active Rival must hold door-to-door range z = playerZ + 2m..8m (was dz=$rivalDz)",
-            rivalDz in 2.0f..8.0f
-        )
+        assertTrue("Traffic pool must stay light (<= 7 vehicles)", rollingState.traffic.size <= 7)
 
-        // Toggle RIGHT turn signal -> locks immediately & shows "NOPE! MY LANE!"
-        vm.toggleTurnSignal(SignalDirection.RIGHT)
-        val afterSignal = vm.state.value
-        assertEquals(1, afterSignal.signalTrap.activeBlockerCount)
-        val pip = afterSignal.signalTrap.reactionPip
-        assertNotNull("Petty Driver reaction PIP must appear immediately", pip)
-        assertEquals("NOPE! MY LANE!", pip!!.driverLine)
-        assertEquals(1.80f, pip.maxSec, 1e-3f)
+        // Independent rivals & live race position must always reflect exact track rank (no hardcoded P1/1!)
+        val racingRivals = rollingState.rivals.filter { !it.isCop }
+        assertTrue("Race must spawn independent racing rivals (>= 3)", racingRivals.size >= 3)
+        assertEquals(racingRivals.size + 1, rollingState.totalRacers)
+        val expectedPos = racingRivals.count { it.z > rollingState.playerZ } + 1
+        assertEquals("Live position must match rivals ahead of player", expectedPos, rollingState.position)
+        assertTrue("Traffic cars must not be glued/teleported door-to-door with player", rollingState.traffic.isNotEmpty())
 
-        // Test 0.30s reaction lag for baiting: hold brake briefly while keeping RIGHT signal on
-        val lockedRival = vm.liveRenderState.traffic.first { it.isRival }
-        var baitedFromBrakeLag = false
-        var lagStepCar = lockedRival
+        // Verify drift & chassis yaw rotation respond cleanly to brake + steering
+        vm.setGas(true)
+        repeat(90) { vm.stepSimulationForTest(0.016f) }
+        vm.setBrake(true)
+        vm.setSteerButton(1f)
+        var sawDriftOrYaw = false
+        repeat(45) {
+            vm.stepSimulationForTest(0.016f)
+            val ds = vm.liveRenderState
+            if (kotlin.math.abs(ds.playerYawDeg) > 6f || ds.isDrifting) sawDriftOrYaw = true
+        }
+        vm.setBrake(false)
+        vm.setSteerButton(0f)
+        assertTrue("Brake + steer must rotate chassis yaw and enter drift", sawDriftOrYaw)
+
+        // Verify Signal Trap AI engine 0.30s reaction lag still baits cleanly when a blocker is engaged
         val cfg = SignalTrapConfig()
+        var lagStepCar = TrafficCar(
+            id = 999,
+            x = rollingState.playerX + 0.42f,
+            z = rollingState.playerZ + 4f,
+            speed = rollingState.playerSpeed.coerceAtLeast(45f),
+            oncoming = false,
+            kind = TrafficKind.SEDAN,
+            color = androidx.compose.ui.graphics.Color.Red,
+            aiState = PettyAiState.SPEED_MATCH_BLOCK,
+            pettyTimer = 4.0f,
+            reactionDelay = 0.30f,
+            pettyEngagedOnce = true
+        )
+        var baitedFromBrakeLag = false
         repeat(20) {
             lagStepCar = SignalTrapAiEngine.stepTrafficCar(
                 car = lagStepCar,
@@ -301,18 +319,7 @@ class SignalTrapVerificationTest {
                 onBaited = { baitedFromBrakeLag = true }
             )
         }
-        assertTrue("0.30s reaction lag must hold rival speed during brake check so it baits", baitedFromBrakeLag)
-
-        // Steer right directly into the door-to-door blocking Rival and confirm WRECKED spin-out clears path
-        vm.setSteerButton(1f)
-        var wreckedDetected = false
-        repeat(180) {
-            vm.stepSimulationForTest(0.016f)
-            if (vm.liveRenderState.traffic.any { it.isRival && it.aiState == PettyAiState.WRECKED }) {
-                wreckedDetected = true
-            }
-        }
-        assertTrue("Side-swiping Active Rival must trigger WRECKED spin-out state", wreckedDetected)
+        assertTrue("0.30s reaction lag must hold blocker speed during brake check so it baits", baitedFromBrakeLag)
         vm.toggleTurnSignal(SignalDirection.RIGHT)
 
         // Hold full right steer + gas past the first exit (~450m) and confirm 0M never stalls

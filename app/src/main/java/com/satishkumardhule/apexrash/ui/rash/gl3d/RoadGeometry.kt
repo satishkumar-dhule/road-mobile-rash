@@ -295,33 +295,33 @@ object RoadGeometry {
                 }
             }
 
-            // Rolling sunlit Pixar-style warm olive/sage hillside terrain (smoothly shaded, zero stripes)
-            val hillPhase0 = (playerZ + i * sliceStepM) * 0.042f
-            val hillPhase1 = (playerZ + (i + 1) * sliceStepM) * 0.042f
-            val hL0 = 2.6f + sin(hillPhase0) * 2.1f + cos(hillPhase0 * 0.43f) * 1.6f
-            val hL1 = 2.6f + sin(hillPhase1) * 2.1f + cos(hillPhase1 * 0.43f) * 1.6f
-            val hR0 = 2.9f + cos(hillPhase0 * 0.85f) * 2.3f + sin(hillPhase0 * 0.37f) * 1.4f
-            val hR1 = 2.9f + cos(hillPhase1 * 0.85f) * 2.3f + sin(hillPhase1 * 0.37f) * 1.4f
-            val sunWarmL = (0.90f + (hL0 / 12f).coerceIn(-0.08f, 0.14f))
-            val sunWarmR = (0.94f + (hR0 / 12f).coerceIn(-0.08f, 0.14f))
+            // Rolling smooth velvety pastel sage-olive hillside grass
+            val hillPhase0 = (playerZ + i * sliceStepM) * 0.036f
+            val hillPhase1 = (playerZ + (i + 1) * sliceStepM) * 0.036f
+            val hL0 = 1.6f + sin(hillPhase0) * 1.25f + cos(hillPhase0 * 0.43f) * 0.9f
+            val hL1 = 1.6f + sin(hillPhase1) * 1.25f + cos(hillPhase1 * 0.43f) * 0.9f
+            val hR0 = 1.8f + cos(hillPhase0 * 0.85f) * 1.35f + sin(hillPhase0 * 0.37f) * 0.8f
+            val hR1 = 1.8f + cos(hillPhase1 * 0.85f) * 1.35f + sin(hillPhase1 * 0.37f) * 0.8f
+            val sunWarmL = (0.94f + (hL0 / 16f).coerceIn(-0.04f, 0.09f))
+            val sunWarmR = (0.96f + (hR0 / 16f).coerceIn(-0.04f, 0.09f))
 
             hPtr = writeQuad(
                 hillsBuf, hPtr,
-                x0 - 82f, y0 + hL0 + 6.5f, z0, 0f, 0f,
-                x0 - leftW0, y0 - 0.06f, z0, 1f, 0f,
-                x1 - leftW1, y1 - 0.06f, z1, 1f, 1f,
-                x1 - 82f, y1 + hL1 + 6.5f, z1, 0f, 1f,
-                0.18f, 0.98f, 0.04f,
-                0.38f * sunWarmL, 0.36f * sunWarmL, 0.22f * sunWarmL
+                x0 - 82f, y0 + hL0 + 3.6f, z0, 0f, 0f,
+                x0 - leftW0, y0 - 0.04f, z0, 1f, 0f,
+                x1 - leftW1, y1 - 0.04f, z1, 1f, 1f,
+                x1 - 82f, y1 + hL1 + 3.6f, z1, 0f, 1f,
+                0.10f, 0.99f, 0.02f,
+                0.62f * sunWarmL, 0.70f * sunWarmL, 0.44f * sunWarmL
             )
             hPtr = writeQuad(
                 hillsBuf, hPtr,
-                x0 + rightW0, y0 - 0.06f, z0, 0f, 0f,
-                x0 + 82f, y0 + hR0 + 6.5f, z0, 1f, 0f,
-                x1 + 82f, y1 + hR1 + 6.5f, z1, 1f, 1f,
-                x1 + rightW1, y1 - 0.06f, z1, 0f, 1f,
-                -0.18f, 0.98f, 0.04f,
-                0.34f * sunWarmR, 0.32f * sunWarmR, 0.24f * sunWarmR
+                x0 + rightW0, y0 - 0.04f, z0, 0f, 0f,
+                x0 + 82f, y0 + hR0 + 3.6f, z0, 1f, 0f,
+                x1 + 82f, y1 + hR1 + 3.6f, z1, 1f, 1f,
+                x1 + rightW1, y1 - 0.04f, z1, 0f, 1f,
+                -0.10f, 0.99f, 0.02f,
+                0.60f * sunWarmR, 0.68f * sunWarmR, 0.43f * sunWarmR
             )
         }
 

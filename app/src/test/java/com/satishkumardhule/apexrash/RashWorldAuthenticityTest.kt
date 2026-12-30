@@ -136,36 +136,27 @@ class RashWorldAuthenticityTest {
                     assertTrue("${track.name} (RHT) rivals must grid on right side", start.rivals.filter { !it.isCop }.all { it.x > 0f })
                 }
 
-                // Advance race simulation long enough for both oncoming and same-way traffic to spawn and verify every car's lane side
-                var sawOncoming = false
-                var sawSameWay = false
+                // Advance race simulation and verify one-way highway discipline & LHT/RHT slow-lane placement
+                var sawTraffic = false
                 vm.setNitro(true)
                 for (step in 0 until 1800) {
                     vm.stepSimulationForTest(0.032f)
                     val s = vm.state.value
                     for (car in s.traffic) {
-                        if (track.isLeftHandTraffic) {
-                            if (car.oncoming) {
-                                sawOncoming = true
-                                assertTrue("${track.name} (LHT) oncoming traffic must be on RIGHT (+x), got ${car.x}", car.x > 0f)
+                        sawTraffic = true
+                        assertFalse("${track.name} uses a 4-lane one-way carriageway (oncoming must be false)", car.oncoming)
+                        assertTrue("${track.name} traffic x out of bounds: ${car.x}", car.x in -1.1f..1.1f)
+                        if (car.kind == com.satishkumardhule.apexrash.rash.TrafficKind.HEAVY_TRUCK) {
+                            if (track.isLeftHandTraffic) {
+                                assertTrue("${track.name} (LHT) heavy truck must stay in left outer/slow lanes (x < 0), got ${car.x}", car.x < 0f)
                             } else {
-                                sawSameWay = true
-                                assertTrue("${track.name} (LHT) same-way traffic must be on LEFT (-x), got ${car.x}", car.x < 0f)
-                            }
-                        } else {
-                            if (car.oncoming) {
-                                sawOncoming = true
-                                assertTrue("${track.name} (RHT) oncoming traffic must be on LEFT (-x), got ${car.x}", car.x < 0f)
-                            } else {
-                                sawSameWay = true
-                                assertTrue("${track.name} (RHT) same-way traffic must be on RIGHT (+x), got ${car.x}", car.x > 0f)
+                                assertTrue("${track.name} (RHT) heavy truck must stay in right outer/slow lanes (x > 0), got ${car.x}", car.x > 0f)
                             }
                         }
                     }
-                    if (s.overlay != RashOverlay.None || (sawOncoming && sawSameWay && step >= 280)) break
+                    if (s.overlay != RashOverlay.None || (sawTraffic && step >= 280)) break
                 }
-                assertTrue("Expected oncoming traffic to spawn on ${track.name}", sawOncoming)
-                assertTrue("Expected same-way traffic to spawn on ${track.name}", sawSameWay)
+                assertTrue("Expected highway traffic to spawn on ${track.name}", sawTraffic)
             } finally {
                 ShadowLooper.idleMainLooper()
             }

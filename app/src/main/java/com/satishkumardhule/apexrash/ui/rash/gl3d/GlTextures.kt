@@ -33,124 +33,56 @@ object GlTextures {
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // Rich charcoal-slate dusk asphalt for crisp sunset specular contrast
-        // Alpha encodes surface ROUGHNESS (255 = matte, 70 = glossy tire-polished rut / damp glint)
-        c.drawColor(Color.argb(226, 44, 46, 54))
+        // Ultra-clean matte slate blue-gray road (#6D7A86 after sRGB->linear + ACES) with high uniform roughness alpha (242)
+        c.drawColor(Color.argb(242, 124, 136, 148))
 
-        // Concrete outer shoulders (left & right 6.8% margins, matte concrete)
-        val shoulderW = size * 0.068f
-        p.color = Color.argb(242, 148, 142, 134)
+        // Narrow clean warm-pale outer curb strip (#D2CFC3)
+        val shoulderW = size * 0.056f
+        p.color = Color.argb(248, 210, 206, 194)
         c.drawRect(0f, 0f, shoulderW, size.toFloat(), p)
         c.drawRect(size - shoulderW, 0f, size.toFloat(), size.toFloat(), p)
-        // Subtle expansion joints on concrete shoulders
-        p.color = Color.argb(120, 74, 70, 66)
-        p.strokeWidth = 3f
-        for (y in 0 until size step 128) {
-            c.drawLine(0f, y.toFloat(), shoulderW, y.toFloat(), p)
-            c.drawLine(size - shoulderW, y.toFloat(), size.toFloat(), y.toFloat(), p)
-        }
+
+        // Subtle soft bevel line separating outer curb strip from road slate
+        p.color = Color.argb(28, 48, 60, 74)
+        c.drawRect(shoulderW, 0f, shoulderW + 5f, size.toFloat(), p)
+        c.drawRect(size - shoulderW - 5f, 0f, size - shoulderW, size.toFloat(), p)
 
         // Asphalt playable span
         val roadLeft = shoulderW
         val roadRight = size - shoulderW
         val roadW = roadRight - roadLeft
-
-        // Polished twin tire-wear tracks down each lane (darker + noticeably lower roughness in alpha via DST_OUT blend!)
         val laneW = roadW / 4f
-        val dstOutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
-        }
-        for (lane in 0..3) {
-            val laneCx = roadLeft + laneW * (lane + 0.5f)
-            for (side in -1..1 step 2) {
-                val trackX = laneCx + side * laneW * 0.19f
-                val grad = LinearGradient(
-                    trackX - laneW * 0.16f, 0f,
-                    trackX + laneW * 0.16f, 0f,
-                    intArrayOf(Color.TRANSPARENT, Color.argb(92, 18, 20, 26), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.5f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                p.shader = grad
-                c.drawRect(trackX - laneW * 0.16f, 0f, trackX + laneW * 0.16f, size.toFloat(), p)
 
-                // Lower roughness channel down the twin tire tracks so golden sunset gleams right along each lane!
-                dstOutPaint.shader = LinearGradient(
-                    trackX - laneW * 0.15f, 0f,
-                    trackX + laneW * 0.15f, 0f,
-                    intArrayOf(Color.TRANSPARENT, Color.argb(138, 0, 0, 0), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.5f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                c.drawRect(trackX - laneW * 0.15f, 0f, trackX + laneW * 0.15f, size.toFloat(), dstOutPaint)
-            }
-        }
-        p.shader = null
-        dstOutPaint.shader = null
-
-        // Subtle longitudinal tarred crack seams & damp specular patch glints
+        // Ultra-subtle satin smoothness so road reads buttery Blender-clean
         val rng = Random(42)
-        for (i in 0 until 14) {
-            val px = roadLeft + rng.nextFloat() * roadW
-            val py = rng.nextFloat() * size
-            val rx = 18f + rng.nextFloat() * 44f
-            val ry = 42f + rng.nextFloat() * 96f
-            dstOutPaint.shader = RadialGradient(
-                px, py, ry,
-                intArrayOf(Color.argb(115, 0, 0, 0), Color.TRANSPARENT),
-                floatArrayOf(0.0f, 1.0f),
-                Shader.TileMode.CLAMP
-            )
-            c.drawOval(RectF(px - rx, py - ry, px + rx, py + ry), dstOutPaint)
-        }
-        dstOutPaint.shader = null
-
-        // Fine procedural mineral aggregate grain across road + shoulders (subtle sparkle without hurting alpha gloss)
-        p.xfermode = null
-        for (i in 0 until 26000) {
-            val gx = rng.nextInt(size).toFloat()
-            val gy = rng.nextInt(size).toFloat()
+        for (i in 0 until 900) {
+            val gx = roadLeft + rng.nextFloat() * roadW
+            val gy = rng.nextFloat() * size
             val bright = rng.nextBoolean()
-            val alpha = 16 + rng.nextInt(30)
-            p.color = if (bright) Color.argb(alpha, 206, 198, 190) else Color.argb(alpha, 18, 20, 26)
-            val dot = 1f + rng.nextFloat() * 1.9f
+            val alpha = 3 + rng.nextInt(5)
+            p.color = if (bright) Color.argb(alpha, 216, 226, 234) else Color.argb(alpha, 72, 84, 98)
+            val dot = 1.1f + rng.nextFloat() * 1.2f
             c.drawRect(gx, gy, gx + dot, gy + dot, p)
         }
 
-        // Crisp subtle longitudinal asphalt paving seams + sealed tar lines
-        p.strokeWidth = 2.4f
-        p.color = Color.argb(56, 14, 15, 19)
-        for (i in 1..3) {
-            val seamX = roadLeft + laneW * i
-            c.drawLine(seamX, 0f, seamX, size.toFloat(), p)
-        }
-        p.strokeWidth = 1.6f
-        p.color = Color.argb(42, 12, 13, 18)
-        for (i in 0 until 6) {
-            val tx = roadLeft + rng.nextFloat() * (roadW - 60f)
-            val ty = rng.nextFloat() * size
-            c.drawLine(tx, ty, tx + (rng.nextFloat() - 0.5f) * 32f, ty + 80f + rng.nextFloat() * 120f, p)
-        }
+        // Solid warm amber-yellow left edge line (#EBB94E) — crisp matte paint
+        p.color = Color.argb(254, 240, 192, 84)
+        c.drawRect(roadLeft + 10f, 0f, roadLeft + 26f, size.toFloat(), p)
 
-        // Solid amber-gold line on far-left shoulder & crisp warm-white line on far-right shoulder (high roughness matte paint)
-        p.color = Color.argb(248, 250, 194, 52)
-        c.drawRect(roadLeft + 8f, 0f, roadLeft + 24f, size.toFloat(), p)
-        p.color = Color.argb(246, 245, 241, 232)
-        c.drawRect(roadRight - 24f, 0f, roadRight - 8f, size.toFloat(), p)
+        // Solid crisp warm-white right edge line (#F4F2EC) — crisp matte paint
+        p.color = Color.argb(254, 246, 244, 238)
+        c.drawRect(roadRight - 26f, 0f, roadRight - 10f, size.toFloat(), p)
 
-        // Subtle shoulder rumble strip ticks
-        p.color = Color.argb(96, 48, 46, 44)
-        for (y in 0 until size step 32) {
-            c.drawRect(roadLeft - 14f, y.toFloat(), roadLeft - 3f, y + 12f, p)
-            c.drawRect(roadRight + 3f, y.toFloat(), roadRight + 14f, y + 12f, p)
-        }
-
-        // Crisp dashed warm-white lane dividers across ALL 3 interior lane boundaries
-        p.color = Color.argb(244, 246, 242, 234)
+        // Clean crisp dashed warm-white lane dividers across ALL 3 interior lane boundaries
+        p.color = Color.argb(250, 244, 242, 236)
         for (laneIdx in 1..3) {
             val dx = roadLeft + laneW * laneIdx
-            for (y in 20 until size step 170) {
-                c.drawRoundRect(RectF(dx - 6f, y.toFloat(), dx + 6f, y + 84f), 3f, 3f, p)
+            val phaseShift = if (laneIdx == 2) 52 else 0
+            var y = 18 + phaseShift
+            while (y < size) {
+                val yEnd = (y + 88).coerceAtMost(size)
+                c.drawRect(dx - 6f, y.toFloat(), dx + 6f, yEnd.toFloat(), p)
+                y += 170
             }
         }
 
@@ -172,6 +104,37 @@ object GlTextures {
         p.shader = grad
         c.drawRect(0f, 0f, size.toFloat(), size.toFloat(), p)
         return uploadTexture(bmp, repeat = false, mipmaps = false)
+    }
+
+    /** Crisp vintage black California-style license plate ("CAL 009") with thin white border. */
+    fun createLicensePlateTexture(plateText: String = "CAL 009"): Int {
+        val w = 256
+        val h = 96
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Matte deep charcoal-black plate backing
+        c.drawColor(Color.rgb(20, 22, 26))
+
+        // Crisp thin white inner border frame
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 6f
+        p.color = Color.rgb(236, 236, 232)
+        c.drawRoundRect(RectF(6f, 6f, w - 6f, h - 6f), 10f, 10f, p)
+        p.style = Paint.Style.FILL
+
+        // Sharp centered plate letters
+        p.color = Color.rgb(246, 246, 242)
+        p.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        p.textSize = 48f
+        p.textAlign = Paint.Align.CENTER
+        p.letterSpacing = 0.06f
+        val fm = p.fontMetrics
+        val cy = h * 0.5f - (fm.ascent + fm.descent) * 0.5f
+        c.drawText(plateText, w * 0.5f, cy, p)
+
+        return uploadTexture(bmp, repeat = false, mipmaps = true)
     }
 
     /** Soft additive bloom halo sprite for brake lights, amber blinkers, headlights, and sparks. */
@@ -283,96 +246,77 @@ object GlTextures {
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // Vertical twilight-indigo -> dusty rose -> glowing apricot -> warm solar horizon -> dusky ground
+        // Clean bright daylight sky dome: soft cerulean zenith -> airy sky blue -> warm ivory horizon -> sage bounce
         p.shader = LinearGradient(
             0f, 0f, 0f, h.toFloat(),
             intArrayOf(
-                Color.rgb(24, 39, 78),     // Twilight indigo zenith
-                Color.rgb(66, 56, 108),    // Deep slate violet
-                Color.rgb(168, 92, 106),   // Dusty rose-coral
-                Color.rgb(242, 152, 92),   // Warm sunset apricot
-                Color.rgb(255, 224, 156),  // Luminous golden horizon
-                Color.rgb(92, 68, 66),     // Distant dusk ridge bounce
-                Color.rgb(42, 42, 48)      // Dark slate tarmac bounce
+                Color.rgb(92, 152, 208),   // Clear cerulean zenith
+                Color.rgb(138, 186, 224),  // Crisp mid-sky blue
+                Color.rgb(198, 222, 238),  // Soft daylight horizon mist
+                Color.rgb(236, 240, 234),  // Warm clean ivory horizon band
+                Color.rgb(154, 168, 128),  // Soft sunlit sage hillside bounce
+                Color.rgb(109, 122, 134)   // Clean slate road bounce
             ),
-            floatArrayOf(0.0f, 0.22f, 0.36f, 0.45f, 0.50f, 0.58f, 1.0f),
+            floatArrayOf(0.0f, 0.24f, 0.42f, 0.50f, 0.58f, 1.0f),
             Shader.TileMode.CLAMP
         )
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
         p.shader = null
 
-        // Broad atmospheric horizon sunset glow aligned to sunDir (-0.66, 0.30, -0.69): u ≈ 0.129, v ≈ 0.403
-        val sunX = w * 0.13f
-        val sunY = h * 0.41f
+        // Clean high-angle warm-white solar glow aligned diagonally left-front
+        val sunX = w * 0.16f
+        val sunY = h * 0.26f
         for (wrapShift in floatArrayOf(-w.toFloat(), 0f, w.toFloat())) {
             val sx = sunX + wrapShift
             p.shader = RadialGradient(
-                sx, sunY, w * 0.32f,
+                sx, sunY, w * 0.24f,
                 intArrayOf(
-                    Color.argb(235, 255, 240, 198),
-                    Color.argb(150, 255, 168, 86),
-                    Color.argb(55, 224, 96, 98),
+                    Color.argb(245, 255, 253, 244),
+                    Color.argb(125, 255, 246, 222),
+                    Color.argb(30, 236, 242, 248),
                     Color.TRANSPARENT
                 ),
-                floatArrayOf(0.0f, 0.20f, 0.55f, 1.0f),
+                floatArrayOf(0.0f, 0.22f, 0.58f, 1.0f),
                 Shader.TileMode.CLAMP
             )
-            c.drawOval(RectF(sx - w * 0.34f, sunY - h * 0.26f, sx + w * 0.34f, sunY + h * 0.22f), p)
+            c.drawOval(RectF(sx - w * 0.26f, sunY - h * 0.22f, sx + w * 0.26f, sunY + h * 0.20f), p)
         }
         p.shader = null
 
-        // Layered painterly sunset cumulus clouds: dusky lavender crowns + fiery golden-peach underbellies
+        // Crisp airy soft-white daylight cumulus clouds for clean satin roof reflections
         val rng = Random(107)
         for (layer in 0..1) {
-            val count = if (layer == 0) 20 else 28
+            val count = if (layer == 0) 16 else 22
             for (i in 0 until count) {
-                val cx = (i.toFloat() / count) * w + (rng.nextFloat() - 0.5f) * 48f
-                val cy = if (layer == 0) (110f + rng.nextFloat() * 78f) else (168f + rng.nextFloat() * 64f)
-                val rx = (52f + rng.nextFloat() * 88f) * (if (layer == 0) 1.25f else 0.92f)
-                val ry = (11f + rng.nextFloat() * 19f) * (if (layer == 0) 1.15f else 0.78f)
-                val rawDist = kotlin.math.abs(cx - sunX)
-                val wrappedDist = kotlin.math.min(rawDist, w - rawDist)
-                val warm = (1f - wrappedDist / (w * 0.5f)).coerceIn(0f, 1f)
-
+                val cx = (i.toFloat() / count) * w + (rng.nextFloat() - 0.5f) * 52f
+                val cy = if (layer == 0) (108f + rng.nextFloat() * 72f) else (162f + rng.nextFloat() * 58f)
+                val rx = (48f + rng.nextFloat() * 82f) * (if (layer == 0) 1.2f else 0.90f)
+                val ry = (12f + rng.nextFloat() * 18f) * (if (layer == 0) 1.1f else 0.78f)
                 for (wrapShift in floatArrayOf(-w.toFloat(), 0f, w.toFloat())) {
                     val wx = cx + wrapShift
                     if (wx + rx < 0f || wx - rx > w) continue
-                    // Soft dusky plum/lavender cloud body
-                    p.color = Color.argb(
-                        if (layer == 0) 96 else 120,
-                        (118 + warm * 82).toInt(),
-                        (82 + warm * 46).toInt(),
-                        (118 - warm * 18).toInt()
-                    )
+                    p.color = Color.argb(if (layer == 0) 92 else 112, 248, 250, 252)
                     c.drawOval(RectF(wx - rx, cy - ry, wx + rx, cy + ry), p)
-
-                    // Warm sunlit apricot-gold lower rim
-                    p.color = Color.argb(
-                        if (layer == 0) 110 else 148,
-                        255,
-                        (164 + warm * 54).toInt(),
-                        (98 + warm * 56).toInt()
-                    )
-                    c.drawOval(RectF(wx - rx * 0.88f, cy + ry * 0.08f, wx + rx * 0.88f, cy + ry * 0.88f), p)
+                    p.color = Color.argb(if (layer == 0) 58 else 72, 198, 214, 228)
+                    c.drawOval(RectF(wx - rx * 0.85f, cy + ry * 0.14f, wx + rx * 0.85f, cy + ry * 0.88f), p)
                 }
             }
         }
 
-        // Intense warm golden sunset solar core + crisp specular halo (glides vividly across glossy roofs!)
+        // Crisp warm-white solar core
         for (wrapShift in floatArrayOf(-w.toFloat(), 0f, w.toFloat())) {
             val sx = sunX + wrapShift
             p.shader = RadialGradient(
-                sx, sunY, 72f,
+                sx, sunY, 56f,
                 intArrayOf(
-                    Color.rgb(255, 252, 236),
-                    Color.argb(230, 255, 214, 130),
-                    Color.argb(80, 255, 132, 68),
+                    Color.rgb(255, 254, 248),
+                    Color.argb(215, 255, 246, 218),
                     Color.TRANSPARENT
                 ),
-                floatArrayOf(0.0f, 0.16f, 0.52f, 1.0f),
+                floatArrayOf(0.0f, 0.24f, 1.0f),
                 Shader.TileMode.CLAMP
             )
-            c.drawCircle(sx, sunY, 72f, p)
+            c.drawCircle(sx, sunY, 56f, p)
         }
         p.shader = null
 

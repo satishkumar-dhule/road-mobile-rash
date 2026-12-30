@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -112,7 +113,10 @@ import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 import java.util.Locale
 
 private val ModalSurfaceBrush = Brush.verticalGradient(
-    listOf(RashSurfaceElevated.copy(alpha = 0.97f), RashVoid.copy(alpha = 0.99f))
+    listOf(
+        Color(0x780B1422), // Sleek translucent frosted obsidian glass (3D scene shines through)
+        Color(0x8A06090F)
+    )
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -198,7 +202,7 @@ fun RashOverlayHost(
         modifier = Modifier
             .fillMaxSize()
             .alpha(enterProgress.value)
-            .background(Color(0xC2050608))
+            .background(Color(0x35060910))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -217,7 +221,7 @@ fun RashOverlayHost(
         val cardScale = 0.94f + 0.06f * enterProgress.value
         val modalMaxWidth = when (overlay) {
             RashOverlay.Controls -> if (isLandscapeModal) 780.dp else 460.dp
-            is RashOverlay.RaceFinish, is RashOverlay.RaceFail -> if (isLandscapeModal) 760.dp else 480.dp
+            is RashOverlay.RaceFinish, is RashOverlay.RaceFail -> if (isLandscapeModal) 520.dp else 460.dp
             RashOverlay.Settings -> if (isLandscapeModal) 700.dp else 420.dp
             RashOverlay.Paused -> if (isLandscapeModal) 460.dp else 400.dp
             RashOverlay.None -> 420.dp
@@ -241,7 +245,7 @@ fun RashOverlayHost(
             Surface(
                 shape = CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp),
                 color = Color.Transparent,
-                border = BorderStroke(1.2.dp, modalAccent.copy(alpha = 0.62f)),
+                border = BorderStroke(1.2.dp, modalAccent.copy(alpha = 0.78f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp))
@@ -368,10 +372,11 @@ private fun PausedModalContent(
                 text = "${curTrack.name} • $lapBadge",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = DisplayFontFamily,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
                     letterSpacing = 0.8.sp
                 ),
-                color = TextMuted,
+                color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1187,6 +1192,7 @@ private fun RashSecondaryModalButton(
             style = MaterialTheme.typography.labelMedium.copy(
                 fontFamily = DisplayFontFamily,
                 fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp
             ),
             maxLines = 1,

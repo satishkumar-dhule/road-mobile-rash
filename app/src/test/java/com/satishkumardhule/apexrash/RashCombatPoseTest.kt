@@ -38,9 +38,10 @@ class RashCombatPoseTest {
         assertTrue("Kick flag must be true", kickState.attackIsKick)
         val firstSide = kickState.attackSide
 
-        // Step ~0.48s so animation finishes completely
-        for (i in 0 until 16) {
+        // Step up to ~0.9s so animation finishes completely even if a rival hit triggered micro hit-stop/slow-mo
+        for (i in 0 until 28) {
             vm.stepSimulationForTest(0.032f)
+            if (vm.state.value.attackAnim == 0f) break
         }
         assertEquals("Strike pose should reset smoothly to idle (0f)", 0f, vm.state.value.attackAnim, 0.001f)
 

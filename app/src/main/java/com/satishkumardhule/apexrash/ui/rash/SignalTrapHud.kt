@@ -53,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,8 +100,8 @@ import java.util.Locale
 private val HighwayGreen = Color(0xCC0D6E45)
 private val HighwayGreenBright = Color(0xFF4ADE80)
 private val SignalAmber = Color(0xFFF59E0B)
-private val SleekGlassBg = Color(0x660A0F1A)
-private val SleekGlassHairline = Color(0x38FFE8C8)
+private val SleekGlassBg = Color(0x50080C14)
+private val SleekGlassHairline = Color(0x2EFFECD2)
 private val GpsMapBg = Color(0x550A101C)
 private val GpsMapBlock = Color(0x401A2436)
 private val GpsRoadFill = Color(0x991E2D45)
@@ -722,6 +723,310 @@ fun LapAndSectorPill(
                             )
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Always-visible motorsport glass race position badge (e.g. P3 / 8) with podium accent colors.
+ */
+@Composable
+fun RacePositionBadge(
+    state: RashUiState,
+    modifier: Modifier = Modifier
+) {
+    val total = state.totalRacers.coerceAtLeast(1)
+    val pos = state.position.coerceIn(1, total)
+    val accent = when (pos) {
+        1 -> RashGold
+        2 -> Color(0xFFE2E8F0)
+        3 -> Color(0xFFDF8B54)
+        else -> RashCyan
+    }
+
+    var lastPos by remember { androidx.compose.runtime.mutableIntStateOf(pos) }
+    var rankDelta by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(pos) {
+        if (pos != lastPos && state.countdownTimer <= 0f) {
+            rankDelta = lastPos - pos // positive = climbed up!
+            lastPos = pos
+            kotlinx.coroutines.delay(1400L)
+            rankDelta = 0
+        } else {
+            lastPos = pos
+        }
+    }
+    val deltaColor = if (rankDelta > 0) HighwayGreenBright else RashCrimson
+
+    Surface(
+        shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+        color = SleekGlassBg,
+        border = BorderStroke(
+            0.9.dp,
+            when {
+                rankDelta > 0 -> HighwayGreenBright.copy(alpha = 0.90f)
+                rankDelta < 0 -> RashCrimson.copy(alpha = 0.85f)
+                else -> accent.copy(alpha = if (pos <= 3) 0.88f else 0.50f)
+            }
+        ),
+        modifier = modifier.testTag("hud_race_position_badge")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "P",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = accent.copy(alpha = 0.85f),
+                maxLines = 1
+            )
+            AnimatedContent(
+                targetState = pos,
+                transitionSpec = {
+                    fadeIn(tween(140)) togetherWith fadeOut(tween(120))
+                },
+                label = "racePositionDigit"
+            ) { p ->
+                Text(
+                    text = "$p",
+                    style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle).copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Black
+                    ),
+                    color = accent,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = "/$total",
+                style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 1
+            )
+            if (rankDelta != 0) {
+                Text(
+                    text = if (rankDelta > 0) "▲" else "▼",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Black
+                    ),
+                    color = deltaColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Ultra-thin 2.5dp widescreen cinema race progress bar showing player & all rival positions.
+ */
+@Composable
+fun CinemaProgressHairline(
+    state: RashUiState,
+    modifier: Modifier = Modifier
+) {
+    val totalDist = state.trackLength.coerceAtLeast(GameConstants.LAP_LENGTH_M)
+    Canvas(
+        modifier = modifier
+            .height(6.dp)
+            .fillMaxWidth()
+    ) {
+        val midY = size.height * 0.5f
+        val barH = 2.dp.toPx()
+        // Subtle track baseline
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.16f),
+            topLeft = Offset(0f, midY - barH * 0.5f),
+            size = Size(size.width, barH),
+            cornerRadius = CornerRadius(barH, barH)
+        )
+        // Player progress fill
+        val pFrac = (state.playerZ / totalDist).coerceIn(0f, 1f)
+        drawRoundRect(
+            color = RashCyan.copy(alpha = 0.72f),
+            topLeft = Offset(0f, midY - barH * 0.5f),
+            size = Size(size.width * pFrac, barH),
+            cornerRadius = CornerRadius(barH, barH)
+        )
+        // Independent rival position ticks
+        for (i in state.rivals.indices) {
+            val r = state.rivals[i]
+            if (r.isCop) continue
+            val rFrac = (r.z / totalDist).coerceIn(0f, 1f)
+            drawCircle(
+                color = r.bikeColor.copy(alpha = 0.90f),
+                radius = 2.0.dp.toPx(),
+                center = Offset(size.width * rFrac, midY)
+            )
+        }
+        // Player hero dot
+        drawCircle(
+            color = Color.White,
+            radius = 3.0.dp.toPx(),
+            center = Offset(size.width * pFrac, midY)
+        )
+    }
+}
+
+/**
+ * AAA Broadcast GT-style LED segmented tachometer bar with Launch Zone indicator and gear badge.
+ */
+@Composable
+fun DashboardTachometerBar(
+    rpm: Float,
+    shiftFlash: Float,
+    isCountdown: Boolean,
+    gear: Int,
+    modifier: Modifier = Modifier
+) {
+    val segCount = 10
+    val activeSegs = (rpm.coerceIn(0f, 1f) * segCount).toInt()
+    val isShiftFlashing = shiftFlash > 0.05f
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Gear badge
+            Surface(
+                shape = CutCornerShape(topEnd = 4.dp, bottomStart = 4.dp),
+                color = if (isShiftFlashing) Color.White.copy(alpha = 0.85f) else Color(0x70000000),
+                border = BorderStroke(0.6.dp, if (isShiftFlashing) RashCyan else Color(0x35FFFFFF)),
+                modifier = Modifier.padding(bottom = 1.dp)
+            ) {
+                Text(
+                    text = "G$gear",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black
+                    ),
+                    color = if (isShiftFlashing) Color.Black else RashCyan,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+
+            // Launch Zone or RPM label
+            if (isCountdown) {
+                Text(
+                    text = if (rpm in 0.72f..0.91f) "★ LAUNCH ZONE ★" else "REV FOR BOOST",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.5.sp
+                    ),
+                    color = if (rpm in 0.72f..0.91f) Color(0xFF00F5D4) else Color(0xFFFFD8A8)
+                )
+            } else {
+                Text(
+                    text = "${(rpm * 9200).toInt()} RPM",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Color.White.copy(alpha = 0.55f)
+                )
+            }
+        }
+
+        // 10-Segment LED bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.5.dp),
+            horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+        ) {
+            for (idx in 0 until segCount) {
+                val isActive = idx < activeSegs
+                val isLaunchSweetSpot = isCountdown && idx in 7..8
+                val segColor = when {
+                    isLaunchSweetSpot && isActive -> Color(0xFF00F5D4)
+                    idx >= 8 -> if (isActive) Color(0xFFEF4444) else Color(0x25EF4444)
+                    idx >= 6 -> if (isActive) Color(0xFFF59E0B) else Color(0x25F59E0B)
+                    else -> if (isActive) Color(0xFF10B981) else Color(0x2510B981)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CutCornerShape(1.dp))
+                        .background(segColor)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact live drift slip-angle pill shown when rear tires break traction.
+ */
+@Composable
+fun DriftAngleChip(
+    state: RashUiState,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = state.isDrifting,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        val deg = kotlin.math.abs(state.driftAngleDeg).toInt().coerceAtLeast(1)
+        val charge = state.driftCharge.coerceIn(0f, 1f)
+        val chipAccent = if (charge > 0.65f) RashGold else RashAmber
+        Surface(
+            shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
+            color = SleekGlassBg,
+            border = BorderStroke(1.0.dp, chipAccent.copy(alpha = 0.88f)),
+            modifier = Modifier.testTag("hud_drift_chip")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = "DRIFT",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = chipAccent,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${deg}°",
+                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = Color.White,
+                    maxLines = 1
+                )
             }
         }
     }

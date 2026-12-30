@@ -778,6 +778,9 @@ data class RashUiState(
     val rpm: Float = 0.25f,        // 0..1 normalized engine RPM
     val shiftFlash: Float = 0f,    // brief redline upshift pulse
     val tireSlip: Float = 0f,      // 0..1 rear traction break / drift
+    val playerYawDeg: Float = 0f,  // chassis yaw / drift rotation angle in degrees
+    val driftAngleDeg: Float = 0f, // rear slip angle while drifting in degrees
+    val isDrifting: Boolean = false,
     val drafting: Boolean = false, // in slipstream wake of car/rival
     val isScrapingRail: Boolean = false,
     val roadSlope: Float = 0f,     // real dy/dz hill grade
