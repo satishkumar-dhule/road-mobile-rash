@@ -642,7 +642,8 @@ data class RashPopup(
 data class TrackRecord(
     val bestPlace: Int = 0,    // 0 = unfinished, 1..8
     val bestTimeSec: Float = 0f,
-    val unlocked: Boolean = false
+    val unlocked: Boolean = false,
+    val stars: Int = 0         // 0..3 star track mastery
 )
 
 enum class RashSteerMode(
@@ -703,6 +704,12 @@ sealed interface RashOverlay {
     data object Paused : RashOverlay
     data object Settings : RashOverlay
     data object Controls : RashOverlay
+    data object Store : RashOverlay
+    data object RoadPass : RashOverlay
+    data object Contracts : RashOverlay
+    data object DailyCalendar : RashOverlay
+    data object HowToPlay : RashOverlay
+    data object DailyEvent : RashOverlay
     @Immutable
     data class RaceFinish(
         val trackIndex: Int,
@@ -723,7 +730,14 @@ sealed interface RashOverlay {
         val bestLapSec: Float = 0f,
         val totalDistanceM: Float = 0f,
         val heatReached: Int = 0,
-        val isEndlessEligible: Boolean = true
+        val isEndlessEligible: Boolean = true,
+        val starsEarned: Int = 0,
+        val tokensEarned: Int = 0,
+        val passXpEarned: Int = 0,
+        val rankedDelta: Int = 0,
+        val vipCashBonus: Int = 0,
+        val isDailyEvent: Boolean = false,
+        val doubleCashClaimed: Boolean = false
     ) : RashOverlay
     @Immutable
     data class RaceFail(
@@ -737,7 +751,10 @@ sealed interface RashOverlay {
         val totalLaps: Int = 3,
         val totalDistanceM: Float = 0f,
         val bestSpeedMph: Int = 0,
-        val heatReached: Int = 0
+        val heatReached: Int = 0,
+        val continueCostTokens: Int = RashMonetizationCatalog.REPAIR_CONTINUE_TOKENS,
+        val canContinueFreeVip: Boolean = false,
+        val continuesUsedThisRace: Int = 0
     ) : RashOverlay
 }
 
@@ -927,7 +944,38 @@ data class RashUiState(
     val draftCharge: Float = 0f,
     val rearPoliceAlertM: Int = 0,
     val upcomingTurnLabel: String? = null,
-    val oilSlipTimer: Float = 0f
+    val oilSlipTimer: Float = 0f,
+
+    // Commercial LiveOps, Dual Currency, Road Pass, Store & Cosmetic Customization
+    val tokens: Int = 15,
+    val roadPassXp: Int = 0,
+    val roadPassVipUnlocked: Boolean = false,
+    val claimedFreePassTiers: Set<Int> = emptySet(),
+    val claimedVipPassTiers: Set<Int> = emptySet(),
+    val vipActive: Boolean = false,
+    val starterPackPurchased: Boolean = false,
+    val rankedRating: Int = 0,
+    val totalTrackStars: Int = 0,
+    val selectedPaintId: String = "stock",
+    val ownedPaintIds: Set<String> = setOf("stock"),
+    val selectedUnderglowId: String = "none",
+    val ownedUnderglowIds: Set<String> = setOf("none"),
+    val selectedNitroFlameId: String = "cyan_plasma",
+    val ownedNitroFlameIds: Set<String> = setOf("cyan_plasma"),
+    val vanityPlateText: String = "APEX 01",
+    val loginStreakDay: Int = 0,
+    val lastLoginClaimEpochDay: Long = -1L,
+    val dailySupplySpinDay: Long = -1L,
+    val activeContracts: List<MissionContract> = emptyList(),
+    val contractEpochDay: Long = -1L,
+    val dailyFeaturedCompletedDay: Long = -1L,
+    val vipDailyReviveDay: Long = -1L,
+    val isDailyFeaturedRace: Boolean = false,
+    val bossHp: Float = 100f,
+    val ftueStep: Int = 0,
+    val tutorialCompleted: Boolean = false,
+    val continuesUsedThisRace: Int = 0,
+    val lastStoreBanner: String? = null
 ) {
     val lapProgress: Float
         get() = ((playerZ % GameConstants.LAP_LENGTH_M) / GameConstants.LAP_LENGTH_M).coerceIn(0f, 1f)
@@ -944,6 +992,23 @@ data class RashUiState(
 
     val canStrikeRight: Boolean
         get() = closestRightRival != null
+
+    val claimableContractsCount: Int
+        get() = activeContracts.count { it.isClaimable }
+
+    val claimablePassCount: Int
+        get() {
+            val tierReached = RashMonetizationCatalog.currentPassTier(roadPassXp)
+            var count = 0
+            for (t in 1..tierReached) {
+                if (t !in claimedFreePassTiers) count++
+                if (roadPassVipUnlocked && t !in claimedVipPassTiers) count++
+            }
+            return count
+        }
+
+    val rankedLeague: RankedLeague
+        get() = RashMonetizationCatalog.leagueForRating(rankedRating)
 }
 
 @Immutable
@@ -957,7 +1022,8 @@ data class RashRiderProfile(
     val totalHitsLanded: Int = 0,
     val totalNearMisses: Int = 0,
     val totalShortcuts: Int = 0,
-    val totalCashEarnedCareer: Int = 0
+    val totalCashEarnedCareer: Int = 0,
+    val totalCrownsEarnedCareer: Int = 0
 )
 
 @Immutable

@@ -269,6 +269,26 @@ fun RashTracksScreen(
                     }
 
                     Surface(
+                        shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp),
+                        color = RashSurfaceGlass,
+                        border = BorderStroke(1.dp, RashGold.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .heightIn(min = 40.dp)
+                            .testTag("tracks_stars_pill")
+                    ) {
+                        Text(
+                            text = "★ ${state.totalTrackStars}/${com.satishkumardhule.apexrash.rash.RashMonetizationCatalog.TOTAL_TRACKS_MAX_STARS}",
+                            style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = if (isNarrowHeader) 10.sp else 11.5.sp
+                            ),
+                            color = RashGold,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 10.dp)
+                        )
+                    }
+
+                    Surface(
                         onClick = { showMapMode = !showMapMode },
                         shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp),
                         color = RashSurfaceGlass,

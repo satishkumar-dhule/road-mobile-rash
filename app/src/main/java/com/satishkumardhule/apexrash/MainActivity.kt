@@ -103,7 +103,13 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = vm::openSettings,
                                 onOpenControls = vm::openControls,
                                 onToggleMusic = vm::toggleMusic,
-                                onSelectDifficulty = vm::setDifficulty
+                                onSelectDifficulty = vm::setDifficulty,
+                                onOpenStore = vm::openStore,
+                                onOpenRoadPass = vm::openRoadPass,
+                                onOpenContracts = vm::openContracts,
+                                onOpenDailyCalendar = vm::openDailyCalendar,
+                                onOpenDailyEvent = vm::openDailyEvent,
+                                onOpenHowToPlay = vm::openHowToPlay
                             )
 
                             RashScreen.TRACKS -> RashTracksScreen(
@@ -121,7 +127,12 @@ class MainActivity : ComponentActivity() {
                                 onSelectOrBuyWeapon = vm::selectOrBuyWeapon,
                                 onUpgrade = vm::upgradeStat,
                                 onPreviewBikeEngine = vm::previewBikeEngine,
-                                onRace = { vm.startRace(state.selectedTrackIndex) }
+                                onRace = { vm.startRace(state.selectedTrackIndex) },
+                                onBuyOrEquipPaint = vm::buyOrEquipPaint,
+                                onBuyOrEquipUnderglow = vm::buyOrEquipUnderglow,
+                                onBuyOrEquipNitroFlame = vm::buyOrEquipNitroFlame,
+                                onSetVanityPlate = vm::setVanityPlate,
+                                onOpenStore = vm::openStore
                             )
 
                             RashScreen.PROFILE -> RashProfileScreen(
@@ -150,6 +161,9 @@ class MainActivity : ComponentActivity() {
                                 onCalibrateTiltZero = vm::calibrateTiltZero,
                                 onToggleSignal = vm::toggleTurnSignal,
                                 onToggleMute = vm::toggleMuteAll,
+                                onTriggerRam = vm::triggerHornAndRam,
+                                onAdvanceFtue = vm::advanceFtueStep,
+                                onDismissFtue = vm::completeFtueTutorial,
                                 renderStateProvider = { vm.liveRenderState }
                             )
                         }
@@ -202,7 +216,17 @@ class MainActivity : ComponentActivity() {
                         onAdjustActionY = vm::adjustActionYOffset,
                         onApplyControlPreset = vm::applyControlPreset,
                         onResetControlDefaults = vm::resetControlDefaults,
-                        onContinueEndless = vm::continueEndlessMode
+                        onContinueEndless = vm::continueEndlessMode,
+                        onPurchaseStoreProduct = { id -> vm.purchaseStoreProduct(id) },
+                        onClaimDailyCrate = { vm.claimDailySupplyCrate() },
+                        onClaimPassReward = { tier, vip -> vm.claimPassReward(tier, vip) },
+                        onClaimContract = { kind -> vm.claimContract(kind) },
+                        onClaimDailyLogin = { vm.claimDailyLoginReward() },
+                        onLaunchDailyEvent = vm::startDailyFeaturedRace,
+                        onClaimDoubleCash = { vm.claimPostRaceDoubleCash() },
+                        onContinueEmergencyRepair = { vm.continueRaceWithEmergencyRepair() },
+                        onOpenStore = vm::openStore,
+                        onOpenRoadPass = vm::openRoadPass
                     )
                 }
             }
