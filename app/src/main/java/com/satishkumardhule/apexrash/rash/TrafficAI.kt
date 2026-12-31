@@ -234,22 +234,25 @@ object TrafficAI {
             config: SignalTrapConfig,
             exitObjective: ExitObjective? = null,
             playerY: Float = 0f,
+            playerLateralVel: Float = 0f,
+            playerNitro: Boolean = false,
             onVaultOver: (TrafficCar) -> Unit = {},
             onEngaged: (TrafficCar) -> Unit,
             onBaited: (TrafficCar) -> Unit,
-            onCollision: (TrafficCar, Float) -> Unit,
+            onCollisionEvent: (GameConstants.TrafficCollisionEvent) -> Unit,
             onNearMiss: (TrafficCar) -> Unit
         ): Int {
             var activeBlockers = 0
             val allLanes = GameConstants.LANE_CENTERS_NORM
             rivalClearGraceTimer = (rivalClearGraceTimer - dt).coerceAtLeast(0f)
+            val prevPlayerZ = playerZ - playerSpeedMph * 0.44704f * dt
 
             // 1. Advance independent traffic slots — zero speed-gluing & zero playerZ teleporting!
             for (i in 0 until capacity) {
                 val raw = slots[i] ?: continue
-                val dz = raw.z - playerZ
+                val oldDz = raw.z - prevPlayerZ
 
-                if (dz < -RECYCLE_BEHIND_M || dz > 420f) {
+                if (oldDz < -RECYCLE_BEHIND_M || oldDz > 420f) {
                     val recycled = recycleAhead(
                         old = raw,
                         playerZ = playerZ,
@@ -261,11 +264,44 @@ object TrafficAI {
                     continue
                 }
 
-                var steppedX = raw.x
+                // Integrate lateral recoil velocity, tire damping, hit cooldown, and spin decay
+                val nextCooldown = (raw.hitCooldown - dt).coerceAtLeast(0f)
+                val gripDamp = if (raw.aiState == PettyAiState.WRECKED) 1.85f else 4.6f
+                var nextVx = raw.vx * (1f - gripDamp * dt).coerceAtLeast(0f)
+                if (abs(nextVx) < 0.005f) nextVx = 0f
+                var steppedX = raw.x + nextVx * dt
+                var nextSpinVel = raw.spinVel
+                var nextSpinAngle = raw.spinAngle
+                if (raw.aiState == PettyAiState.WRECKED) {
+                    nextSpinAngle += nextSpinVel * dt
+                    nextSpinVel *= (1f - 1.15f * dt).coerceAtLeast(0.15f)
+                    if (steppedX < -1.10f || steppedX > 1.10f) {
+                        steppedX = steppedX.coerceIn(-1.10f, 1.10f)
+                        nextVx = -nextVx * 0.42f
+                        nextSpinVel *= 0.85f
+                    }
+                } else {
+                    if (steppedX < -0.96f || steppedX > 0.96f) {
+                        steppedX = steppedX.coerceIn(-0.96f, 0.96f)
+                        nextVx = -nextVx * 0.35f
+                    }
+                    // Elastic yaw recovery when bumped non-lethally
+                    if (abs(nextSpinAngle) > 0.002f || abs(nextSpinVel) > 0.01f) {
+                        nextSpinVel += (-nextSpinAngle * 14f - nextSpinVel * 5.2f) * dt
+                        nextSpinAngle = (nextSpinAngle + nextSpinVel * dt).coerceIn(-0.55f, 0.55f)
+                    } else {
+                        nextSpinAngle = 0f
+                        nextSpinVel = 0f
+                    }
+                }
+
                 var desiredSpeed = raw.speed
                 var blinkerDir = raw.blinkerDir
+                val nextStability = if (raw.aiState != PettyAiState.WRECKED && nextCooldown <= 0f) {
+                    (raw.stability + dt * 0.14f).coerceAtMost(1f)
+                } else raw.stability
 
-                if (raw.aiState == PettyAiState.CRUISING) {
+                if (raw.aiState == PettyAiState.CRUISING && abs(nextVx) < 0.08f) {
                     val naturalCruise = baseSpeedForKind(raw.kind, raw.id)
                     val (targetLane, headwaySpeed) = computeAutonomousTrafficSteerAndSpeed(
                         slotIdx = i,
@@ -275,10 +311,10 @@ object TrafficAI {
                         isLeftHandTraffic = track.isLeftHandTraffic
                     )
                     laneTargets[i] = targetLane
-                    val latDiff = targetLane - raw.x
+                    val latDiff = targetLane - steppedX
                     if (abs(latDiff) > 0.02f) {
                         val steerRate = if (raw.kind == TrafficKind.HEAVY_TRUCK) 1.0f else 1.85f
-                        steppedX = raw.x + latDiff.coerceIn(-steerRate * dt, steerRate * dt)
+                        steppedX += latDiff.coerceIn(-steerRate * dt, steerRate * dt)
                         blinkerDir = if (latDiff > 0f) SignalDirection.RIGHT else SignalDirection.LEFT
                     } else {
                         blinkerDir = SignalDirection.NONE
@@ -286,9 +322,16 @@ object TrafficAI {
                     desiredSpeed = raw.speed + (headwaySpeed - raw.speed) * (dt * 2.6f).coerceAtMost(1f)
                 }
 
-                val preStepped = if (desiredSpeed != raw.speed || steppedX != raw.x || blinkerDir != raw.blinkerDir) {
-                    raw.copy(x = steppedX, speed = desiredSpeed, blinkerDir = blinkerDir)
-                } else raw
+                val preStepped = raw.copy(
+                    x = steppedX,
+                    speed = desiredSpeed,
+                    blinkerDir = blinkerDir,
+                    vx = nextVx,
+                    hitCooldown = nextCooldown,
+                    stability = nextStability,
+                    spinAngle = nextSpinAngle,
+                    spinVel = nextSpinVel
+                )
 
                 val car = SignalTrapAiEngine.stepTrafficCar(
                     car = preStepped,
@@ -312,44 +355,162 @@ object TrafficAI {
                 }
 
                 val newZ = car.z + car.speed * 0.44704f * dt
-                val dx = abs(playerX - car.x)
+                val newDz = newZ - playerZ
+                val minDz = if (oldDz < newDz) oldDz else newDz
+                val maxDz = if (oldDz > newDz) oldDz else newDz
+                val spec = GameConstants.vehicleCollisionSpec(car.kind)
+                val combinedHalfLen = GameConstants.PLAYER_COL_HALF_LEN_M + spec.halfLengthM
+                val combinedHalfW = GameConstants.PLAYER_COL_HALF_W_NORM + spec.halfWidthNorm
+                val dxSigned = playerX - car.x
+                val dx = abs(dxSigned)
+                val dzOverlaps = maxDz >= -combinedHalfLen && minDz <= combinedHalfLen
 
-                // Heavy Box Trucks match their wider/longer 3D rig footprint accurately
-                val isTruck = car.kind == TrafficKind.HEAVY_TRUCK
-                val colBackM = if (isTruck) -6.0f else -4.4f
-                val colFrontM = if (isTruck) 5.8f else 4.4f
-                val colHalfW = if (isTruck) 0.27f else 0.24f
-                if (dz in colBackM..colFrontM && dx < colHalfW && car.aiState != PettyAiState.WRECKED) {
-                    val clearanceHeight = when (car.kind) {
-                        TrafficKind.HEAVY_TRUCK -> 2.75f
-                        TrafficKind.VAN -> 1.98f
-                        TrafficKind.SUV, TrafficKind.PICKUP -> 1.65f
-                        else -> 1.30f
-                    }
-                    if (playerY >= clearanceHeight) {
+                if (dzOverlaps && dx < combinedHalfW && car.aiState != PettyAiState.WRECKED && car.hitCooldown <= 0f) {
+                    if (playerY >= spec.clearanceHeightM) {
                         if (!car.nearMissed) {
                             slots[i] = car.copy(z = newZ, nearMissed = true)
                             onVaultOver(car)
                             continue
                         }
                     } else {
-                        val pushSide = if (playerX >= car.x) 1f else -1f
-                        val wrecked = car.copy(z = newZ, aiState = PettyAiState.WRECKED)
-                        if (wrecked.isRival) rivalClearGraceTimer = 3.2f
-                        slots[i] = wrecked
-                        onCollision(wrecked, pushSide)
+                        val pushSide = if (dxSigned >= 0f) 1f else -1f
+                        val relSpeedMph = playerSpeedMph - car.speed
+                        val absRelSpeed = abs(relSpeedMph)
+                        val relLatSpeed = abs(playerLateralVel - car.vx)
+                        val massSum = GameConstants.PLAYER_MASS + spec.mass
+                        val otherMassRatio = spec.mass / massSum
+                        val playerMassRatio = GameConstants.PLAYER_MASS / massSum
+
+                        val isPit = oldDz > 1.2f && dx >= combinedHalfW * 0.42f && relLatSpeed >= 0.22f
+                        val isRearEnd = !playerNitro && !isPit && oldDz >= combinedHalfLen * 0.45f && dx < combinedHalfW * 0.62f && relSpeedMph > 6f
+                        val hitKind = when {
+                            playerNitro -> GameConstants.CollisionKind.NITRO_RAM
+                            isPit -> GameConstants.CollisionKind.PIT_MANEUVER
+                            isRearEnd -> GameConstants.CollisionKind.REAR_END
+                            else -> GameConstants.CollisionKind.SIDESWIPE
+                        }
+
+                        // Exact lateral depenetration so cars never clip inside each other
+                        val overlapX = (combinedHalfW - dx).coerceAtLeast(0f)
+                        val playerPushOutX = pushSide * overlapX * otherMassRatio * 1.15f
+                        val carPushOutX = -pushSide * overlapX * playerMassRatio * 1.15f
+
+                        val contactSeverity = ((absRelSpeed / 70f) * 0.65f + (relLatSpeed / 1.8f) * 0.55f + if (playerNitro) 0.5f else 0f)
+                            .coerceIn(0.28f, 1.35f)
+
+                        val stabilityLoss = when (hitKind) {
+                            GameConstants.CollisionKind.NITRO_RAM -> 2.0f
+                            GameConstants.CollisionKind.PIT_MANEUVER -> 1.25f
+                            GameConstants.CollisionKind.REAR_END -> (0.35f + (absRelSpeed / 65f) * 0.85f) * (1.25f / spec.mass.coerceAtLeast(0.75f))
+                            GameConstants.CollisionKind.SIDESWIPE -> (0.42f + relLatSpeed * 0.36f) * (1.15f / spec.mass.coerceAtLeast(0.8f))
+                        }
+                        val remStability = (car.stability - stabilityLoss).coerceAtLeast(0f)
+                        val becomesWrecked = hitKind == GameConstants.CollisionKind.NITRO_RAM ||
+                            hitKind == GameConstants.CollisionKind.PIT_MANEUVER ||
+                            remStability <= 0f ||
+                            (hitKind == GameConstants.CollisionKind.REAR_END && relSpeedMph > 56f && car.kind != TrafficKind.HEAVY_TRUCK)
+
+                        val impulseStrength = when (hitKind) {
+                            GameConstants.CollisionKind.NITRO_RAM -> 2.2f
+                            GameConstants.CollisionKind.PIT_MANEUVER -> 1.65f
+                            GameConstants.CollisionKind.REAR_END -> 0.55f + contactSeverity * 0.45f
+                            GameConstants.CollisionKind.SIDESWIPE -> 0.82f + relLatSpeed * 0.55f
+                        }
+
+                        val carSpeedDelta = when (hitKind) {
+                            GameConstants.CollisionKind.REAR_END -> (1f + spec.restitution) * playerMassRatio * relSpeedMph.coerceAtLeast(8f)
+                            GameConstants.CollisionKind.NITRO_RAM -> 18f * playerMassRatio
+                            else -> -6f * contactSeverity
+                        }
+                        val playerSpeedDelta = when (hitKind) {
+                            GameConstants.CollisionKind.REAR_END -> -(1f + spec.restitution) * otherMassRatio * relSpeedMph.coerceAtLeast(8f)
+                            GameConstants.CollisionKind.NITRO_RAM -> -3f * otherMassRatio
+                            GameConstants.CollisionKind.PIT_MANEUVER -> -4.5f * otherMassRatio
+                            GameConstants.CollisionKind.SIDESWIPE -> -(2.5f + absRelSpeed * 0.08f) * otherMassRatio
+                        }
+
+                        val selfDmg = when (hitKind) {
+                            GameConstants.CollisionKind.NITRO_RAM -> (1f * otherMassRatio * 2f).toInt().coerceIn(0, 3)
+                            GameConstants.CollisionKind.PIT_MANEUVER -> (2f + contactSeverity * 2f * otherMassRatio).toInt().coerceIn(1, 7)
+                            GameConstants.CollisionKind.SIDESWIPE -> ((2f + contactSeverity * 3.5f) * otherMassRatio * 1.8f).toInt().coerceIn(1, 10)
+                            GameConstants.CollisionKind.REAR_END -> ((5f + relSpeedMph * 0.24f) * (0.65f + otherMassRatio * 1.4f)).toInt().coerceIn(5, 28)
+                        }
+
+                        val updatedCar = car.copy(
+                            x = (car.x + carPushOutX).coerceIn(-1.08f, 1.08f),
+                            z = if (hitKind == GameConstants.CollisionKind.REAR_END) newZ + 1.15f else newZ,
+                            speed = (car.speed + carSpeedDelta).coerceIn(12f, 130f),
+                            vx = (car.vx - pushSide * impulseStrength * playerMassRatio * 1.55f).coerceIn(-2.1f, 2.1f),
+                            hitCooldown = if (becomesWrecked) 1.5f else 0.36f,
+                            stability = remStability,
+                            aiState = if (becomesWrecked) PettyAiState.WRECKED else car.aiState,
+                            spinAngle = if (!becomesWrecked) (-pushSide * 0.22f * contactSeverity).coerceIn(-0.45f, 0.45f) else car.spinAngle + (-pushSide * 0.14f),
+                            spinVel = if (becomesWrecked) -pushSide * (4.8f + contactSeverity * 2.2f) else -pushSide * 2.4f,
+                            lastHitKind = hitKind.name
+                        )
+                        if (becomesWrecked && updatedCar.isRival) rivalClearGraceTimer = 3.2f
+                        slots[i] = updatedCar
+                        onCollisionEvent(
+                            GameConstants.TrafficCollisionEvent(
+                                car = updatedCar,
+                                kind = hitKind,
+                                pushSide = pushSide,
+                                playerPushOutX = playerPushOutX,
+                                playerSpeedDeltaMph = playerSpeedDelta,
+                                selfDamage = selfDmg,
+                                isTakedown = becomesWrecked,
+                                contactXNorm = (playerX + updatedCar.x) * 0.5f,
+                                contactDz = newDz,
+                                impactSeverity = contactSeverity
+                            )
+                        )
                         continue
                     }
                 }
 
                 var nearMissed = car.nearMissed
-                val nearMissOuter = if (isTruck) 0.54f else 0.48f
-                if (!nearMissed && dz < -1.5f && dz > -12f && dx in colHalfW..nearMissOuter && playerSpeedMph > 60f) {
+                val nearMissOuter = combinedHalfW + 0.24f
+                if (!nearMissed && newDz < -1.2f && newDz > -12f && dx in combinedHalfW..nearMissOuter && playerSpeedMph > 60f) {
                     nearMissed = true
                     onNearMiss(car)
                 }
 
                 slots[i] = car.copy(z = newZ, nearMissed = nearMissed)
+            }
+
+            // 2. Zero-allocation traffic-to-traffic lateral & longitudinal separation pass
+            for (i in 0 until capacity) {
+                val a = slots[i] ?: continue
+                val specA = GameConstants.vehicleCollisionSpec(a.kind)
+                for (j in i + 1 until capacity) {
+                    val b = slots[j] ?: continue
+                    val specB = GameConstants.vehicleCollisionSpec(b.kind)
+                    val dzAB = abs(a.z - b.z)
+                    val minLen = specA.halfLengthM + specB.halfLengthM + 0.35f
+                    if (dzAB > minLen) continue
+                    val dxSigned = a.x - b.x
+                    val minW = specA.halfWidthNorm + specB.halfWidthNorm
+                    if (abs(dxSigned) >= minW) continue
+
+                    val push = if (dxSigned >= 0f) 1f else -1f
+                    val overlap = minW - abs(dxSigned)
+                    val totalM = specA.mass + specB.mass
+                    val wA = specB.mass / totalM
+                    val wB = specA.mass / totalM
+
+                    val newAX = (a.x + push * overlap * wA).coerceIn(-1.05f, 1.05f)
+                    val newBX = (b.x - push * overlap * wB).coerceIn(-1.05f, 1.05f)
+                    val relVx = a.vx - b.vx
+                    val bounceImpulse = if (relVx * push < 0f) (-relVx * push) * 0.55f else 0.14f
+                    slots[i] = a.copy(
+                        x = newAX,
+                        vx = (a.vx + push * bounceImpulse * wA).coerceIn(-1.8f, 1.8f)
+                    )
+                    slots[j] = b.copy(
+                        x = newBX,
+                        vx = (b.vx - push * bounceImpulse * wB).coerceIn(-1.8f, 1.8f)
+                    )
+                }
             }
 
             rebuildSnapshot()

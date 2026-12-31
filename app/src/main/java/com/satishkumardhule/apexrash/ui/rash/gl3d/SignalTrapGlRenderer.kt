@@ -1025,39 +1025,50 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             }
             anim.prevSpeed = car.speed
 
-            // Lateral body roll + subtle lane-change steering angle (strictly clamped <= +/-12 deg in radians)
-            val vx = (car.x - anim.prevX) / dt.coerceAtLeast(0.01f)
+            // Lateral body roll combines actual lane-change velocity and physics impact recoil vx
+            val visualVx = (car.x - anim.prevX) / dt.coerceAtLeast(0.01f)
+            val vx = if (abs(car.vx) > 0.04f) car.vx * 1.35f + visualVx * 0.4f else visualVx
             anim.prevX = car.x
-            anim.bodyRoll += ((-vx * 0.08f).coerceIn(-0.08f, 0.08f) - anim.bodyRoll) * (dt * 8f).coerceAtMost(1f)
-            val targetSteerYaw = (-vx * 0.20f).coerceIn(-MAX_LANE_STEER_RAD, MAX_LANE_STEER_RAD)
+            anim.bodyRoll += ((-vx * 0.10f).coerceIn(-0.14f, 0.14f) - anim.bodyRoll) * (dt * 9.5f).coerceAtMost(1f)
+            val targetSteerYaw = (-visualVx * 0.20f).coerceIn(-MAX_LANE_STEER_RAD, MAX_LANE_STEER_RAD)
             anim.steerYaw += (targetSteerYaw - anim.steerYaw) * (dt * 10f).coerceAtMost(1f)
 
-            // Only allow full spin rotation when state == WRECKED; otherwise always clear spin state!
             val isWrecked = car.aiState == PettyAiState.WRECKED
             if (!isWrecked) {
                 anim.wasWrecked = false
-                anim.spinAngle = 0f
+                // Mirror elastic non-lethal bump yaw wobble from TrafficAI physics
+                anim.spinAngle = car.spinAngle
                 anim.spinOffsetX = 0f
                 anim.spinVelX = 0f
+                if (car.hitCooldown > 0.24f) {
+                    anim.smokeCooldown -= dt
+                    if (anim.smokeCooldown <= 0f) {
+                        anim.smokeCooldown = 0.07f
+                        val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH
+                        val wy = sampleRoadY(dz) + 0.65f
+                        val pushDir = if (car.x >= state.playerX) 1f else -1f
+                        spawnSmokePuff(wx - pushDir * 0.85f, wy, -dz, 0.28f, 1.0f, 0.84f, 0.30f)
+                    }
+                }
             } else {
                 if (!anim.wasWrecked) {
                     anim.wasWrecked = true
                     val pushDir = if (car.x >= state.playerX) 1f else -1f
-                    anim.spinVelX = pushDir * 5.8f
+                    anim.spinVelX = if (abs(car.vx) > 0.1f) car.vx * 2.8f else pushDir * 5.8f
                     val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH
                     val wy = sampleRoadY(dz) + 0.8f
                     val wz = -dz
                     spawnImpactBurst(wx, wy, wz, pushDir, car.color)
                 }
-                anim.spinAngle += 5.4f * dt
+                anim.spinAngle = if (abs(car.spinAngle) > 0.01f) car.spinAngle else (anim.spinAngle + 5.6f * dt)
                 anim.spinOffsetX += anim.spinVelX * dt
                 anim.spinVelX *= (1f - 2.2f * dt).coerceAtLeast(0.2f)
                 anim.smokeCooldown -= dt
                 if (anim.smokeCooldown <= 0f) {
-                    anim.smokeCooldown = 0.06f
+                    anim.smokeCooldown = 0.055f
                     val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH + anim.spinOffsetX
-                    val wy = sampleRoadY(dz) + 0.7f
-                    spawnSmokePuff(wx, wy, -dz, 0.55f, 0.90f, 0.90f, 0.92f)
+                    val wy = sampleRoadY(dz) + 0.72f
+                    spawnSmokePuff(wx, wy, -dz, 0.60f, 0.86f, 0.88f, 0.92f)
                 }
             }
         }
@@ -1149,37 +1160,42 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     }
 
     private fun spawnImpactBurst(x: Float, y: Float, z: Float, dir: Float, carColor: Color) {
-        // Stylized fire/smoke cloud puffs + bright orange ramming spark puffs
-        for (i in 0 until 16) {
-            val isFire = i < 6
-            val isSpark = i in 6..9
+        // High-energy white-hot spark core, golden fire tongues & billowing smoke puffs
+        for (i in 0 until 20) {
+            val isCore = i < 4
+            val isFire = i in 4..9
+            val isSpark = i in 10..14
             spawnSmokePuff(
-                x, y + (if (isFire || isSpark) 0.12f else 0.35f), z,
-                size = if (isSpark) 0.24f else if (isFire) 0.44f else 0.68f,
-                r = if (isSpark) 1.0f else if (isFire) 1.0f else 0.88f,
-                g = if (isSpark) 0.72f else if (isFire) 0.50f else 0.90f,
-                b = if (isSpark) 0.18f else if (isFire) 0.12f else 0.92f
+                x + (nextRand01() - 0.5f) * 0.4f,
+                y + (if (isCore || isFire || isSpark) 0.14f else 0.38f),
+                z + (nextRand01() - 0.5f) * 0.4f,
+                size = if (isCore) 0.38f else if (isSpark) 0.22f else if (isFire) 0.52f else 0.74f,
+                r = if (isCore || isFire || isSpark) 1.0f else 0.84f,
+                g = if (isCore) 0.96f else if (isSpark) 0.78f else if (isFire) 0.44f else 0.86f,
+                b = if (isCore) 0.72f else if (isSpark) 0.22f else if (isFire) 0.08f else 0.90f
             )
         }
-        // Tumbling 3D debris chunks matching the car's paint & chrome
-        for (i in 0 until 10) {
+        // Tumbling 3D debris chunks matching the car's metallic paint & chrome
+        for (i in 0 until 12) {
             val d = debrisPool[debrisCursor % debrisPool.size]
             debrisCursor++
             if (!d.active) activeDebrisCount++
             d.active = true
             d.x = x; d.y = y; d.z = z
-            d.vx = dir * (2.5f + nextRand01() * 6.5f) + (nextRand01() - 0.5f) * 3f
-            d.vy = 3.2f + nextRand01() * 4.8f
-            d.vz = (nextRand01() - 0.5f) * 6f
+            d.vx = dir * (2.8f + nextRand01() * 7.2f) + (nextRand01() - 0.5f) * 3.6f
+            d.vy = 3.5f + nextRand01() * 5.2f
+            d.vz = (nextRand01() - 0.5f) * 7.0f
             d.rx = nextRand01() * 6f
             d.ry = nextRand01() * 6f
-            d.vr = 6f + nextRand01() * 8f
+            d.vr = 7f + nextRand01() * 10f
             d.age = 0f
-            d.life = 1.0f + nextRand01() * 0.6f
-            if (i % 2 == 0) {
+            d.life = 1.1f + nextRand01() * 0.65f
+            if (i % 3 == 0) {
+                d.r = 1.0f; d.g = 0.80f; d.b = 0.28f
+            } else if (i % 3 == 1) {
                 d.r = carColor.red; d.g = carColor.green; d.b = carColor.blue
             } else {
-                d.r = 0.82f; d.g = 0.85f; d.b = 0.88f
+                d.r = 0.86f; d.g = 0.89f; d.b = 0.94f
             }
         }
     }
@@ -1435,23 +1451,23 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             sunDir[0] = -0.46f; sunDir[1] = 0.48f; sunDir[2] = -0.74f
             biomeFoliageTint[0] = 0.68f; biomeFoliageTint[1] = 0.86f; biomeFoliageTint[2] = 0.82f
         } else {
-            // Cinema sunlit coastal diorama daylight: warmer golden key vs cool slate-blue cast shadows right-rear
-            biomeSkyTop[0] = 0.40f; biomeSkyTop[1] = 0.65f; biomeSkyTop[2] = 0.88f
-            biomeSkyHorizon[0] = 0.88f; biomeSkyHorizon[1] = 0.90f; biomeSkyHorizon[2] = 0.92f
-            biomeSunColor[0] = 1.0f; biomeSunColor[1] = 0.94f; biomeSunColor[2] = 0.84f
-            biomeSkyAmb[0] = 0.46f; biomeSkyAmb[1] = 0.60f; biomeSkyAmb[2] = 0.80f
-            biomeGroundAmb[0] = 0.34f; biomeGroundAmb[1] = 0.39f; biomeGroundAmb[2] = 0.38f
-            biomeFogColor[0] = 0.80f; biomeFogColor[1] = 0.85f; biomeFogColor[2] = 0.90f
-            biomeFogDensity = 0.0018f
-            sunDir[0] = -0.68f; sunDir[1] = 0.58f; sunDir[2] = -0.44f
-            biomeFoliageTint[0] = 0.84f; biomeFoliageTint[1] = 0.95f; biomeFoliageTint[2] = 0.68f
+            // Cinematic golden-hour Pacific coastal lighting: deeper sky blue, warm apricot horizon, long dramatic cast shadows
+            biomeSkyTop[0] = 0.22f; biomeSkyTop[1] = 0.48f; biomeSkyTop[2] = 0.80f
+            biomeSkyHorizon[0] = 0.96f; biomeSkyHorizon[1] = 0.82f; biomeSkyHorizon[2] = 0.66f
+            biomeSunColor[0] = 1.0f; biomeSunColor[1] = 0.88f; biomeSunColor[2] = 0.70f
+            biomeSkyAmb[0] = 0.38f; biomeSkyAmb[1] = 0.52f; biomeSkyAmb[2] = 0.78f
+            biomeGroundAmb[0] = 0.30f; biomeGroundAmb[1] = 0.32f; biomeGroundAmb[2] = 0.30f
+            biomeFogColor[0] = 0.84f; biomeFogColor[1] = 0.82f; biomeFogColor[2] = 0.80f
+            biomeFogDensity = 0.0020f
+            sunDir[0] = -0.76f; sunDir[1] = 0.36f; sunDir[2] = -0.54f
+            biomeFoliageTint[0] = 0.90f; biomeFoliageTint[1] = 0.96f; biomeFoliageTint[2] = 0.64f
         }
 
         // Compute normalized tint multipliers so existing vertex colors shift smoothly into each track's biome
         val isCleanDay = !b.isNight && b.weather != RashWeather.SNOW && b.weather != RashWeather.DUST && b.weather != RashWeather.RAIN
         if (isCleanDay) {
-            biomeHillTint[0] = 1.02f; biomeHillTint[1] = 1.04f; biomeHillTint[2] = 0.96f
-            biomeRidgeTint[0] = 0.72f; biomeRidgeTint[1] = 0.82f; biomeRidgeTint[2] = 0.88f
+            biomeHillTint[0] = 1.04f; biomeHillTint[1] = 0.98f; biomeHillTint[2] = 0.84f
+            biomeRidgeTint[0] = 0.62f; biomeRidgeTint[1] = 0.70f; biomeRidgeTint[2] = 0.86f
         } else {
             biomeHillTint[0] = (0.58f + b.groundA.red * 1.15f).coerceIn(0.28f, 1.45f)
             biomeHillTint[1] = (0.56f + b.groundA.green * 1.15f).coerceIn(0.28f, 1.45f)
@@ -1517,11 +1533,11 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1i(uPbrEnvMap, 2)
         GLES30.glUniform1i(uPbrAlbedoTex, 0)
 
-        // 1) Curved Asphalt Highway Ribbon + 5th Exit Deceleration Lane (clean silky matte slate unless wet/night)
+        // 1) Curved Asphalt Highway Ribbon + 5th Exit Deceleration Lane (packed tire-rut roughness catches warm sun glints!)
         GlMath.identity(modelMat)
-        val roadGloss = if (biomeIsWet) 0.56f else if (biomeIsNight) 0.36f else 0.02f
-        val roadEnv = if (biomeIsWet) 0.58f else if (biomeIsNight) 0.40f else 0.04f
-        setMaterial(useTint = false, metalness = 0.01f, roughness = if (biomeIsWet) 0.28f else 0.88f, clearcoat = roadGloss, ccRough = if (biomeIsWet) 0.14f else 0.72f, env = roadEnv, useTex = true)
+        val roadGloss = if (biomeIsWet) 0.64f else if (biomeIsNight) 0.42f else 0.16f
+        val roadEnv = if (biomeIsWet) 0.62f else if (biomeIsNight) 0.44f else 0.22f
+        setMaterial(useTint = false, metalness = 0.02f, roughness = if (biomeIsWet) 0.22f else 0.74f, clearcoat = roadGloss, ccRough = if (biomeIsWet) 0.10f else 0.48f, env = roadEnv, useTex = true)
         GLES30.glUniform1f(uPbrUsePackedRough, 1f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, asphaltTex)
@@ -2260,18 +2276,18 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
         GLES30.glUniform1f(uPbrAlpha, 1f)
 
-        // Clean satin miniature die-cast lacquer body paint (sharp form shading, subtle daylight sheen)
-        setMaterial(useTint = true, metalness = 0.08f, roughness = 0.30f, clearcoat = 0.58f, ccRough = 0.18f, env = 0.30f, useTex = false)
+        // Glossy metallic automotive lacquer paint with crisp clearcoat horizon reflections
+        setMaterial(useTint = true, metalness = 0.24f, roughness = 0.22f, clearcoat = 0.90f, ccRough = 0.09f, env = 0.48f, useTex = false)
         GLES30.glUniform3f(uPbrTint, r, g, b)
         mesh.bodyPaint.draw()
 
         // Signature two-tone ivory-cream overhanging roof cap (useTint = false so cream stays crisp!)
         if (mesh.roofPaint != null) {
             if (drawTwoToneRoof) {
-                setMaterial(useTint = false, metalness = 0.04f, roughness = 0.36f, clearcoat = 0.42f, ccRough = 0.24f, env = 0.20f, useTex = false)
+                setMaterial(useTint = false, metalness = 0.10f, roughness = 0.28f, clearcoat = 0.65f, ccRough = 0.16f, env = 0.32f, useTex = false)
             } else {
-                // Keep police interceptor roof matched to crisp cruiser white body
-                setMaterial(useTint = true, metalness = 0.08f, roughness = 0.30f, clearcoat = 0.58f, ccRough = 0.18f, env = 0.30f, useTex = false)
+                // Keep police interceptor roof matched to crisp cruiser white metallic body
+                setMaterial(useTint = true, metalness = 0.24f, roughness = 0.22f, clearcoat = 0.90f, ccRough = 0.09f, env = 0.48f, useTex = false)
                 GLES30.glUniform3f(uPbrTint, r, g, b)
             }
             mesh.roofPaint.draw()
@@ -2283,45 +2299,45 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             mesh.interior.draw()
         }
 
-        // Chrome bumpers, stalks, wing mirrors, grille, overriders, plate backing & wheel wells
-        setMaterial(useTint = false, metalness = 0.62f, roughness = 0.24f, clearcoat = 0.40f, ccRough = 0.16f, env = 0.58f, useTex = false)
+        // Mirror-sharp chrome bumpers, stalks, wing mirrors, grille, overriders & trim
+        setMaterial(useTint = false, metalness = 0.84f, roughness = 0.16f, clearcoat = 0.55f, ccRough = 0.10f, env = 0.72f, useTex = false)
         mesh.trim.draw()
 
         // Real UV-mapped black California license plate ("CAL 009")
         if (mesh.plateQuad != null && plateTex != 0) {
-            setMaterial(useTint = false, metalness = 0.05f, roughness = 0.52f, clearcoat = 0.12f, ccRough = 0.40f, env = 0.08f, useTex = true)
+            setMaterial(useTint = false, metalness = 0.08f, roughness = 0.46f, clearcoat = 0.20f, ccRough = 0.32f, env = 0.12f, useTex = true)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, plateTex)
             mesh.plateQuad.draw()
             GLES30.glUniform1f(uPbrUseTex, 0f)
         }
 
-        // Recessed Ruby Taillights / Brake Lights
-        val brakeGlow = if (isBraking) 6.2f else 0.72f
-        setMaterial(useTint = false, metalness = 0.1f, roughness = 0.16f, clearcoat = 0.75f, ccRough = 0.12f, env = 0.18f, useTex = false)
-        GLES30.glUniform3f(uPbrEmissive, brakeGlow, if (isBraking) 0.24f else 0.05f, 0.04f)
+        // High-contrast glowing ruby taillights / brake lights
+        val brakeGlow = if (isBraking) 7.4f else 0.95f
+        setMaterial(useTint = false, metalness = 0.14f, roughness = 0.12f, clearcoat = 0.85f, ccRough = 0.08f, env = 0.24f, useTex = false)
+        GLES30.glUniform3f(uPbrEmissive, brakeGlow, if (isBraking) 0.26f else 0.06f, 0.05f)
         mesh.tailLeft.draw()
         mesh.tailRight.draw()
 
         // Recessed Amber Turn Signal Lenses (top stacked rear corners + front amber markers)
-        val sigPulse = 5.4f + 1.25f * sin(elapsedSec * 18f)
-        GLES30.glUniform3f(uPbrEmissive, if (signalLeft) sigPulse else 0.18f, if (signalLeft) sigPulse * 0.48f else 0.10f, 0.02f)
+        val sigPulse = 6.2f + 1.45f * sin(elapsedSec * 18f)
+        GLES30.glUniform3f(uPbrEmissive, if (signalLeft) sigPulse else 0.20f, if (signalLeft) sigPulse * 0.48f else 0.11f, 0.02f)
         mesh.signalLeft.draw()
-        GLES30.glUniform3f(uPbrEmissive, if (signalRight) sigPulse else 0.18f, if (signalRight) sigPulse * 0.48f else 0.10f, 0.02f)
+        GLES30.glUniform3f(uPbrEmissive, if (signalRight) sigPulse else 0.20f, if (signalRight) sigPulse * 0.48f else 0.11f, 0.02f)
         mesh.signalRight.draw()
 
         // Dual Front Headlights
-        GLES30.glUniform3f(uPbrEmissive, if (headlightsOn) 3.2f else 0.55f, if (headlightsOn) 2.9f else 0.50f, if (headlightsOn) 2.2f else 0.38f)
+        GLES30.glUniform3f(uPbrEmissive, if (headlightsOn) 3.8f else 0.70f, if (headlightsOn) 3.4f else 0.62f, if (headlightsOn) 2.5f else 0.46f)
         mesh.headlights.draw()
         GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
 
-        // Deep dark blue-slate tinted glass (crisp subtle reflection, never milky cyan washout)
-        setMaterial(useTint = false, metalness = 0.08f, roughness = 0.14f, clearcoat = 0.32f, ccRough = 0.12f, env = 0.22f, useTex = false)
+        // Deep tinted automotive glass with crisp Fresnel sky reflection
+        setMaterial(useTint = false, metalness = 0.14f, roughness = 0.08f, clearcoat = 0.82f, ccRough = 0.06f, env = 0.52f, useTex = false)
         if (mesh.interior != null) {
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             GLES30.glDepthMask(false)
-            GLES30.glUniform1f(uPbrAlpha, 0.62f)
+            GLES30.glUniform1f(uPbrAlpha, 0.68f)
             mesh.glass.draw()
             GLES30.glUniform1f(uPbrAlpha, 1f)
             GLES30.glDepthMask(true)
@@ -2625,39 +2641,50 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             signalRight = state.signalTrap.activeSignal == SignalDirection.RIGHT && pBlink
         )
         if (state.isNitroActive && !state.wreckSlowMo) {
-            val fSize = 1.35f + 0.30f * sin(elapsedSec * 40f)
-            GLES30.glUniform4f(uSpriteColor, 0.22f, 0.85f, 1.0f, 0.96f)
+            val fSize = 1.65f + 0.38f * sin(elapsedSec * 44f)
+            GLES30.glUniform4f(uSpriteColor, 0.18f, 0.88f, 1.0f, 0.98f)
             drawBloomSprite(px - 0.56f, playerSquat + state.playerY + 0.30f, 2.38f, fSize)
             drawBloomSprite(px + 0.56f, playerSquat + state.playerY + 0.30f, 2.38f, fSize)
+            GLES30.glUniform4f(uSpriteColor, 0.90f, 0.98f, 1.0f, 0.92f)
+            drawBloomSprite(px - 0.56f, playerSquat + state.playerY + 0.30f, 2.30f, fSize * 0.52f)
+            drawBloomSprite(px + 0.56f, playerSquat + state.playerY + 0.30f, 2.30f, fSize * 0.52f)
         }
         // Aerodynamic slipstream wind streaks at high speeds or under Nitro
-        if ((state.playerSpeed > 88f || state.isNitroActive) && !state.wreckSlowMo) {
+        if ((state.playerSpeed > 82f || state.isNitroActive) && !state.wreckSlowMo) {
             GLES30.glBindVertexArray(unitQuadVao)
-            val ribbonLen = if (state.isNitroActive) 9.6f else 5.8f
-            val sAlpha = if (state.isNitroActive) 0.55f else ((state.playerSpeed - 88f) / 75f * 0.35f).coerceIn(0f, 0.38f)
-            val rC = if (state.isNitroActive) 0.28f else 0.82f
+            val ribbonLen = if (state.isNitroActive) 11.4f else 6.8f
+            val sAlpha = if (state.isNitroActive) 0.62f else ((state.playerSpeed - 82f) / 72f * 0.42f).coerceIn(0f, 0.44f)
+            val rC = if (state.isNitroActive) 0.24f else 0.88f
             val gC = if (state.isNitroActive) 0.88f else 0.94f
             val bC = 1.0f
-            drawAsphaltGlowOval(px - 0.70f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
-            drawAsphaltGlowOval(px + 0.70f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
+            drawAsphaltGlowOval(px - 0.72f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
+            drawAsphaltGlowOval(px + 0.72f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
             GLES30.glBindVertexArray(billboardVao)
         }
         // Lateral tire drift skid marks
         if ((state.isDrifting || (state.isBraking && state.playerSpeed > 45f)) && !state.wreckSlowMo) {
             GLES30.glBindVertexArray(unitQuadVao)
-            val skidCol = if (state.isNitroActive) 0.85f else 0.30f
-            drawAsphaltGlowOval(px - 0.65f, 0.03f, 1.4f, 0.24f, 2.8f, skidCol, skidCol, skidCol, 0.35f)
-            drawAsphaltGlowOval(px + 0.65f, 0.03f, 1.4f, 0.24f, 2.8f, skidCol, skidCol, skidCol, 0.35f)
+            val skidCol = if (state.isNitroActive) 0.88f else 0.28f
+            drawAsphaltGlowOval(px - 0.65f, 0.03f, 1.4f, 0.26f, 3.2f, skidCol, skidCol, skidCol, 0.40f)
+            drawAsphaltGlowOval(px + 0.65f, 0.03f, 1.4f, 0.26f, 3.2f, skidCol, skidCol, skidCol, 0.40f)
             GLES30.glBindVertexArray(billboardVao)
         }
-        // Barrier spark burst when scraping guardrail
+        // Metallic spark burst & contact streak when scraping guardrail or colliding
         if (state.isScrapingRail && !state.wreckSlowMo) {
-            val sparkSide = if (state.playerX < 0f) -1.15f else 1.15f
-            val sparkY = 0.55f + playerSquat + state.playerY
-            val spkPulse = 0.75f + 0.25f * sin(elapsedSec * 50f)
-            GLES30.glUniform4f(uSpriteColor, 1.0f, 0.82f * spkPulse, 0.24f * spkPulse, 0.95f)
-            drawBloomSprite(px + sparkSide, sparkY, 0.2f, 1.45f)
-            drawBloomSprite(px + sparkSide * 1.05f, sparkY + 0.12f, 0.6f, 0.95f)
+            val sparkSide = if (state.playerX < 0f) -1.16f else 1.16f
+            val sparkY = 0.54f + playerSquat + state.playerY
+            val spkPulse = 0.78f + 0.22f * sin(elapsedSec * 56f)
+            GLES30.glUniform4f(uSpriteColor, 1.0f, 0.92f * spkPulse, 0.52f, 0.98f)
+            drawBloomSprite(px + sparkSide, sparkY, 0.18f, 1.65f)
+            GLES30.glUniform4f(uSpriteColor, 1.0f, 0.66f * spkPulse, 0.14f, 0.92f)
+            drawBloomSprite(px + sparkSide * 1.06f, sparkY + 0.12f, 0.85f, 1.15f)
+            drawBloomSprite(px + sparkSide * 1.12f, sparkY + 0.20f, 1.65f, 0.75f)
+        }
+        if (state.damageFlashAlpha > 0.18f && !state.wreckSlowMo) {
+            val flashSide = if (state.hitSideFlash < 0) -1.05f else 1.05f
+            val fAlpha = ((state.damageFlashAlpha - 0.18f) * 1.9f).coerceIn(0f, 0.95f)
+            GLES30.glUniform4f(uSpriteColor, 1.0f, 0.76f, 0.26f, fAlpha)
+            drawBloomSprite(px + flashSide, 0.65f + playerSquat + state.playerY, -0.4f, 2.25f)
         }
         for (i in state.policeUnits.indices) {
             val cop = state.policeUnits[i]
@@ -2792,7 +2819,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 return baseRoadYaw + spinAngleRad
             }
             val clampedSteer = laneSteerRad.coerceIn(-MAX_LANE_STEER_RAD, MAX_LANE_STEER_RAD)
-            return baseRoadYaw + clampedSteer
+            val clampedBumpWobble = spinAngleRad.coerceIn(-0.44f, 0.44f)
+            return baseRoadYaw + clampedSteer + clampedBumpWobble
         }
     }
 }

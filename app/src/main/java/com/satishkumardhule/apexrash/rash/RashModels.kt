@@ -8,6 +8,7 @@ enum class RashScreen {
     TRACKS,
     GARAGE,
     PROFILE,
+    STORE,
     RACE
 }
 
@@ -591,7 +592,13 @@ data class TrafficCar(
     val targetOffsetZ: Float = 0f,
     val blinkerDir: SignalDirection = SignalDirection.NONE,
     val pettyEngagedOnce: Boolean = false,
-    val isRival: Boolean = false
+    val isRival: Boolean = false,
+    val vx: Float = 0f,
+    val hitCooldown: Float = 0f,
+    val stability: Float = 1f,
+    val spinAngle: Float = 0f,
+    val spinVel: Float = 0f,
+    val lastHitKind: String? = null
 )
 
 enum class PolicePursuitState {
@@ -723,7 +730,11 @@ sealed interface RashOverlay {
         val bestLapSec: Float = 0f,
         val totalDistanceM: Float = 0f,
         val heatReached: Int = 0,
-        val isEndlessEligible: Boolean = true
+        val isEndlessEligible: Boolean = true,
+        val passXpEarned: Int = 0,
+        val vipCashBonus: Int = 0,
+        val adDoubleAvailable: Boolean = true,
+        val isCashDoubled: Boolean = false
     ) : RashOverlay
     @Immutable
     data class RaceFail(
@@ -737,7 +748,8 @@ sealed interface RashOverlay {
         val totalLaps: Int = 3,
         val totalDistanceM: Float = 0f,
         val bestSpeedMph: Int = 0,
-        val heatReached: Int = 0
+        val heatReached: Int = 0,
+        val passXpEarned: Int = 0
     ) : RashOverlay
 }
 
@@ -927,7 +939,11 @@ data class RashUiState(
     val draftCharge: Float = 0f,
     val rearPoliceAlertM: Int = 0,
     val upcomingTurnLabel: String? = null,
-    val oilSlipTimer: Float = 0f
+    val oilSlipTimer: Float = 0f,
+
+    // Monetization: Pro Shop, VIP Pass, Road Pass, Daily Check-In & Bounties
+    val monetization: com.satishkumardhule.apexrash.monetization.MonetizationUiState =
+        com.satishkumardhule.apexrash.monetization.MonetizationUiState()
 ) {
     val lapProgress: Float
         get() = ((playerZ % GameConstants.LAP_LENGTH_M) / GameConstants.LAP_LENGTH_M).coerceIn(0f, 1f)

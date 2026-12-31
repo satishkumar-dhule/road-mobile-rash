@@ -214,13 +214,28 @@ object GlShaders {
             return fract(52.9829189 * fract(dot(fragXY, vec2(0.06711056, 0.00583715)))) - 0.5;
         }
 
-        // Subtle cinema warm-key / cool-shadow split-tone
+        // Subtle cinema warm-key / cool-indigo shadow split-tone
         vec3 cinemaSplitTone(vec3 col) {
             float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-            vec3 shadowCool = vec3(0.95, 0.985, 1.05);
-            vec3 highlightWarm = vec3(1.045, 1.012, 0.955);
-            vec3 grade = mix(shadowCool, highlightWarm, smoothstep(0.10, 0.78, luma));
+            vec3 shadowCool = vec3(0.90, 0.96, 1.08);
+            vec3 highlightWarm = vec3(1.08, 1.02, 0.93);
+            vec3 grade = mix(shadowCool, highlightWarm, smoothstep(0.08, 0.74, luma));
             return col * grade;
+        }
+
+        // GGX / Trowbridge-Reitz Normal Distribution Function for crisp automotive clearcoat highlights
+        float distributionGGX(float NdotH, float roughness) {
+            float a = roughness * roughness;
+            float a2 = max(a * a, 0.0004);
+            float denom = (NdotH * NdotH * (a2 - 1.0) + 1.0);
+            return a2 / max(3.14159265 * denom * denom, 0.0001);
+        }
+
+        // Schlick-GGX Geometry Term
+        float geometrySchlickGGX(float NdotX, float roughness) {
+            float r = roughness + 1.0;
+            float k = (r * r) * 0.125;
+            return NdotX / max(NdotX * (1.0 - k) + k, 0.0001);
         }
 
         // ACES Filmic Tone Mapping
@@ -265,65 +280,68 @@ object GlShaders {
             float NdotH = max(dot(N, H), 0.0001);
             float shadow = computeShadow(N, L) * computeCloudShadow(vWorldPos);
 
-            // Clean sunlit/cool-shadow hemisphere fill (cool slate-blue shadows contrast cleanly with sunlit tops)
+            // Rich warm-sun vs cool-indigo hemisphere fill for crisp Forza-style depth
             float hemi = N.y * 0.5 + 0.5;
-            vec3 skyFill = mix(uSkyColor * vec3(0.76, 0.90, 1.12), uSkyColor, shadow);
-            vec3 ambient = mix(uGroundColor, skyFill, hemi) * (0.78 * max(uAmbientBoost, 1.0));
+            vec3 skyFill = mix(uSkyColor * vec3(0.66, 0.80, 1.14), uSkyColor, shadow);
+            vec3 ambient = mix(uGroundColor * 0.86, skyFill, hemi) * (0.72 * max(uAmbientBoost, 1.0));
             if (uAmbientBoost > 1.2) {
-                ambient = max(ambient, vec3(0.24, 0.28, 0.24));
+                ambient = max(ambient, vec3(0.20, 0.24, 0.22));
             }
-            // Cool slate-blue shadow darkening bias for crisp miniature-render readability
-            vec3 shadowTint = mix(vec3(0.54, 0.68, 0.90), vec3(1.0), shadow);
+            vec3 shadowTint = mix(vec3(0.46, 0.60, 0.88), vec3(1.0), shadow);
             ambient *= mix(shadowTint, vec3(1.0), clamp(uAmbientBoost - 1.0, 0.0, 0.65));
 
-            // Crisp sunlit diffuse
-            vec3 diffuseColor = baseColor * (1.0 - uMetalness * 0.80);
-            vec3 directDiff = diffuseColor * uSunColor * mix(diffLight * shadow, NdotL * shadow, 0.68) * 1.18;
+            // Punchy sunlit diffuse key
+            vec3 diffuseColor = baseColor * (1.0 - uMetalness * 0.82);
+            vec3 directDiff = diffuseColor * uSunColor * mix(diffLight * shadow, NdotL * shadow, 0.74) * 1.28;
 
-            // Automotive studio rim kiss on car shoulders, glass & sunlit foliage
-            float rimFresnel = pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.0);
+            // Golden studio Fresnel rim on car shoulders, glass & sunlit foliage
+            float rimFresnel = pow(clamp(1.0 - NdotV, 0.0001, 1.0), 2.8);
             vec3 rimLight = vec3(0.0);
             if (uAmbientBoost > 1.2) {
-                rimLight = uSunColor * rimFresnel * max(dot(-V, L), 0.14) * 0.34;
+                rimLight = uSunColor * rimFresnel * max(dot(-V, L), 0.14) * 0.38;
             } else if (uClearcoat > 0.35) {
-                rimLight = uSunColor * rimFresnel * max(dot(N, L) * 0.5 + 0.5, 0.26) * 0.24;
+                rimLight = uSunColor * rimFresnel * max(dot(N, L) * 0.5 + 0.5, 0.28) * 0.34;
             }
 
-            // Base specular (silky matte-satin road, crisp die-cast sheen on cars)
-            float specPow = mix(190.0, 12.0, effRough * effRough);
+            // Physically-based GGX microfacet specular + Schlick Fresnel
+            float safeRough = clamp(effRough, 0.06, 0.96);
             vec3 F0 = mix(vec3(0.04), baseColor, uMetalness);
-            float fresnel = pow(clamp(1.0 - NdotV, 0.0001, 1.0), 5.0);
-            vec3 F = F0 + (1.0 - F0) * fresnel;
-            float spec = pow(NdotH, specPow) * ((specPow + 8.0) / 26.0);
-            vec3 directSpec = F * spec * uSunColor * max(NdotL, 0.08) * mix(0.22, 1.0, shadow) * asphaltGlint;
+            float HdotV = max(dot(H, V), 0.0001);
+            vec3 F = F0 + (1.0 - F0) * pow(clamp(1.0 - HdotV, 0.0001, 1.0), 5.0);
+            float D = distributionGGX(NdotH, safeRough);
+            float G = geometrySchlickGGX(NdotV, safeRough) * geometrySchlickGGX(max(NdotL, 0.001), safeRough);
+            vec3 ggxSpec = (D * G * F) / max(4.0 * NdotV * max(NdotL, 0.001), 0.04);
+            vec3 directSpec = min(ggxSpec, vec3(6.0)) * uSunColor * max(NdotL, 0.06) * mix(0.24, 1.0, shadow) * (asphaltGlint * 1.15);
 
-            // Clean satin lacquer clearcoat layer + bright sky reflection
+            // Crisp automotive lacquer clearcoat layer + rich sky/horizon reflection
             vec3 clearcoatSpec = vec3(0.0);
             vec3 envContrib = vec3(0.0);
             if (uClearcoat > 0.01 || effEnv > 0.01) {
                 vec3 R = reflect(-V, N);
-                vec3 baseEnv = sampleSkyEnv(R, effRough);
-                vec3 ccEnv = (uClearcoat > 0.05) ? sampleSkyEnv(R, uClearcoatRoughness) : baseEnv;
-                float ccPow = mix(240.0, 28.0, uClearcoatRoughness);
-                float ccFresnel = 0.06 + 0.94 * pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.8);
-                float ccLobe = pow(NdotH, ccPow) * 1.72;
-                clearcoatSpec = uSunColor * ccLobe * uClearcoat * NdotL * shadow;
-                envContrib = mix(baseEnv, ccEnv, uClearcoat) * mix(0.22, ccFresnel, 0.84) * (effEnv + uClearcoat * 0.40);
+                vec3 baseEnv = sampleSkyEnv(R, safeRough);
+                vec3 ccEnv = (uClearcoat > 0.05) ? sampleSkyEnv(R, clamp(uClearcoatRoughness, 0.05, 0.8)) : baseEnv;
+                float ccRoughSafe = clamp(uClearcoatRoughness, 0.06, 0.65);
+                float ccD = distributionGGX(NdotH, ccRoughSafe);
+                float ccFresnel = 0.06 + 0.94 * pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.6);
+                clearcoatSpec = min(vec3(ccD * ccFresnel * 0.42), vec3(4.5)) * uSunColor * uClearcoat * NdotL * shadow;
+                envContrib = mix(baseEnv, ccEnv, uClearcoat) * mix(0.20, ccFresnel, 0.86) * (effEnv + uClearcoat * 0.46);
             }
 
             vec3 color = ambient * baseColor + directDiff + directSpec + clearcoatSpec + envContrib + rimLight + uEmissive;
 
-            // Height-aware aerial perspective haze (crystal-clear hero zone 0..108m, lush filmic fade 108..310m)
+            // Height-aware aerial perspective haze (crystal-clear hero zone 0..104m, luminous golden fade 104..310m)
             float dist = length(uCamPos - vWorldPos);
-            float fogT = clamp((dist - 108.0) / 202.0, 0.0, 1.0);
-            float lowHeightBoost = 1.0 + clamp((4.5 - vWorldPos.y) * 0.08, 0.0, 0.32);
-            float fogFactor = smoothstep(0.0, 1.0, fogT) * (0.46 + clamp(uFogDensity * 42.0, 0.0, 0.28)) * lowHeightBoost;
+            float fogT = clamp((dist - 104.0) / 206.0, 0.0, 1.0);
+            float lowHeightBoost = 1.0 + clamp((4.8 - vWorldPos.y) * 0.08, 0.0, 0.34);
+            float fogFactor = smoothstep(0.0, 1.0, fogT) * (0.48 + clamp(uFogDensity * 44.0, 0.0, 0.28)) * lowHeightBoost;
             vec3 linearFog = uFogColor * uFogColor;
-            color = mix(color, linearFog, clamp(fogFactor, 0.0, 0.80));
+            color = mix(color, linearFog, clamp(fogFactor, 0.0, 0.82));
 
-            // Cinema split-tone + ACESFilmicToneMapping + sRGB + micro-dither
+            // Cinema split-tone + punchy ACESFilmicToneMapping + saturation lift + sRGB + micro-dither
             color = cinemaSplitTone(color);
-            color = acesFilm(color * 1.06);
+            color = acesFilm(color * 1.12);
+            float lumaOut = dot(color, vec3(0.2126, 0.7152, 0.0722));
+            color = mix(vec3(lumaOut), color, 1.09);
             color = pow(max(color, vec3(0.0001)), vec3(0.4545));
             color += filmDither(gl_FragCoord.xy) / 255.0;
             fragColor = vec4(clamp(color, 0.0, 1.0), clamp(uAlpha, 0.05, 1.0));
@@ -366,21 +384,21 @@ object GlShaders {
             float v = asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5;
             vec3 skyTex = texture(uSkyTex, vec2(u, 1.0 - v)).rgb;
 
-            // Blend rich pre-baked cloud detail seamlessly into active track's biome gradient
-            float elev = clamp(dir.y * 1.45, 0.0, 1.0);
-            vec3 biomeGrad = mix(uSkyTintHorizon, uSkyTintTop, pow(elev, 0.62));
+            // Blend rich golden-hour cloud detail seamlessly into active track's biome gradient
+            float elev = clamp(dir.y * 1.50, 0.0, 1.0);
+            vec3 biomeGrad = mix(uSkyTintHorizon, uSkyTintTop, pow(elev, 0.56));
             float cloudLuma = dot(skyTex, vec3(0.299, 0.587, 0.114));
-            vec3 tintedClouds = mix(biomeGrad, biomeGrad * (0.62 + cloudLuma * 0.85), 0.55);
-            vec3 sky = mix(skyTex * mix(vec3(1.0), biomeGrad * 1.45, 0.52), tintedClouds, 0.58);
+            vec3 tintedClouds = mix(biomeGrad, biomeGrad * (0.56 + cloudLuma * 0.96), 0.62);
+            vec3 sky = mix(skyTex * mix(vec3(1.0), biomeGrad * 1.38, 0.42), tintedClouds, 0.46);
 
-            // Atmospheric sun/moon disc, horizon scatter band & forward-scattering glow
+            // Dramatic golden-hour sun disc, luminous horizon scatter band & warm halo
             float sunDot = max(dot(dir, normalize(uSunDir)), 0.0001);
-            float sunVis = 1.0 - uSkyNightMix * 0.72;
-            float horizonBand = exp(-abs(dir.y) * 6.5);
-            sky += uSunGlowColor * horizonBand * (0.14 * sunVis);
-            sky += uSunGlowColor * pow(sunDot, 5.0) * (0.32 * sunVis);
-            sky += uSunGlowColor * pow(sunDot, 40.0) * (0.50 * sunVis);
-            sky += mix(uSunGlowColor, vec3(1.0, 0.96, 0.86), 0.65) * smoothstep(0.9964, 0.9992, sunDot) * (1.12 * sunVis);
+            float sunVis = 1.0 - uSkyNightMix * 0.74;
+            float horizonBand = exp(-abs(dir.y) * 5.8);
+            sky += mix(uSunGlowColor, vec3(1.0, 0.72, 0.40), 0.45) * horizonBand * (0.26 * sunVis);
+            sky += uSunGlowColor * pow(sunDot, 4.5) * (0.38 * sunVis);
+            sky += uSunGlowColor * pow(sunDot, 36.0) * (0.56 * sunVis);
+            sky += mix(uSunGlowColor, vec3(1.0, 0.97, 0.86), 0.70) * smoothstep(0.9962, 0.9991, sunDot) * (1.28 * sunVis);
 
             // Micro-dither sky gradients to eliminate 8-bit banding completely
             float skyDither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;

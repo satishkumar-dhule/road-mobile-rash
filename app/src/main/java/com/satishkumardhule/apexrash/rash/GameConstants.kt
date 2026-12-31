@@ -133,4 +133,103 @@ object GameConstants {
         }
         return best
     }
+
+    const val PLAYER_COL_HALF_W_NORM = 0.128f
+    const val PLAYER_COL_HALF_LEN_M = 2.25f
+    const val PLAYER_MASS = 1.0f
+
+    enum class CollisionKind {
+        SIDESWIPE,
+        REAR_END,
+        PIT_MANEUVER,
+        NITRO_RAM
+    }
+
+    data class VehicleCollisionSpec(
+        val halfWidthNorm: Float,
+        val halfLengthM: Float,
+        val mass: Float,
+        val clearanceHeightM: Float,
+        val restitution: Float
+    )
+
+    data class TrafficCollisionEvent(
+        val car: TrafficCar,
+        val kind: CollisionKind,
+        val pushSide: Float,
+        val playerPushOutX: Float,
+        val playerSpeedDeltaMph: Float,
+        val selfDamage: Int,
+        val isTakedown: Boolean,
+        val contactXNorm: Float,
+        val contactDz: Float,
+        val impactSeverity: Float
+    )
+
+    fun vehicleCollisionSpec(kind: TrafficKind): VehicleCollisionSpec = when (kind) {
+        TrafficKind.HEAVY_TRUCK -> VehicleCollisionSpec(
+            halfWidthNorm = 0.175f,
+            halfLengthM = 4.40f,
+            mass = 3.20f,
+            clearanceHeightM = 2.75f,
+            restitution = 0.24f
+        )
+        TrafficKind.VAN -> VehicleCollisionSpec(
+            halfWidthNorm = 0.145f,
+            halfLengthM = 2.65f,
+            mass = 1.55f,
+            clearanceHeightM = 1.98f,
+            restitution = 0.30f
+        )
+        TrafficKind.SUV -> VehicleCollisionSpec(
+            halfWidthNorm = 0.140f,
+            halfLengthM = 2.48f,
+            mass = 1.42f,
+            clearanceHeightM = 1.65f,
+            restitution = 0.34f
+        )
+        TrafficKind.PICKUP -> VehicleCollisionSpec(
+            halfWidthNorm = 0.140f,
+            halfLengthM = 2.55f,
+            mass = 1.38f,
+            clearanceHeightM = 1.65f,
+            restitution = 0.32f
+        )
+        TrafficKind.MUSCLE -> VehicleCollisionSpec(
+            halfWidthNorm = 0.132f,
+            halfLengthM = 2.30f,
+            mass = 1.12f,
+            clearanceHeightM = 1.30f,
+            restitution = 0.38f
+        )
+        TrafficKind.SPORTS -> VehicleCollisionSpec(
+            halfWidthNorm = 0.132f,
+            halfLengthM = 2.20f,
+            mass = 0.96f,
+            clearanceHeightM = 1.24f,
+            restitution = 0.42f
+        )
+        TrafficKind.TAXI, TrafficKind.SEDAN -> VehicleCollisionSpec(
+            halfWidthNorm = 0.130f,
+            halfLengthM = 2.25f,
+            mass = 1.05f,
+            clearanceHeightM = 1.30f,
+            restitution = 0.36f
+        )
+        TrafficKind.BICYCLE, TrafficKind.E_BIKE -> VehicleCollisionSpec(
+            halfWidthNorm = 0.080f,
+            halfLengthM = 1.05f,
+            mass = 0.25f,
+            clearanceHeightM = 1.10f,
+            restitution = 0.45f
+        )
+        else -> VehicleCollisionSpec(
+            halfWidthNorm = 0.130f,
+            halfLengthM = 2.25f,
+            mass = 1.05f,
+            clearanceHeightM = 1.30f,
+            restitution = 0.36f
+        )
+    }
 }
+

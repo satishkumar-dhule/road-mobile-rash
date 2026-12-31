@@ -37,11 +37,12 @@ object PoliceAI {
             playerNitro: Boolean,
             playerLateralVel: Float,
             onTakedown: (PoliceUnit) -> Unit,
-            onPlayerImpact: (PoliceUnit, Int, Float) -> Unit,
+            onPlayerImpact: (PoliceUnit, Int, Float, Float) -> Unit,
             onEvadedAll: () -> Unit
         ): Pair<Boolean, Float> {
             val targetCount = heatLevel.coerceIn(0, capacity)
             respawnCooldown = (respawnCooldown - dt).coerceAtLeast(0f)
+            val prevPlayerZ = playerZ - playerSpeedMph * 0.44704f * dt
 
             var activePursuers = 0
             for (i in 0 until capacity) {
@@ -110,13 +111,15 @@ object PoliceAI {
                         }
                         val nextSpeed = (u.speed - 52f * dt).coerceAtLeast(0f)
                         val nextZ = u.z + nextSpeed * 0.44704f * dt
-                        val nextX = (u.x + u.vx * dt).coerceIn(-1.22f, 1.22f)
+                        val nextVx = u.vx * (1f - 1.8f * dt).coerceAtLeast(0f)
+                        val nextX = (u.x + nextVx * dt).coerceIn(-1.12f, 1.12f)
                         slots[i] = u.copy(
                             x = nextX,
                             z = nextZ,
+                            vx = nextVx,
                             speed = nextSpeed,
                             wreckTimer = rem,
-                            spinAngle = u.spinAngle + 420f * dt
+                            spinAngle = u.spinAngle + 380f * dt
                         )
                     }
 
@@ -125,6 +128,7 @@ object PoliceAI {
                     }
 
                     PolicePursuitState.INTERCEPT, PolicePursuitState.FLANK_AND_BOX -> {
+                        val oldDz = u.z - prevPlayerZ
                         val dz = u.z - playerZ
                         val dx = u.x - playerX
                         val distM = kotlin.math.sqrt(dz * dz + (dx * GameConstants.ROAD_HALF_WIDTH).let { it * it })
@@ -159,10 +163,8 @@ object PoliceAI {
                             }
                             PolicePursuitState.FLANK_AND_BOX -> {
                                 if (isLeadBoxer && dz > 3.5f) {
-                                    // Weave in front to slow player down
                                     playerX.coerceIn(GameConstants.PLAYER_MIN_X, GameConstants.PLAYER_MAX_X)
                                 } else {
-                                    // Hold flanking lane with fair counter-steering room
                                     (playerX + u.boxSide * 0.36f).coerceIn(
                                         GameConstants.PLAYER_MIN_X,
                                         GameConstants.PLAYER_MAX_X
@@ -182,9 +184,12 @@ object PoliceAI {
                                 (playerSpeedMph + rubberBandMph).coerceIn(14f, maxCopSpeed)
                         }
 
+                        val dampedVx = u.vx * (1f - 3.9f * dt).coerceAtLeast(0f)
                         val steerRate = if (nextState == PolicePursuitState.FLANK_AND_BOX) 2.1f else 1.7f
-                        val nextX = (u.x + (desiredX - u.x) * (dt * steerRate).coerceAtMost(1f))
-                            .coerceIn(GameConstants.PLAYER_MIN_X, GameConstants.PLAYER_MAX_X)
+                        val steerDelta = (desiredX - u.x) * (dt * steerRate).coerceAtMost(1f)
+                        val rawNextX = u.x + steerDelta * (1f - (abs(dampedVx) * 0.7f).coerceAtMost(0.85f)) + dampedVx * dt
+                        val nextX = rawNextX.coerceIn(GameConstants.PLAYER_MIN_X, GameConstants.PLAYER_MAX_X)
+                        val nextVx = if (rawNextX != nextX) -dampedVx * 0.38f else dampedVx
                         val nextSpeed = u.speed + (targetSpeed - u.speed) * (dt * 4.2f).coerceAtMost(1f)
                         val nextZ = u.z + nextSpeed * 0.44704f * dt
 
@@ -193,52 +198,59 @@ object PoliceAI {
                             anyWithinCapture = true
                         }
 
-                        // Collision / Takedown physics (gated by flankTimer except on Nitro ram so no cheap multi-frame hits!)
+                        // Swept Z-interval collision & momentum takedown physics
                         val newDz = nextZ - playerZ
+                        val minDz = if (oldDz < newDz) oldDz else newDz
+                        val maxDz = if (oldDz > newDz) oldDz else newDz
+                        val combinedHalfLen = GameConstants.PLAYER_COL_HALF_LEN_M + 2.35f
+                        val combinedHalfW = GameConstants.PLAYER_COL_HALF_W_NORM + 0.138f
                         val newDx = abs(nextX - playerX)
                         val canCollide = u.flankTimer <= 0f || playerNitro
-                        if (canCollide && newDz in -4.3f..4.3f && newDx < 0.24f) {
+                        if (canCollide && maxDz >= -combinedHalfLen && minDz <= combinedHalfLen && newDx < combinedHalfW) {
                             val sidePush = if (playerX >= nextX) -1f else 1f
-                            val highSpeedRam = playerNitro || playerSpeedMph >= 76f || abs(playerLateralVel) > 0.65f
+                            val highSpeedRam = playerNitro || playerSpeedMph >= 76f || abs(playerLateralVel) > 0.55f
                             val relSpd = abs(playerSpeedMph - nextSpeed)
                             val ramDamage = when {
-                                playerNitro -> 110f
-                                highSpeedRam -> 70f + relSpd * 0.9f
-                                else -> 36f + relSpd * 0.6f
+                                playerNitro -> 115f
+                                highSpeedRam -> 68f + relSpd * 0.95f
+                                else -> 34f + relSpd * 0.65f
                             }
                             val nextHp = u.hp - ramDamage
+                            val overlap = (combinedHalfW - newDx).coerceAtLeast(0f)
+                            val playerPushOutX = -sidePush * overlap * 0.62f
                             if (nextHp <= 0f) {
                                 val wrecked = u.copy(
-                                    x = nextX,
+                                    x = (nextX + sidePush * overlap * 0.5f).coerceIn(-1.08f, 1.08f),
                                     z = nextZ,
-                                    vx = sidePush * 0.92f,
+                                    vx = sidePush * 1.45f,
                                     speed = (nextSpeed * 0.65f).coerceAtLeast(18f),
                                     hp = 0f,
                                     state = PolicePursuitState.WRECKED,
                                     wreckTimer = 2.0f,
-                                    spinAngle = 8f
+                                    spinAngle = 10f
                                 )
                                 slots[i] = wrecked
                                 respawnCooldown = 5.2f
                                 onTakedown(wrecked)
                                 continue
                             } else {
-                                // Bump police unit sideways & apply fair impact cooldown so one graze never double-hits
-                                val bumpedX = (nextX + sidePush * 0.30f).coerceIn(
-                                    GameConstants.PLAYER_MIN_X,
-                                    GameConstants.PLAYER_MAX_X
-                                )
-                                val selfDmg = if (playerNitro) 0 else (5 + (relSpd * 0.18f).toInt()).coerceIn(4, 13)
+                                // Smooth physics impulse instead of lateral teleport
+                                val impulseVx = sidePush * (0.92f + abs(playerLateralVel) * 0.45f).coerceAtMost(1.85f)
+                                val selfDmg = if (playerNitro) 0 else (4 + (relSpd * 0.18f).toInt()).coerceIn(3, 12)
                                 val knocked = u.copy(
-                                    x = bumpedX,
-                                    z = nextZ + if (newDz >= 0f) 1.6f else -1.6f,
-                                    speed = (nextSpeed * 0.84f).coerceAtLeast(16f),
+                                    x = (nextX + sidePush * overlap * 0.55f).coerceIn(
+                                        GameConstants.PLAYER_MIN_X,
+                                        GameConstants.PLAYER_MAX_X
+                                    ),
+                                    z = nextZ + if (newDz >= 0f) 0.95f else -0.95f,
+                                    vx = impulseVx,
+                                    speed = (nextSpeed * 0.86f).coerceAtLeast(16f),
                                     hp = nextHp,
                                     state = nextState,
-                                    flankTimer = 0.95f
+                                    flankTimer = 0.72f
                                 )
                                 slots[i] = knocked
-                                onPlayerImpact(knocked, selfDmg, -sidePush)
+                                onPlayerImpact(knocked, selfDmg, -sidePush, playerPushOutX)
                                 continue
                             }
                         }
@@ -246,6 +258,7 @@ object PoliceAI {
                         slots[i] = u.copy(
                             x = nextX,
                             z = nextZ,
+                            vx = nextVx,
                             speed = nextSpeed,
                             state = nextState,
                             flankTimer = (u.flankTimer - dt).coerceAtLeast(0f)

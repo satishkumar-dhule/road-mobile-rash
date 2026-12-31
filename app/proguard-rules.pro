@@ -20,3 +20,8 @@
 # Suppress benign warnings from optional Kotlin/Compose tooling references.
 -dontwarn kotlin.jvm.internal.**
 -dontwarn androidx.compose.**
+
+# Play Billing readiness for production release builds.
+-keep class com.android.billingclient.** { *; }
+-dontwarn com.android.billingclient.**
+

@@ -29,6 +29,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.satishkumardhule.apexrash.monetization.AdPlacement
 import com.satishkumardhule.apexrash.rash.RashScreen
 import com.satishkumardhule.apexrash.rash.RashViewModel
 import com.satishkumardhule.apexrash.ui.rash.RashGarageScreen
@@ -36,6 +37,7 @@ import com.satishkumardhule.apexrash.ui.rash.RashHomeScreen
 import com.satishkumardhule.apexrash.ui.rash.RashOverlayHost
 import com.satishkumardhule.apexrash.ui.rash.RashProfileScreen
 import com.satishkumardhule.apexrash.ui.rash.RashRaceScreen
+import com.satishkumardhule.apexrash.ui.rash.RashStoreScreen
 import com.satishkumardhule.apexrash.ui.rash.RashTracksScreen
 import com.satishkumardhule.apexrash.ui.theme.ApexRashTheme
 import com.satishkumardhule.apexrash.ui.theme.RashVoid
@@ -99,6 +101,7 @@ class MainActivity : ComponentActivity() {
                                 onRace = { vm.startRace(state.selectedTrackIndex) },
                                 onOpenTracks = vm::openTracks,
                                 onOpenGarage = vm::openGarage,
+                                onOpenStore = vm::openStore,
                                 onOpenProfile = vm::openProfile,
                                 onOpenSettings = vm::openSettings,
                                 onOpenControls = vm::openControls,
@@ -128,6 +131,19 @@ class MainActivity : ComponentActivity() {
                                 state = state,
                                 onBack = vm::goHome,
                                 onUpdateRiderName = vm::updateRiderName
+                            )
+
+                            RashScreen.STORE -> RashStoreScreen(
+                                state = state,
+                                onBack = vm::goHome,
+                                onPurchaseProduct = vm::initiateStorePurchase,
+                                onRestorePurchases = vm::restorePurchases,
+                                onClaimDailyReward = vm::claimDailyReward,
+                                onClaimMission = vm::claimDailyMission,
+                                onClaimPassTier = vm::claimRoadPassTier,
+                                onRequestRewardedAd = vm::requestRewardedAd,
+                                onDismissDialog = vm::dismissStoreDialog,
+                                onTabClick = vm::playUiTabClick
                             )
 
                             RashScreen.RACE -> RashRaceScreen(
@@ -202,7 +218,9 @@ class MainActivity : ComponentActivity() {
                         onAdjustActionY = vm::adjustActionYOffset,
                         onApplyControlPreset = vm::applyControlPreset,
                         onResetControlDefaults = vm::resetControlDefaults,
-                        onContinueEndless = vm::continueEndlessMode
+                        onContinueEndless = vm::continueEndlessMode,
+                        onRequestDoubleReward = { vm.requestRewardedAd(AdPlacement.DOUBLE_RACE_REWARD) },
+                        onDismissStoreDialog = vm::dismissStoreDialog
                     )
                 }
             }

@@ -10,4 +10,8 @@
     <string name="cd_joystick_pad">Analog steering thumbstick</string>
     <string name="cd_tilt_calibrate">Calibrate tilt zero angle</string>
     <string name="rash_action_profile">PROFILE</string>
+    <string name="rash_action_shop">SHOP</string>
+    <string name="cd_open_shop">Open Pro Shop and VIP Pass</string>
+    <string name="cd_restore_purchases">Restore Google Play purchases</string>
+    <string name="cd_double_reward_ad">Double race reward with sponsor video</string>
 </resources>

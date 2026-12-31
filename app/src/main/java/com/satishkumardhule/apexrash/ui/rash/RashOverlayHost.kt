@@ -168,7 +168,9 @@ fun RashOverlayHost(
     onApplyControlPreset: (RashControlPreset) -> Unit = {},
     onResetControlDefaults: () -> Unit = {},
     onSelectDifficulty: (RashDifficulty) -> Unit = {},
-    onContinueEndless: () -> Unit = {}
+    onContinueEndless: () -> Unit = {},
+    onRequestDoubleReward: () -> Unit = {},
+    onDismissStoreDialog: () -> Unit = {}
 ) {
     val overlay = state.overlay
     if (overlay is RashOverlay.None) return
@@ -313,7 +315,8 @@ fun RashOverlayHost(
                         onContinueEndless = onContinueEndless,
                         onOpenGarage = onOpenGarage,
                         onOpenTracks = onOpenTracks,
-                        onOpenProfile = onOpenProfile
+                        onOpenProfile = onOpenProfile,
+                        onRequestDoubleReward = onRequestDoubleReward
                     )
                     is RashOverlay.RaceFail -> RashRaceFailModal(
                         state = state,
@@ -325,6 +328,14 @@ fun RashOverlayHost(
                     )
                 }
             }
+        }
+
+        val pendingDialog = state.monetization.pendingDialog
+        if (pendingDialog != null) {
+            StoreNoticeDialogOverlay(
+                dialog = pendingDialog,
+                onDismiss = onDismissStoreDialog
+            )
         }
     }
 }

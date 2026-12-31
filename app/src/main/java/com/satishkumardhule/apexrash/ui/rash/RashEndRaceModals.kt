@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material.icons.rounded.Warning
@@ -86,7 +87,8 @@ fun RashRaceFinishModal(
     onContinueEndless: () -> Unit = {},
     onOpenGarage: () -> Unit,
     onOpenTracks: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    onRequestDoubleReward: () -> Unit = {}
 ) {
     val fmt = remember { java.text.NumberFormat.getIntegerInstance(java.util.Locale.US) }
     val track = remember(overlay.trackIndex) {
@@ -240,6 +242,9 @@ fun RashRaceFinishModal(
             if (overlay.bossDefeated) {
                 ModalBadgeChip("BOSS KO", EndGold, RashGoldSurface.copy(alpha = 0.94f))
             }
+            if (overlay.passXpEarned > 0) {
+                ModalBadgeChip("PASS +${overlay.passXpEarned} XP", EndCyan, RashCyanSurface.copy(alpha = 0.94f))
+            }
         }
 
         // ── Cash Breakdown Strip ──
@@ -258,9 +263,44 @@ fun RashRaceFinishModal(
             ) {
                 PayoutIconPill(Icons.Rounded.EmojiEvents, "PRIZE", "$${fmt.format(overlay.prizeCash)}", EndGold)
                 PayoutIconPill(Icons.Rounded.SportsMartialArts, "KO", "$${fmt.format(overlay.combatCash)}", EndEmber)
+                if (overlay.vipCashBonus > 0) {
+                    PayoutIconPill(Icons.Rounded.LocalFireDepartment, "VIP 2×", "+$${fmt.format(overlay.vipCashBonus)}", EndEmerald)
+                }
                 if (state.winStreak >= 1) {
                     PayoutIconPill(Icons.Rounded.LocalFireDepartment, "STREAK", "${state.winStreak}×", Color(0xFFFF8A5B))
                 }
+            }
+        }
+
+        // ── Optional Rewarded Sponsor 2× Payout Button ──
+        if (overlay.adDoubleAvailable && !overlay.isCashDoubled && !state.monetization.entitlements.hasDoubleCash) {
+            OutlinedButton(
+                onClick = onRequestDoubleReward,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("finish_double_reward_ad_button"),
+                shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = EndGold.copy(alpha = 0.14f),
+                    contentColor = EndGold
+                ),
+                border = BorderStroke(1.2.dp, EndGold.copy(alpha = 0.85f)),
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = EndGold, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "2× PAYOUT (+$${fmt.format(overlay.totalCashEarned)}) • SPONSOR AD",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
@@ -528,6 +568,9 @@ fun RashRaceFailModal(
             ModalBadgeChip("HEAT ${overlay.heatReached}", EndCrimson, RashVoid.copy(alpha = 0.90f))
             ModalBadgeChip("${overlay.takedowns} KO", EndGold, RashGoldSurface.copy(alpha = 0.94f))
             ModalBadgeChip("SALVAGE +$${overlay.cashKept}", EndEmerald, RashGreenSurface.copy(alpha = 0.94f))
+            if (overlay.passXpEarned > 0) {
+                ModalBadgeChip("PASS +${overlay.passXpEarned} XP", EndCyan, RashCyanSurface.copy(alpha = 0.94f))
+            }
         }
 
         // ── Compact KPI Bar & Expandable Stats ──

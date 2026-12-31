@@ -7,6 +7,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.DirectionsCar
@@ -40,6 +43,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +58,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +78,10 @@ import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
 import com.satishkumardhule.apexrash.ui.theme.RashBorder
 import com.satishkumardhule.apexrash.ui.theme.RashBorderSubtle
+import com.satishkumardhule.apexrash.ui.theme.RashCrimson
 import com.satishkumardhule.apexrash.ui.theme.RashCyan
+import com.satishkumardhule.apexrash.ui.theme.RashGold
+import com.satishkumardhule.apexrash.ui.theme.RashGreen
 import com.satishkumardhule.apexrash.ui.theme.RashInk
 import com.satishkumardhule.apexrash.ui.theme.RashMagenta
 import com.satishkumardhule.apexrash.ui.theme.RashSurfaceGlass
@@ -79,6 +89,9 @@ import com.satishkumardhule.apexrash.ui.theme.RashVoid
 import com.satishkumardhule.apexrash.ui.theme.TextMuted
 import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import com.satishkumardhule.apexrash.ui.theme.TextSecondary
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -114,6 +127,7 @@ fun RashHomeScreen(
     onRace: () -> Unit,
     onOpenTracks: () -> Unit,
     onOpenGarage: () -> Unit,
+    onOpenStore: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenControls: () -> Unit = {},
@@ -132,18 +146,19 @@ fun RashHomeScreen(
     }
 
     val ambientTransition = rememberInfiniteTransition(label = "homeAmbient")
-    val heroPhase = ambientTransition.animateFloat(
+    val heroDrift = ambientTransition.animateFloat(
         initialValue = 0f,
         targetValue = if (state.calmMode) 0f else 1f,
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
-        label = "heroPhase"
+        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "heroDrift"
     )
-    val blinkPhase = ambientTransition.animateFloat(
+    val emberPhase = ambientTransition.animateFloat(
         initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(720, easing = LinearEasing), RepeatMode.Restart),
-        label = "heroBlink"
+        targetValue = if (state.calmMode) 0f else 1f,
+        animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+        label = "emberPhase"
     )
+    val claimBadgeCount = state.monetization.claimableCount
 
     Box(
         modifier = Modifier
@@ -151,14 +166,32 @@ fun RashHomeScreen(
             .background(RashVoid)
             .testTag("home_3d_stage")
     ) {
-        // 1. SUNLIT STYLIZED SIGNAL TRAP HIGHWAY KEY ART
-        SignalTrapHeroBackdrop(
-            phase = heroPhase.value,
-            blinkOn = state.calmMode || blinkPhase.value < 0.54f,
-            modifier = Modifier.fillMaxSize()
+        // 1. PHOTOREALISTIC AAA GOLDEN-HOUR PURSUIT KEY ART WITH SUBTLE KEN BURNS DRIFT
+        Image(
+            painter = painterResource(id = R.drawable.img_hero_keyart),
+            contentDescription = "Road Slam coastal highway pursuit key art",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = heroDrift.value
+                    val scale = 1.04f + 0.045f * p
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = (p - 0.5f) * -22f
+                    translationY = (p - 0.5f) * 10f
+                }
         )
 
-        // Balanced framing scrims for crisp edge legibility without dimming the highway center
+        // Subtle atmospheric golden-hour dust motes & asphalt embers (disabled in calmMode)
+        if (!state.calmMode) {
+            HomeAmbientEmbers(
+                phase = emberPhase.value,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Balanced framing scrims preserving crisp hero cars while keeping HUD chrome razor sharp
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -283,7 +316,88 @@ fun RashHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 6.dp else 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RashCashPill(formattedCash = fmt.format(state.cash))
+                        if (isLandscapeSplit) {
+                            val isVip = state.monetization.entitlements.isProVip
+                            Surface(
+                                onClick = onOpenStore,
+                                shape = HomeChipShape,
+                                color = if (isVip) RashGreen.copy(alpha = 0.2f) else RashGold.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, if (isVip) RashGreen.copy(alpha = 0.75f) else RashGold.copy(alpha = 0.75f)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("rash_vip_badge_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = if (isVip) "VIP" else "PASS T${state.monetization.currentPassTier}",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontFamily = DisplayFontFamily,
+                                            fontSize = 13.sp,
+                                            letterSpacing = 1.sp
+                                        ),
+                                        color = if (isVip) RashGreen else RashGold,
+                                        maxLines = 1
+                                    )
+                                    if (claimBadgeCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .background(RashCrimson)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = onOpenStore,
+                            shape = HomeChipShape,
+                            color = RashSurfaceGlass,
+                            border = BorderStroke(1.dp, RashBorder),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("rash_cash_shop_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 11.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 3.dp, height = 13.dp)
+                                        .background(RashGreen)
+                                )
+                                Text(
+                                    text = "$${fmt.format(state.cash)}",
+                                    style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle).copy(
+                                        fontSize = 14.5.sp,
+                                        letterSpacing = 0.6.sp
+                                    ),
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CutCornerShape(4.dp))
+                                        .background(RashGold.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = stringResource(id = R.string.cd_open_shop),
+                                        tint = RashGold,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
                         RashPillIconButton(
                             icon = if (state.musicEnabled) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
                             contentDescription = if (state.musicEnabled) "Mute music" else "Unmute music",
@@ -324,8 +438,8 @@ fun RashHomeScreen(
                             verticalArrangement = Arrangement.spacedBy(if (isVeryShort) 8.dp else 12.dp)
                         ) {
                             HomeWordmarkLockup(
-                                eyebrow = "${track.name.uppercase(Locale.US)} • HIGHWAY EXIT",
-                                titleSizeSp = if (isVeryShort) 46f else 56f,
+                                eyebrow = "SIGNAL TRAP • ${track.name.uppercase(Locale.US)}",
+                                titleSizeSp = if (isVeryShort) 48f else 58f,
                                 stackedOverlapDp = if (isVeryShort) -8 else -10
                             )
 
@@ -365,6 +479,8 @@ fun RashHomeScreen(
                             HomeDockedNavDeck(
                                 onOpenGarage = onOpenGarage,
                                 onOpenTracks = onOpenTracks,
+                                onOpenStore = onOpenStore,
+                                showShopDot = claimBadgeCount > 0,
                                 onOpenProfile = onOpenProfile,
                                 onOpenSettings = onOpenSettings
                             )
@@ -379,9 +495,9 @@ fun RashHomeScreen(
                         verticalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 14.dp)
                     ) {
                         HomeWordmarkLockup(
-                            eyebrow = "${track.name.uppercase(Locale.US)} • HIGHWAY EXIT",
+                            eyebrow = "SIGNAL TRAP • ${track.name.uppercase(Locale.US)}",
                             titleSizeSp = when {
-                                isShort -> 44f
+                                isShort -> 46f
                                 isNarrow -> 56f
                                 else -> 68f
                             },
@@ -423,6 +539,8 @@ fun RashHomeScreen(
                         HomeDockedNavDeck(
                             onOpenGarage = onOpenGarage,
                             onOpenTracks = onOpenTracks,
+                            onOpenStore = onOpenStore,
+                            showShopDot = claimBadgeCount > 0,
                             onOpenProfile = onOpenProfile,
                             onOpenSettings = onOpenSettings
                         )
@@ -467,7 +585,7 @@ private fun HomeWordmarkLockup(
 
         Column(verticalArrangement = Arrangement.spacedBy(stackedOverlapDp.dp)) {
             Text(
-                text = "SIGNAL",
+                text = "ROAD",
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontFamily = DisplayFontFamily,
                     fontSize = titleSizeSp.sp,
@@ -481,7 +599,7 @@ private fun HomeWordmarkLockup(
                 softWrap = false
             )
             Text(
-                text = "TRAP",
+                text = "SLAM",
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontFamily = DisplayFontFamily,
                     fontSize = titleSizeSp.sp,
@@ -493,7 +611,7 @@ private fun HomeWordmarkLockup(
                 color = RashMagenta,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(start = 6.dp)
+                modifier = Modifier.padding(start = 8.dp)
             )
         }
     }
@@ -586,6 +704,8 @@ private fun HomeDifficultyBar(
 private fun HomeDockedNavDeck(
     onOpenGarage: () -> Unit,
     onOpenTracks: () -> Unit,
+    onOpenStore: () -> Unit,
+    showShopDot: Boolean,
     onOpenProfile: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -610,6 +730,16 @@ private fun HomeDockedNavDeck(
             label = stringResource(id = R.string.rash_action_tracks),
             onClick = onOpenTracks,
             tag = "rash_tracks_button",
+            modifier = Modifier.weight(1f)
+        )
+        Box(modifier = Modifier.size(width = 1.dp, height = 22.dp).background(RashBorderSubtle))
+        FramelessNavTab(
+            icon = Icons.Rounded.Storefront,
+            label = stringResource(id = R.string.rash_action_shop),
+            onClick = onOpenStore,
+            tag = "rash_shop_button",
+            tint = RashGold,
+            showDot = showShopDot,
             modifier = Modifier.weight(1f)
         )
         Box(modifier = Modifier.size(width = 1.dp, height = 22.dp).background(RashBorderSubtle))
@@ -671,18 +801,29 @@ private fun FramelessNavTab(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tag: String? = null
+    tag: String? = null,
+    tint: Color = TextPrimary,
+    showDot: Boolean = false
 ) {
     Column(
         modifier = modifier
             .heightIn(min = 50.dp)
             .clickable(onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it }
-            .padding(horizontal = 4.dp, vertical = 5.dp),
+            .padding(horizontal = 3.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = label, tint = TextPrimary, modifier = Modifier.size(18.dp))
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(RashCrimson)
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
@@ -690,11 +831,38 @@ private fun FramelessNavTab(
                 fontFamily = BodyFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 8.5.sp,
-                letterSpacing = 0.7.sp
+                letterSpacing = 0.6.sp
             ),
-            color = TextSecondary,
+            color = if (tint == TextPrimary) TextSecondary else tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun HomeAmbientEmbers(
+    phase: Float,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val count = 18
+        for (i in 0 until count) {
+            val seed = (i * 0.173f) % 1f
+            val yProg = ((seed + phase * (0.45f + (i % 3) * 0.18f)) % 1f)
+            val xBase = ((i * 0.317f) % 1f) * w
+            val xDrift = sin((yProg * 2.0 * PI) + i).toFloat() * 18f
+            val y = h * (1.05f - yProg * 1.1f)
+            val alpha = (sin(yProg * PI).toFloat() * 0.36f).coerceIn(0f, 0.36f)
+            val r = (1.6f + (i % 3) * 1.1f) * (0.85f + 0.3f * cos(i.toFloat()))
+            val col = if (i % 4 == 0) RashGold else Color(0xFFFFD98A)
+            drawCircle(
+                color = col.copy(alpha = alpha),
+                radius = r,
+                center = Offset(xBase + xDrift, y)
+            )
+        }
     }
 }
