@@ -82,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.satishkumardhule.apexrash.rash.ContractKind
 import com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashControlPreset
@@ -102,6 +103,7 @@ import com.satishkumardhule.apexrash.ui.theme.RashCyanSoft
 import com.satishkumardhule.apexrash.ui.theme.RashCyanSurface
 import com.satishkumardhule.apexrash.ui.theme.RashGold
 import com.satishkumardhule.apexrash.ui.theme.RashGreen
+import com.satishkumardhule.apexrash.ui.theme.RashMagenta
 import com.satishkumardhule.apexrash.ui.theme.RashInk
 import com.satishkumardhule.apexrash.ui.theme.RashNitroInk
 import com.satishkumardhule.apexrash.ui.theme.RashSurface
@@ -168,12 +170,31 @@ fun RashOverlayHost(
     onApplyControlPreset: (RashControlPreset) -> Unit = {},
     onResetControlDefaults: () -> Unit = {},
     onSelectDifficulty: (RashDifficulty) -> Unit = {},
-    onContinueEndless: () -> Unit = {}
+    onContinueEndless: () -> Unit = {},
+    onPurchaseStoreProduct: (String) -> Unit = {},
+    onClaimDailyCrate: () -> Unit = {},
+    onClaimPassReward: (Int, Boolean) -> Unit = { _, _ -> },
+    onClaimContract: (ContractKind) -> Unit = {},
+    onClaimDailyLogin: () -> Unit = {},
+    onLaunchDailyEvent: () -> Unit = {},
+    onClaimDoubleCash: () -> Unit = {},
+    onContinueEmergencyRepair: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
+    onOpenRoadPass: () -> Unit = {}
 ) {
     val overlay = state.overlay
     if (overlay is RashOverlay.None) return
 
-    BackHandler(enabled = overlay is RashOverlay.Settings || overlay is RashOverlay.Controls) {
+    val backDismissible = overlay is RashOverlay.Settings ||
+        overlay is RashOverlay.Controls ||
+        overlay is RashOverlay.Store ||
+        overlay is RashOverlay.RoadPass ||
+        overlay is RashOverlay.Contracts ||
+        overlay is RashOverlay.DailyCalendar ||
+        overlay is RashOverlay.HowToPlay ||
+        overlay is RashOverlay.DailyEvent
+
+    BackHandler(enabled = backDismissible) {
         onCloseOverlay()
     }
 
@@ -193,6 +214,10 @@ fun RashOverlayHost(
     val modalAccent = when (overlay) {
         RashOverlay.Paused -> RashGold
         RashOverlay.Settings, RashOverlay.Controls -> RashCyan
+        RashOverlay.Store, RashOverlay.DailyCalendar -> RashGold
+        RashOverlay.RoadPass, RashOverlay.HowToPlay -> RashCyan
+        RashOverlay.Contracts -> RashMagenta
+        RashOverlay.DailyEvent -> RashAmber
         is RashOverlay.RaceFinish -> if (overlay.place <= 3) RashGold else RashGreen
         is RashOverlay.RaceFail -> RashCrimson
         RashOverlay.None -> RashBorder
@@ -215,12 +240,15 @@ fun RashOverlayHost(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() }
                 ) {
-                    if (overlay is RashOverlay.Settings || overlay is RashOverlay.Controls) onCloseOverlay()
+                    if (backDismissible) onCloseOverlay()
                 }
         )
         val cardScale = 0.94f + 0.06f * enterProgress.value
         val modalMaxWidth = when (overlay) {
             RashOverlay.Controls -> if (isLandscapeModal) 780.dp else 460.dp
+            RashOverlay.Store, RashOverlay.RoadPass -> if (isLandscapeModal) 740.dp else 480.dp
+            RashOverlay.Contracts, RashOverlay.DailyCalendar -> if (isLandscapeModal) 680.dp else 460.dp
+            RashOverlay.HowToPlay, RashOverlay.DailyEvent -> if (isLandscapeModal) 600.dp else 440.dp
             is RashOverlay.RaceFinish, is RashOverlay.RaceFail -> if (isLandscapeModal) 520.dp else 460.dp
             RashOverlay.Settings -> if (isLandscapeModal) 700.dp else 420.dp
             RashOverlay.Paused -> if (isLandscapeModal) 460.dp else 400.dp
@@ -313,7 +341,9 @@ fun RashOverlayHost(
                         onContinueEndless = onContinueEndless,
                         onOpenGarage = onOpenGarage,
                         onOpenTracks = onOpenTracks,
-                        onOpenProfile = onOpenProfile
+                        onOpenProfile = onOpenProfile,
+                        onClaimDoubleCash = onClaimDoubleCash,
+                        onOpenRoadPass = onOpenRoadPass
                     )
                     is RashOverlay.RaceFail -> RashRaceFailModal(
                         state = state,
@@ -321,7 +351,39 @@ fun RashOverlayHost(
                         onRetry = onRetry,
                         onOpenGarage = onOpenGarage,
                         onOpenProfile = onOpenProfile,
-                        onGoHome = onGoHome
+                        onGoHome = onGoHome,
+                        onContinueEmergencyRepair = onContinueEmergencyRepair,
+                        onOpenStore = onOpenStore
+                    )
+                    RashOverlay.Store -> RashStoreModal(
+                        state = state,
+                        onPurchaseProduct = onPurchaseStoreProduct,
+                        onClaimDailyCrate = onClaimDailyCrate,
+                        onClose = onCloseOverlay
+                    )
+                    RashOverlay.RoadPass -> RashRoadPassModal(
+                        state = state,
+                        onClaimTier = onClaimPassReward,
+                        onUpgradeElitePass = { onPurchaseStoreProduct("road_pass_elite") },
+                        onClose = onCloseOverlay
+                    )
+                    RashOverlay.Contracts -> RashContractsModal(
+                        state = state,
+                        onClaimContract = onClaimContract,
+                        onClose = onCloseOverlay
+                    )
+                    RashOverlay.DailyCalendar -> RashDailyCalendarModal(
+                        state = state,
+                        onClaimDailyLogin = onClaimDailyLogin,
+                        onClose = onCloseOverlay
+                    )
+                    RashOverlay.DailyEvent -> RashDailyEventModal(
+                        state = state,
+                        onLaunchDailyEvent = onLaunchDailyEvent,
+                        onClose = onCloseOverlay
+                    )
+                    RashOverlay.HowToPlay -> RashHowToPlayModal(
+                        onClose = onCloseOverlay
                     )
                 }
             }

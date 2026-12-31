@@ -5,6 +5,7 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import androidx.compose.ui.graphics.Color
 import com.satishkumardhule.apexrash.rash.GameConstants
+import com.satishkumardhule.apexrash.rash.PaintFinishType
 import com.satishkumardhule.apexrash.rash.PettyAiState
 import com.satishkumardhule.apexrash.rash.PickupKind
 import com.satishkumardhule.apexrash.rash.PolicePursuitState
@@ -12,6 +13,7 @@ import com.satishkumardhule.apexrash.rash.RashBikeSpec
 import com.satishkumardhule.apexrash.rash.RashBiome
 import com.satishkumardhule.apexrash.rash.RashCameraView
 import com.satishkumardhule.apexrash.rash.RashCatalog
+import com.satishkumardhule.apexrash.rash.RashMonetizationCatalog
 import com.satishkumardhule.apexrash.rash.RashUiState
 import com.satishkumardhule.apexrash.rash.RashWeather
 import com.satishkumardhule.apexrash.rash.RoadHazardKind
@@ -69,6 +71,12 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var finishBannerTex = 0
     private var skyEnvTex = 0
     private var plateTex = 0
+    private var playerPlateTex = 0
+    private var lastPlayerPlateText = ""
+    private var biomeWeather: RashWeather = RashWeather.CLEAR
+    private var biomeIsUrban: Boolean = false
+    private var biomeIsDesert: Boolean = false
+    private var biomeIsTropical: Boolean = false
     private var lastExitNumber = Int.MIN_VALUE
     private var lastExitName = ""
     private var lastExitDistBucket = Int.MIN_VALUE
@@ -111,8 +119,12 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private lateinit var forkGoreIsland: GlMesh
     private lateinit var delineatorPost: GlMesh
     private lateinit var grassTuft: GlMesh
+    private lateinit var urbanTower: GlMesh
+    private lateinit var palmTree: GlMesh
+    private lateinit var streetLamp: GlMesh
+    private lateinit var desertButte: GlMesh
 
-    // Zero-allocation GPU instancing batches (trees, shrubs, concrete Jersey barriers, delineators, tufts)
+    // Zero-allocation GPU instancing batches (trees, shrubs, concrete Jersey barriers, delineators, tufts, biome silhouettes)
     private lateinit var barrierBatch: InstancedBatch
     private lateinit var barrierShadowBatch: InstancedBatch
     private lateinit var pineBatch: InstancedBatch
@@ -120,6 +132,10 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private lateinit var shrubBatch: InstancedBatch
     private lateinit var delineatorBatch: InstancedBatch
     private lateinit var tuftBatch: InstancedBatch
+    private lateinit var urbanTowerBatch: InstancedBatch
+    private lateinit var palmBatch: InstancedBatch
+    private lateinit var lampBatch: InstancedBatch
+    private lateinit var butteBatch: InstancedBatch
 
     // Fullscreen sky quad VAO
     private var skyVao = 0
@@ -330,6 +346,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         exitSignTex = GlTextures.createOrUpdateExitSignTexture(0, "47", "MIDTOWN RAMP", 300, true)
         finishBannerTex = GlTextures.createFinishBannerTexture()
         plateTex = GlTextures.createLicensePlateTexture("CAL 009")
+        lastPlayerPlateText = "APEX 01"
+        playerPlateTex = GlTextures.createLicensePlateTexture(lastPlayerPlateText)
 
         // Build sculpted 3D vehicle & prop meshes
         sedan = GlMeshFactory.buildVintageSedan()
@@ -368,6 +386,10 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         forkGoreIsland = GlMeshFactory.buildForkGoreIsland()
         delineatorPost = GlMeshFactory.buildDelineatorPost()
         grassTuft = GlMeshFactory.buildGrassTuft()
+        urbanTower = GlMeshFactory.buildUrbanTower()
+        palmTree = GlMeshFactory.buildPalmTree()
+        streetLamp = GlMeshFactory.buildStreetLamp()
+        desertButte = GlMeshFactory.buildDesertButte()
 
         barrierBatch = InstancedBatch(barrier, 80)
         barrierShadowBatch = InstancedBatch(barrier, 28)
@@ -376,6 +398,10 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         shrubBatch = InstancedBatch(shrub, 48)
         delineatorBatch = InstancedBatch(delineatorPost, 64)
         tuftBatch = InstancedBatch(grassTuft, 96)
+        urbanTowerBatch = InstancedBatch(urbanTower, 48)
+        palmBatch = InstancedBatch(palmTree, 72)
+        lampBatch = InstancedBatch(streetLamp, 48)
+        butteBatch = InstancedBatch(desertButte, 36)
 
         roadMesh = DynamicGlMesh(roadSlices * 24)
         hillsMesh = DynamicGlMesh(roadSlices * 12)
@@ -1395,6 +1421,10 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val b: RashBiome = track.biome
         biomeIsNight = b.isNight
         biomeIsWet = b.wetAsphalt || b.weather == RashWeather.RAIN
+        biomeWeather = b.weather
+        biomeIsUrban = track.isUrban
+        biomeIsDesert = track.isDesert
+        biomeIsTropical = track.isTropical
         biomeNightMix = if (b.isNight) 1f else 0f
 
         biomeSkyTop[0] = b.skyTop.red; biomeSkyTop[1] = b.skyTop.green; biomeSkyTop[2] = b.skyTop.blue
@@ -1582,6 +1612,10 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val treeSpacing = 12f
         val firstTreeIdx = ((state.playerZ - 8f) / treeSpacing).toInt()
         pineBatch.reset()
+        urbanTowerBatch.reset()
+        palmBatch.reset()
+        lampBatch.reset()
+        butteBatch.reset()
         for (k in 0..19) {
             val treeIdx = firstTreeIdx + k
             val worldZ = treeIdx * treeSpacing
@@ -1591,6 +1625,11 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             val ry = sampleRoadY(dz)
             for (side in -1..1 step 2) {
                 val baseHash = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                if ((biomeIsUrban || biomeIsNight) && (k % 2 == 0)) {
+                    val lampLat = GameConstants.BARRIER_CENTER_OFFSET + 1.4f
+                    val lampRot = if (side > 0) 0f else PI.toFloat()
+                    lampBatch.push(rx + side * lampLat, ry, -dz, 1.0f, lampRot, 1f, 1f, 1f)
+                }
                 for (layer in 0..2) {
                     val lh = (baseHash + layer * 48611) and 0xFFFF
                     if (layer == 2 && ((lh % 3 == 0) || dz > 190f)) continue
@@ -1602,8 +1641,33 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     val rot = (lh % 360) * DEG_TO_RAD
                     val gShift = 0.84f + (lh % 24) * 0.010f
                     val treeY = ry + (lateral - GameConstants.ROAD_HALF_WIDTH) * 0.085f
-                    // Biome-matched foliage tint
-                    pineBatch.push(rx + side * lateral, treeY, -tz, scale, rot, gShift * biomeFoliageTint[0], gShift * biomeFoliageTint[1], gShift * biomeFoliageTint[2])
+                    when {
+                        biomeIsUrban -> {
+                            if (layer < 2 && ((lh % 2) == 0 || layer == 0)) {
+                                val bScale = (0.85f + (lh % 45) * 0.022f) * (1.0f + layer * 0.25f)
+                                val bLat = GameConstants.BARRIER_CENTER_OFFSET + 7.2f + layer * 11.5f + (lh % 40) * 0.12f
+                                val tintR = if (biomeIsNight) 0.55f + (lh % 12) * 0.02f else 0.90f
+                                val tintG = if (biomeIsNight) 0.62f + (lh % 10) * 0.02f else 0.92f
+                                val tintB = if (biomeIsNight) 0.88f else 0.96f
+                                urbanTowerBatch.push(rx + side * bLat, ry, -tz, bScale, 0f, tintR, tintG, tintB)
+                            }
+                        }
+                        biomeIsDesert -> {
+                            if (layer >= 1 && (lh % 3 == 0)) {
+                                val dLat = GameConstants.BARRIER_CENTER_OFFSET + 10.0f + layer * 12.0f + (lh % 65) * 0.15f
+                                val dScale = 1.15f + (lh % 50) * 0.025f
+                                butteBatch.push(rx + side * dLat, treeY, -tz, dScale, rot, 1f, 0.92f, 0.85f)
+                            } else if (layer == 0 && (lh % 4 == 0)) {
+                                palmBatch.push(rx + side * lateral, treeY, -tz, scale * 0.72f, rot, 0.85f, 0.92f, 0.72f)
+                            }
+                        }
+                        biomeIsTropical -> {
+                            palmBatch.push(rx + side * lateral, treeY, -tz, scale * 0.92f, rot, gShift, gShift * 1.04f, gShift * 0.90f)
+                        }
+                        else -> {
+                            pineBatch.push(rx + side * lateral, treeY, -tz, scale, rot, gShift * biomeFoliageTint[0], gShift * biomeFoliageTint[1], gShift * biomeFoliageTint[2])
+                        }
+                    }
                 }
             }
         }
@@ -1702,11 +1766,29 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform1f(uPbrInstAmbientBoost, 1.25f)
             tuftBatch.uploadAndDraw()
 
-            // Clean sunlit evergreen pine forest
+            // Clean sunlit evergreen pine forest (and biome landmarks: Urban Towers, Palms, Lamps, Desert Buttes)
             GLES30.glUniform1f(uPbrInstAmbientBoost, 1.55f)
             pineBatch.uploadAndDraw()
+            palmBatch.uploadAndDraw()
+            butteBatch.uploadAndDraw()
+            if (biomeIsNight) {
+                GLES30.glUniform3f(uPbrInstEmissive, 0.24f, 0.28f, 0.42f)
+            }
+            GLES30.glUniform1f(uPbrInstMetalness, 0.35f)
+            GLES30.glUniform1f(uPbrInstRoughness, 0.38f)
+            GLES30.glUniform1f(uPbrInstAmbientBoost, if (biomeIsNight) 1.75f else 1.25f)
+            urbanTowerBatch.uploadAndDraw()
+            if (biomeIsNight) {
+                GLES30.glUniform3f(uPbrInstEmissive, 0.95f, 0.78f, 0.42f)
+            } else {
+                GLES30.glUniform3f(uPbrInstEmissive, 0f, 0f, 0f)
+            }
+            lampBatch.uploadAndDraw()
+            GLES30.glUniform3f(uPbrInstEmissive, 0f, 0f, 0f)
 
             // Roadside Shrub Clusters
+            GLES30.glUniform1f(uPbrInstMetalness, 0.02f)
+            GLES30.glUniform1f(uPbrInstRoughness, 0.90f)
             GLES30.glUniform1f(uPbrInstAmbientBoost, 1.40f)
             shrubBatch.uploadAndDraw()
 
@@ -2078,8 +2160,27 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             )
         }
 
-        // 7) Player's ACTUAL Equipped 3D Car (mesh, clearcoat paint, GT wing, Police/Taxi livery, brake/signal lights & Nitro flames!)
+        // 7) Player's ACTUAL Equipped 3D Car (mesh, custom finish, GT wing, Police/Taxi livery, brake/signal lights & custom Nitro flames!)
+        val desiredPlate = state.vanityPlateText.ifBlank { "APEX 01" }
+        if (desiredPlate != lastPlayerPlateText) {
+            if (playerPlateTex != 0) GLES30.glDeleteTextures(1, intArrayOf(playerPlateTex), 0)
+            lastPlayerPlateText = desiredPlate
+            playerPlateTex = GlTextures.createLicensePlateTexture(desiredPlate)
+        }
         val playerBike: RashBikeSpec = RashCatalog.bikeById(state.playerBikeId)
+        val playerPaint = RashMonetizationCatalog.paintById(state.selectedPaintId)
+        val playerFlame = RashMonetizationCatalog.nitroFlameById(state.selectedNitroFlameId)
+        val paintR = if (playerPaint.finishType == PaintFinishType.STOCK) playerBike.primaryColor.red else ((playerPaint.colorLong ushr 16) and 0xFF) / 255f
+        val paintG = if (playerPaint.finishType == PaintFinishType.STOCK) playerBike.primaryColor.green else ((playerPaint.colorLong ushr 8) and 0xFF) / 255f
+        val paintB = if (playerPaint.finishType == PaintFinishType.STOCK) playerBike.primaryColor.blue else (playerPaint.colorLong and 0xFF) / 255f
+        val customMetal = if (playerPaint.finishType == PaintFinishType.STOCK) -1f else playerPaint.finishType.metallicBoost
+        val customRough = when (playerPaint.finishType) {
+            PaintFinishType.MATTE_STEALTH -> 0.72f
+            PaintFinishType.CHROME_PRISM -> 0.14f
+            PaintFinishType.IRIDESCENT -> 0.20f
+            PaintFinishType.METALLIC -> 0.26f
+            PaintFinishType.STOCK -> -1f
+        }
         val playerMesh = meshForKind(playerBike.carKind)
         val pBlink = state.signalTrap.signalBlinkOn
         val hpFrac = (state.playerHp.toFloat() / state.playerMaxHp.coerceAtLeast(1)).coerceIn(0f, 1f)
@@ -2097,7 +2198,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val pLights = state.isNitroActive || biomeIsNight || biomeIsWet
         val hidePlayerBody = state.cameraView == RashCameraView.HOOD || state.cameraView == RashCameraView.HELMET
         if (!hidePlayerBody) {
-            if (playerBike.isPoliceLivery) {
+            if (playerBike.isPoliceLivery && playerPaint.finishType == PaintFinishType.STOCK) {
                 drawPoliceInterceptor(
                     x = pxWorld,
                     y = pCarY,
@@ -2121,13 +2222,16 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     pitch = playerPitch,
                     squat = 0f,
                     wheelRot = playerWheelRot,
-                    r = playerBike.primaryColor.red,
-                    g = playerBike.primaryColor.green,
-                    b = playerBike.primaryColor.blue,
+                    r = paintR,
+                    g = paintG,
+                    b = paintB,
                     isBraking = pBraking,
                     signalLeft = pSigL,
                     signalRight = pSigR,
-                    headlightsOn = pLights
+                    headlightsOn = pLights,
+                    plateTexOverride = playerPlateTex,
+                    metalnessOverride = customMetal,
+                    roughnessOverride = customRough
                 )
                 if (playerBike.isTaxiLivery) {
                     drawTaxiMedallion(pxWorld, pCarY, 0f, playerYaw, playerRoll, isLit = !state.wreckSlowMo)
@@ -2139,11 +2243,12 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     gtWing.draw()
                 }
             }
-            // Twin glowing blue 3D exhaust flames behind player tailpipes when Nitro is active
+            // Twin glowing 3D exhaust flames behind player tailpipes matching equipped NitroFlameSpec
             if (state.isNitroActive && !state.wreckSlowMo) {
                 val flamePulse = 0.88f + 0.28f * sin(elapsedSec * 42f)
+                val fRgb = RashMonetizationCatalog.argbToRgbFloats(playerFlame.outerColorLong)
                 setMaterial(useTint = false, metalness = 0f, roughness = 0.2f, clearcoat = 0f, ccRough = 0.5f, env = 0f, useTex = false)
-                GLES30.glUniform3f(uPbrEmissive, 0.25f, 1.45f * flamePulse, 3.2f * flamePulse)
+                GLES30.glUniform3f(uPbrEmissive, (0.35f + fRgb[0] * 2.8f) * flamePulse, (0.35f + fRgb[1] * 2.8f) * flamePulse, (0.35f + fRgb[2] * 2.8f) * flamePulse)
                 drawExhaustFlameAt(pxWorld, pCarY, playerYaw, -0.56f, flamePulse)
                 drawExhaustFlameAt(pxWorld, pCarY, playerYaw, 0.56f, flamePulse)
                 GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
@@ -2254,24 +2359,32 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         x: Float, y: Float, z: Float, yaw: Float, roll: Float, pitch: Float, squat: Float, wheelRot: Float,
         r: Float, g: Float, b: Float,
         isBraking: Boolean, signalLeft: Boolean, signalRight: Boolean, headlightsOn: Boolean,
-        drawTwoToneRoof: Boolean = true
+        drawTwoToneRoof: Boolean = true,
+        plateTexOverride: Int = 0,
+        metalnessOverride: Float = -1f,
+        roughnessOverride: Float = -1f
     ) {
         buildSedanModelMatrix(x, y + squat, z, yaw, roll, pitch)
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
         GLES30.glUniform1f(uPbrAlpha, 1f)
 
-        // Clean satin miniature die-cast lacquer body paint (sharp form shading, subtle daylight sheen)
-        setMaterial(useTint = true, metalness = 0.08f, roughness = 0.30f, clearcoat = 0.58f, ccRough = 0.18f, env = 0.30f, useTex = false)
+        val effMetal = if (metalnessOverride >= 0f) metalnessOverride else 0.08f
+        val effRough = if (roughnessOverride >= 0f) roughnessOverride else 0.30f
+        val effClear = if (metalnessOverride > 0.6f) 0.90f else if (roughnessOverride > 0.6f) 0.12f else 0.58f
+        val effEnv = if (metalnessOverride > 0.6f) 0.72f else 0.30f
+
+        // Clean satin miniature die-cast lacquer or customized metallic/matte/chrome paint
+        setMaterial(useTint = true, metalness = effMetal, roughness = effRough, clearcoat = effClear, ccRough = 0.18f, env = effEnv, useTex = false)
         GLES30.glUniform3f(uPbrTint, r, g, b)
         mesh.bodyPaint.draw()
 
         // Signature two-tone ivory-cream overhanging roof cap (useTint = false so cream stays crisp!)
         if (mesh.roofPaint != null) {
-            if (drawTwoToneRoof) {
+            if (drawTwoToneRoof && metalnessOverride < 0f) {
                 setMaterial(useTint = false, metalness = 0.04f, roughness = 0.36f, clearcoat = 0.42f, ccRough = 0.24f, env = 0.20f, useTex = false)
             } else {
-                // Keep police interceptor roof matched to crisp cruiser white body
-                setMaterial(useTint = true, metalness = 0.08f, roughness = 0.30f, clearcoat = 0.58f, ccRough = 0.18f, env = 0.30f, useTex = false)
+                // Keep custom painted or police roof cohesive with main chassis finish
+                setMaterial(useTint = true, metalness = effMetal, roughness = effRough, clearcoat = effClear, ccRough = 0.18f, env = effEnv, useTex = false)
                 GLES30.glUniform3f(uPbrTint, r, g, b)
             }
             mesh.roofPaint.draw()
@@ -2287,11 +2400,12 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         setMaterial(useTint = false, metalness = 0.62f, roughness = 0.24f, clearcoat = 0.40f, ccRough = 0.16f, env = 0.58f, useTex = false)
         mesh.trim.draw()
 
-        // Real UV-mapped black California license plate ("CAL 009")
-        if (mesh.plateQuad != null && plateTex != 0) {
+        // Real UV-mapped license plate (custom vanity plate for player, or default traffic plate)
+        val activePlateTex = if (plateTexOverride != 0) plateTexOverride else plateTex
+        if (mesh.plateQuad != null && activePlateTex != 0) {
             setMaterial(useTint = false, metalness = 0.05f, roughness = 0.52f, clearcoat = 0.12f, ccRough = 0.40f, env = 0.08f, useTex = true)
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, plateTex)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, activePlateTex)
             mesh.plateQuad.draw()
             GLES30.glUniform1f(uPbrUseTex, 0f)
         }
@@ -2533,9 +2647,22 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             drawAsphaltGlowOval(px - 0.56f, 0.03f, 2.55f, 1.65f, 4.6f, 1.0f, 0.14f, 0.10f, 0.52f)
             drawAsphaltGlowOval(px + 0.56f, 0.03f, 2.55f, 1.65f, 4.6f, 1.0f, 0.14f, 0.10f, 0.52f)
         }
+        val activeGlow = RashMonetizationCatalog.underglowById(state.selectedUnderglowId)
+        if (activeGlow.intensity > 0f && !state.wreckSlowMo) {
+            val glowRgb = RashMonetizationCatalog.argbToRgbFloats(activeGlow.colorLong)
+            val ugPulse = 0.86f + 0.14f * sin(elapsedSec * 5.2f)
+            drawAsphaltGlowOval(
+                px, 0.028f, 0.12f,
+                3.45f, 6.10f,
+                glowRgb[0], glowRgb[1], glowRgb[2],
+                (0.42f * activeGlow.intensity * ugPulse).coerceIn(0f, 0.72f)
+            )
+        }
+        val activeFlame = RashMonetizationCatalog.nitroFlameById(state.selectedNitroFlameId)
+        val flameRgb = RashMonetizationCatalog.argbToRgbFloats(activeFlame.outerColorLong)
         if (state.isNitroActive && !state.wreckSlowMo) {
             val nPulse = 0.75f + 0.25f * sin(elapsedSec * 36f)
-            drawAsphaltGlowOval(px, 0.03f, 2.85f, 3.2f, 6.2f, 0.12f, 0.78f * nPulse, 1.0f * nPulse, 0.64f)
+            drawAsphaltGlowOval(px, 0.03f, 2.85f, 3.2f, 6.2f, flameRgb[0] * nPulse, flameRgb[1] * nPulse, flameRgb[2] * nPulse, 0.64f)
         }
         for (i in state.nitroPickups.indices) {
             val pk = state.nitroPickups[i]
@@ -2626,7 +2753,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         )
         if (state.isNitroActive && !state.wreckSlowMo) {
             val fSize = 1.35f + 0.30f * sin(elapsedSec * 40f)
-            GLES30.glUniform4f(uSpriteColor, 0.22f, 0.85f, 1.0f, 0.96f)
+            GLES30.glUniform4f(uSpriteColor, flameRgb[0], flameRgb[1], flameRgb[2], 0.96f)
             drawBloomSprite(px - 0.56f, playerSquat + state.playerY + 0.30f, 2.38f, fSize)
             drawBloomSprite(px + 0.56f, playerSquat + state.playerY + 0.30f, 2.38f, fSize)
         }
@@ -2635,9 +2762,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glBindVertexArray(unitQuadVao)
             val ribbonLen = if (state.isNitroActive) 9.6f else 5.8f
             val sAlpha = if (state.isNitroActive) 0.55f else ((state.playerSpeed - 88f) / 75f * 0.35f).coerceIn(0f, 0.38f)
-            val rC = if (state.isNitroActive) 0.28f else 0.82f
-            val gC = if (state.isNitroActive) 0.88f else 0.94f
-            val bC = 1.0f
+            val rC = if (state.isNitroActive) flameRgb[0] else 0.82f
+            val gC = if (state.isNitroActive) flameRgb[1] else 0.94f
+            val bC = if (state.isNitroActive) flameRgb[2] else 1.0f
             drawAsphaltGlowOval(px - 0.70f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
             drawAsphaltGlowOval(px + 0.70f, playerSquat + state.playerY + 0.95f, 1.9f + ribbonLen * 0.5f, 0.14f, ribbonLen, rC, gC, bC, sAlpha)
             GLES30.glBindVertexArray(billboardVao)
@@ -2697,6 +2824,43 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 brakeX = mesh.rearLightX,
                 signalX = mesh.signalLightX
             )
+        }
+
+        // 4) Dynamic 3D Biome Weather Precipitation (Rain / Snow / Desert Dust)
+        if (biomeWeather != RashWeather.CLEAR && !state.calmMode) {
+            when (biomeWeather) {
+                RashWeather.RAIN -> {
+                    GLES30.glUniform4f(uSpriteColor, 0.72f, 0.86f, 1.0f, 0.34f)
+                    for (p in 0 until 26) {
+                        val h = ((p * 2654435761L).toInt() and 0xFFFF)
+                        val dropZ = -2f - ((h % 34) + ((elapsedSec * 28f) % 34f)) % 34f
+                        val dropX = -13f + ((h ushr 4) % 26)
+                        val dropY = 12.5f - ((elapsedSec * 19f + p * 0.83f) % 12.5f)
+                        drawBloomSprite(dropX, dropY, dropZ, 0.38f)
+                    }
+                }
+                RashWeather.SNOW -> {
+                    GLES30.glUniform4f(uSpriteColor, 0.94f, 0.97f, 1.0f, 0.52f)
+                    for (p in 0 until 24) {
+                        val h = ((p * 1103515245L).toInt() and 0xFFFF)
+                        val dropZ = -3f - ((h % 36) + ((elapsedSec * 10f) % 36f)) % 36f
+                        val dropX = -13f + ((h ushr 4) % 26) + sin(elapsedSec * 2.2f + p) * 0.65f
+                        val dropY = 11.5f - ((elapsedSec * 3.8f + p * 0.71f) % 11.5f)
+                        drawBloomSprite(dropX, dropY, dropZ, 0.55f)
+                    }
+                }
+                RashWeather.DUST -> {
+                    GLES30.glUniform4f(uSpriteColor, 0.96f, 0.68f, 0.36f, 0.24f)
+                    for (p in 0 until 16) {
+                        val h = ((p * 48271L).toInt() and 0xFFFF)
+                        val dustZ = -5f - ((h % 38) + ((elapsedSec * 14f) % 38f)) % 38f
+                        val dustX = -14f + ((elapsedSec * 5.2f + p * 1.9f) % 28f)
+                        val dustY = 1.2f + ((h ushr 4) % 5) * 0.85f
+                        drawBloomSprite(dustX, dustY, dustZ, 1.45f)
+                    }
+                }
+                else -> Unit
+            }
         }
 
         GLES30.glDepthMask(true)

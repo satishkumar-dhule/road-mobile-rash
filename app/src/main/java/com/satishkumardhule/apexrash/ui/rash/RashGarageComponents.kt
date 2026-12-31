@@ -44,6 +44,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,11 +69,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.R
+import com.satishkumardhule.apexrash.rash.NitroFlameSpec
 import com.satishkumardhule.apexrash.rash.RashBikeSpec
 import com.satishkumardhule.apexrash.rash.RashCatalog
+import com.satishkumardhule.apexrash.rash.RashMonetizationCatalog
 import com.satishkumardhule.apexrash.rash.RashOperatorSpec
 import com.satishkumardhule.apexrash.rash.RashWeapon
+import com.satishkumardhule.apexrash.rash.UnderglowSpec
 import com.satishkumardhule.apexrash.rash.VehicleClass
+import com.satishkumardhule.apexrash.rash.VehiclePaintSpec
+import com.satishkumardhule.apexrash.ui.rash.gl3d.GarageShowroom3dView
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
 import com.satishkumardhule.apexrash.ui.theme.RashAmber
@@ -262,7 +268,12 @@ internal fun BikeAndOperatorStudioShowcase(
     displaySpeedFn: (Float) -> Int = { it.toInt() },
     calmMode: Boolean = false,
     useTwoRowSpecBars: Boolean = false,
-    stageHeightOverride: Dp? = null
+    stageHeightOverride: Dp? = null,
+    paintSpec: VehiclePaintSpec = RashMonetizationCatalog.paintById("stock"),
+    underglowSpec: UnderglowSpec = RashMonetizationCatalog.underglowById("none"),
+    nitroFlameSpec: NitroFlameSpec = RashMonetizationCatalog.nitroFlameById("cyan_plasma"),
+    vanityPlateText: String = "APEX 01",
+    revTriggerSeq: Int = 0
 ) {
     val curSpeedVal = bike.baseTopSpeed + speedBonus
     val curAccelVal = bike.baseAccel + accelBonus
@@ -300,18 +311,7 @@ internal fun BikeAndOperatorStudioShowcase(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)
     ) {
-        var tiltX by remember(bike.id, operator.id) { mutableFloatStateOf(0f) }
-        var tiltY by remember(bike.id, operator.id) { mutableFloatStateOf(0f) }
-        val smoothTiltX by animateFloatAsState(
-            targetValue = tiltX,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            label = "garageTiltX"
-        )
-        val smoothTiltY by animateFloatAsState(
-            targetValue = tiltY,
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-            label = "garageTiltY"
-        )
+        var localRevSeq by remember(bike.id) { mutableIntStateOf(0) }
 
         Surface(
             shape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp),
@@ -320,16 +320,6 @@ internal fun BikeAndOperatorStudioShowcase(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(stageHeight)
-                .pointerInput(bike.id, operator.id) {
-                    detectDragGestures(
-                        onDragEnd = { tiltX = 0f; tiltY = 0f },
-                        onDragCancel = { tiltX = 0f; tiltY = 0f }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        tiltY = (tiltY + dragAmount.x * 0.14f).coerceIn(-12f, 12f)
-                        tiltX = (tiltX - dragAmount.y * 0.10f).coerceIn(-8f, 8f)
-                    }
-                }
                 .testTag("garage_3d_stage")
         ) {
             Box(
@@ -337,101 +327,15 @@ internal fun BikeAndOperatorStudioShowcase(
                     .fillMaxSize()
                     .background(stageBg)
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_hero_garage),
-                    contentDescription = "Crimson sports sedan inside concrete tuning garage",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = 1.08f
-                            scaleY = 1.08f
-                            rotationY = smoothTiltY
-                            rotationX = smoothTiltX
-                            translationX = smoothTiltY * 1.4f
-                            translationY = -smoothTiltX * 1.0f
-                            cameraDistance = 14f * density
-                        }
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color(0x44080907),
-                                0.55f to RashAmber.copy(alpha = 0.08f),
-                                1f to Color(0xCC080907)
-                            )
-                        )
-                )
-
-                GaragePhotoFxOverlay(
-                    accent = bike.accentColor,
-                    calmMode = calmMode,
+                GarageShowroom3dView(
+                    bike = bike,
+                    paintSpec = paintSpec,
+                    underglowSpec = underglowSpec,
+                    nitroFlameSpec = nitroFlameSpec,
+                    vanityPlateText = vanityPlateText,
+                    revSeq = revTriggerSeq + localRevSeq,
                     modifier = Modifier.fillMaxSize()
                 )
-
-                // Floating showroom chassis plate matching the selected car's exact body, paint & aero kit
-                Surface(
-                    shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
-                    color = RashVoid.copy(alpha = 0.74f),
-                    border = BorderStroke(1.2.dp, bike.accentColor.copy(alpha = 0.72f)),
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .graphicsLayer {
-                            rotationY = smoothTiltY * 0.7f
-                            rotationX = smoothTiltX * 0.5f
-                            translationX = smoothTiltY * 0.8f
-                            cameraDistance = 12f * density
-                        }
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(
-                            horizontal = if (isCompact) 14.dp else 22.dp,
-                            vertical = if (isCompact) 5.dp else 9.dp
-                        )
-                    ) {
-                        VehicleSilhouetteIcon(
-                            vehicleClass = bike.vehicleClass,
-                            color = bike.primaryColor,
-                            hasWing = bike.hasWing,
-                            isPoliceLivery = bike.isPoliceLivery,
-                            isTaxiLivery = bike.isTaxiLivery,
-                            modifier = Modifier
-                                .width(if (isCompact) 104.dp else 148.dp)
-                                .height(if (isCompact) 36.dp else 52.dp)
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = bike.vehicleClass.shortLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = if (isCompact) 9.sp else 10.5.sp,
-                                    letterSpacing = 1.6.sp
-                                ),
-                                color = bike.vehicleClass.badgeColor,
-                                maxLines = 1
-                            )
-                            if (bike.hasWing) {
-                                Text(
-                                    text = "GT WING",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontSize = 8.5.sp,
-                                        letterSpacing = 0.8.sp
-                                    ),
-                                    color = RashAmber,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
 
                 Surface(
                     onClick = onOperatorClick,
@@ -487,12 +391,23 @@ internal fun BikeAndOperatorStudioShowcase(
                         border = BorderStroke(1.dp, RashBorder),
                         modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Drag to tilt",
-                            tint = TextSecondary,
-                            modifier = Modifier.padding(5.dp).size(13.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Drag 360 orbit",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "360° LIVE",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.sp),
+                                color = RashCyan
+                            )
+                        }
                     }
                 }
 
@@ -525,7 +440,10 @@ internal fun BikeAndOperatorStudioShowcase(
                         .align(Alignment.BottomEnd)
                         .heightIn(min = 48.dp)
                         .widthIn(min = 48.dp)
-                        .clickable(onClick = onRevClick)
+                        .clickable {
+                            localRevSeq++
+                            onRevClick()
+                        }
                         .padding(6.dp)
                         .testTag("garage_rev_button")
                 ) {

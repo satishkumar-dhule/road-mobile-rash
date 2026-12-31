@@ -1210,4 +1210,54 @@ object GlMeshFactory {
         mb.computeSmoothNormals(creaseDeg = 50f)
         return mb.build()
     }
+
+    /** Multi-tiered urban architectural tower with illuminated horizontal window bands. */
+    fun buildUrbanTower(): GlMesh {
+        val mb = MeshBuilder()
+        mb.addBox(0f, 9.0f, 0f, 5.4f, 18.0f, 5.4f, 0.22f, 0.26f, 0.34f)
+        mb.addBox(0f, 19.6f, 0f, 3.8f, 4.2f, 3.8f, 0.28f, 0.33f, 0.42f)
+        mb.addBox(0f, 22.8f, 0f, 0.35f, 2.8f, 0.35f, 0.72f, 0.78f, 0.88f)
+        for (floorY in floatArrayOf(3.2f, 6.4f, 9.6f, 12.8f, 16.0f)) {
+            mb.addBox(0f, floorY, 0f, 5.52f, 0.75f, 5.52f, 0.74f, 0.86f, 1.0f)
+        }
+        mb.computeSmoothNormals(creaseDeg = 20f)
+        return mb.build()
+    }
+
+    /** Stylized coastal palm tree with segmented trunk and layered frond crown. */
+    fun buildPalmTree(): GlMesh {
+        val mb = MeshBuilder()
+        val trunkBot = floatArrayOf(0.45f, 0.33f, 0.22f)
+        val trunkTop = floatArrayOf(0.56f, 0.42f, 0.29f)
+        mb.addCone(0f, 0f, 0f, 0.34f, 0.20f, 4.4f, 6, trunkBot, trunkTop)
+        mb.addCone(0.18f, 4.3f, 0.08f, 0.20f, 0.14f, 2.9f, 6, trunkTop, trunkTop)
+        val frondA = floatArrayOf(0.24f, 0.68f, 0.30f)
+        val frondB = floatArrayOf(0.38f, 0.82f, 0.36f)
+        mb.addCone(0.18f, 7.1f, 0.08f, 2.15f, 0.18f, 0.95f, 6, frondA, frondB)
+        mb.addCone(0.18f, 7.55f, 0.08f, 1.55f, 0.12f, 0.85f, 6, frondB, frondB)
+        mb.computeSmoothNormals(creaseDeg = 42f)
+        return mb.build()
+    }
+
+    /** Slim metallic highway street lamppost with luminous overhead luminaire housing. */
+    fun buildStreetLamp(): GlMesh {
+        val mb = MeshBuilder()
+        mb.addBox(0f, 3.6f, 0f, 0.18f, 7.2f, 0.18f, 0.62f, 0.66f, 0.72f)
+        mb.addBox(-0.85f, 7.15f, 0f, 1.85f, 0.16f, 0.22f, 0.66f, 0.70f, 0.76f)
+        mb.addBox(-1.55f, 7.02f, 0f, 0.72f, 0.14f, 0.36f, 1.0f, 0.93f, 0.74f)
+        mb.computeSmoothNormals(creaseDeg = 25f)
+        return mb.build()
+    }
+
+    /** Stepped desert canyon sandstone butte with warm terracotta strata. */
+    fun buildDesertButte(): GlMesh {
+        val mb = MeshBuilder()
+        val rockBot = floatArrayOf(0.68f, 0.39f, 0.24f)
+        val rockMid = floatArrayOf(0.80f, 0.49f, 0.30f)
+        val rockTop = floatArrayOf(0.89f, 0.60f, 0.38f)
+        mb.addCone(0f, 0f, 0f, 5.4f, 3.8f, 4.2f, 6, rockBot, rockMid)
+        mb.addCone(0.5f, 4.0f, -0.3f, 3.6f, 2.4f, 3.4f, 6, rockMid, rockTop)
+        mb.computeSmoothNormals(creaseDeg = 28f)
+        return mb.build()
+    }
 }

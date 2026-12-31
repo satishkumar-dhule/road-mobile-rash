@@ -59,6 +59,7 @@ jobs:
           --tests com.satishkumardhule.apexrash.RashCombatPoseTest
           --tests com.satishkumardhule.apexrash.RashControlCustomizationTest
           --tests com.satishkumardhule.apexrash.RashLaunchTest
+          --tests com.satishkumardhule.apexrash.RashMonetizationAndAaaTest
           --tests com.satishkumardhule.apexrash.RashMultiPathTest
           --tests com.satishkumardhule.apexrash.RashWorldAuthenticityTest
           --tests com.satishkumardhule.apexrash.SignalTrapVerificationTest
@@ -71,9 +72,9 @@ jobs:
         if: always()
         shell: bash
         env:
-          SUITE_LABEL: "Fast Suite (7 classes)"
-          EXPECTED_MIN_TESTS: "21"
-          EXPECTED_CLASSES: "com.satishkumardhule.apexrash.RashCombatPoseTest,com.satishkumardhule.apexrash.RashControlCustomizationTest,com.satishkumardhule.apexrash.RashLaunchTest,com.satishkumardhule.apexrash.RashMultiPathTest,com.satishkumardhule.apexrash.RashWorldAuthenticityTest,com.satishkumardhule.apexrash.SignalTrapVerificationTest,com.satishkumardhule.apexrash.TrackMusicProfilesTest"
+          SUITE_LABEL: "Fast Suite (8 classes)"
+          EXPECTED_MIN_TESTS: "27"
+          EXPECTED_CLASSES: "com.satishkumardhule.apexrash.RashCombatPoseTest,com.satishkumardhule.apexrash.RashControlCustomizationTest,com.satishkumardhule.apexrash.RashLaunchTest,com.satishkumardhule.apexrash.RashMonetizationAndAaaTest,com.satishkumardhule.apexrash.RashMultiPathTest,com.satishkumardhule.apexrash.RashWorldAuthenticityTest,com.satishkumardhule.apexrash.SignalTrapVerificationTest,com.satishkumardhule.apexrash.TrackMusicProfilesTest"
         run: |
           python3 - <<'PY'
           import glob

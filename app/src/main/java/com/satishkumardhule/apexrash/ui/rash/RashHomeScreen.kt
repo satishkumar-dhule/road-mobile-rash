@@ -27,19 +27,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,13 +70,17 @@ import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.R
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashDifficulty
+import com.satishkumardhule.apexrash.rash.RashMonetizationCatalog
 import com.satishkumardhule.apexrash.rash.RashUiState
 import com.satishkumardhule.apexrash.ui.theme.BodyFontFamily
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
+import com.satishkumardhule.apexrash.ui.theme.RashAmber
 import com.satishkumardhule.apexrash.ui.theme.RashBorder
 import com.satishkumardhule.apexrash.ui.theme.RashBorderSubtle
 import com.satishkumardhule.apexrash.ui.theme.RashCyan
+import com.satishkumardhule.apexrash.ui.theme.RashGold
+import com.satishkumardhule.apexrash.ui.theme.RashGreen
 import com.satishkumardhule.apexrash.ui.theme.RashInk
 import com.satishkumardhule.apexrash.ui.theme.RashMagenta
 import com.satishkumardhule.apexrash.ui.theme.RashSurfaceGlass
@@ -118,7 +127,13 @@ fun RashHomeScreen(
     onOpenSettings: () -> Unit,
     onOpenControls: () -> Unit = {},
     onToggleMusic: () -> Unit = {},
-    onSelectDifficulty: (RashDifficulty) -> Unit = {}
+    onSelectDifficulty: (RashDifficulty) -> Unit = {},
+    onOpenStore: () -> Unit = {},
+    onOpenRoadPass: () -> Unit = {},
+    onOpenContracts: () -> Unit = {},
+    onOpenDailyCalendar: () -> Unit = {},
+    onOpenDailyEvent: () -> Unit = {},
+    onOpenHowToPlay: () -> Unit = {}
 ) {
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val track = remember(state.selectedTrackIndex) {
@@ -258,10 +273,10 @@ fun RashHomeScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(6.dp)
-                                            .background(RashCyan)
+                                            .background(Color(state.rankedLeague.accentHex))
                                     )
                                     Text(
-                                        text = "${bike.name} • ${track.name}".uppercase(Locale.US),
+                                        text = "${state.rankedLeague.title} • ${bike.name} • ★ ${state.totalTrackStars}".uppercase(Locale.US),
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = BodyFontFamily,
                                             fontWeight = FontWeight.Bold,
@@ -283,7 +298,22 @@ fun RashHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(if (isNarrow) 6.dp else 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        RashCrownPill(
+                            tokens = state.tokens,
+                            onClick = onOpenStore,
+                            modifier = Modifier.testTag("rash_crown_pill")
+                        )
                         RashCashPill(formattedCash = fmt.format(state.cash))
+                        RashPillIconButton(
+                            icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                            contentDescription = "How to play Signal Trap",
+                            onClick = onOpenHowToPlay,
+                            tint = RashCyan,
+                            borderColor = RashCyan.copy(alpha = 0.55f),
+                            bgColor = RashSurfaceGlass,
+                            iconSize = 19.dp,
+                            tag = "rash_howtoplay_button"
+                        )
                         RashPillIconButton(
                             icon = if (state.musicEnabled) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff,
                             contentDescription = if (state.musicEnabled) "Mute music" else "Unmute music",
@@ -310,7 +340,7 @@ fun RashHomeScreen(
                 Spacer(modifier = Modifier.weight(1f))
 
                 if (isLandscapeSplit) {
-                    // LANDSCAPE TWO-ZONE SPLIT: Bottom-Left Editorial Title + Telemetry | Bottom-Right Launch Deck
+                    // LANDSCAPE TWO-ZONE SPLIT: Bottom-Left Editorial Title + LiveOps + Telemetry | Bottom-Right Launch Deck
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(18.dp),
@@ -321,12 +351,21 @@ fun RashHomeScreen(
                             modifier = Modifier
                                 .weight(1.05f)
                                 .padding(bottom = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (isVeryShort) 8.dp else 12.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (isVeryShort) 6.dp else 10.dp)
                         ) {
                             HomeWordmarkLockup(
                                 eyebrow = "${track.name.uppercase(Locale.US)} • HIGHWAY EXIT",
-                                titleSizeSp = if (isVeryShort) 46f else 56f,
+                                titleSizeSp = if (isVeryShort) 44f else 54f,
                                 stackedOverlapDp = if (isVeryShort) -8 else -10
+                            )
+
+                            HomeLiveOpsStrip(
+                                state = state,
+                                onOpenStore = onOpenStore,
+                                onOpenRoadPass = onOpenRoadPass,
+                                onOpenContracts = onOpenContracts,
+                                onOpenDailyCalendar = onOpenDailyCalendar,
+                                onOpenDailyEvent = onOpenDailyEvent
                             )
 
                             HomeTelemetryStrip(
@@ -375,17 +414,26 @@ fun RashHomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = if (isShort) 12.dp else 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (isShort) 8.dp else 14.dp)
+                            .padding(bottom = if (isShort) 10.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isShort) 6.dp else 10.dp)
                     ) {
                         HomeWordmarkLockup(
                             eyebrow = "${track.name.uppercase(Locale.US)} • HIGHWAY EXIT",
                             titleSizeSp = when {
                                 isShort -> 44f
-                                isNarrow -> 56f
-                                else -> 68f
+                                isNarrow -> 54f
+                                else -> 66f
                             },
                             stackedOverlapDp = if (isShort) -8 else -12
+                        )
+
+                        HomeLiveOpsStrip(
+                            state = state,
+                            onOpenStore = onOpenStore,
+                            onOpenRoadPass = onOpenRoadPass,
+                            onOpenContracts = onOpenContracts,
+                            onOpenDailyCalendar = onOpenDailyCalendar,
+                            onOpenDailyEvent = onOpenDailyEvent
                         )
 
                         HomeTelemetryStrip(
@@ -495,6 +543,145 @@ private fun HomeWordmarkLockup(
                 softWrap = false,
                 modifier = Modifier.padding(start = 6.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun HomeLiveOpsStrip(
+    state: RashUiState,
+    onOpenStore: () -> Unit,
+    onOpenRoadPass: () -> Unit,
+    onOpenContracts: () -> Unit,
+    onOpenDailyCalendar: () -> Unit,
+    onOpenDailyEvent: () -> Unit
+) {
+    val today = remember { System.currentTimeMillis() / 86_400_000L }
+    val passTier = RashMonetizationCatalog.currentPassTier(state.roadPassXp)
+    val passClaimable = state.claimablePassCount
+    val contractsClaimable = state.claimableContractsCount
+    val dailyReady = state.lastLoginClaimEpochDay != today || state.dailySupplySpinDay != today
+    val dailyEventReady = state.dailyFeaturedCompletedDay != today
+
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        item {
+            LiveOpsPill(
+                label = if (state.vipActive) "STORE VIP" else "STORE",
+                accent = RashGold,
+                badgeCount = if (!state.starterPackPurchased) 1 else 0,
+                showDot = false,
+                tag = "home_store_button",
+                onClick = onOpenStore
+            )
+        }
+        item {
+            LiveOpsPill(
+                label = "PASS T$passTier",
+                accent = RashCyan,
+                badgeCount = passClaimable,
+                showDot = false,
+                tag = "home_pass_button",
+                onClick = onOpenRoadPass
+            )
+        }
+        item {
+            LiveOpsPill(
+                label = "CONTRACTS",
+                accent = RashMagenta,
+                badgeCount = contractsClaimable,
+                showDot = false,
+                tag = "home_contracts_button",
+                onClick = onOpenContracts
+            )
+        }
+        item {
+            LiveOpsPill(
+                label = "DAILY",
+                accent = RashGreen,
+                badgeCount = 0,
+                showDot = dailyReady,
+                tag = "home_daily_button",
+                onClick = onOpenDailyCalendar
+            )
+        }
+        item {
+            LiveOpsPill(
+                label = "BOUNTY",
+                accent = RashAmber,
+                badgeCount = 0,
+                showDot = dailyEventReady,
+                tag = "home_bounty_button",
+                onClick = onOpenDailyEvent
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveOpsPill(
+    label: String,
+    accent: Color,
+    badgeCount: Int,
+    showDot: Boolean,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = HomeTileShape,
+        color = RashSurfaceGlass,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.68f)),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .testTag(tag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 3.dp, height = 14.dp)
+                    .background(accent)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 11.5.sp,
+                    letterSpacing = 0.8.sp
+                ),
+                color = TextPrimary,
+                maxLines = 1
+            )
+            if (badgeCount > 0) {
+                Surface(
+                    shape = CutCornerShape(4.dp),
+                    color = accent
+                ) {
+                    Text(
+                        text = "$badgeCount",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = RashInk,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    )
+                }
+            } else if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CutCornerShape(2.dp))
+                        .background(accent)
+                )
+            }
         }
     }
 }
