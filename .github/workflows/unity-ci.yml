@@ -219,13 +219,17 @@ jobs:
             fi
           fi
           if [ "$MODE" = "aab" ]; then
-            echo "mode=aab" >> "$GITHUB_OUTPUT"
-            echo "export_type=androidAppBundle" >> "$GITHUB_OUTPUT"
-            echo "method=SignalTrap.Editor.AndroidBuildPipeline.BootstrapAndBuildAndroidAab" >> "$GITHUB_OUTPUT"
+            {
+              echo "mode=aab"
+              echo "export_type=androidAppBundle"
+              echo "method=SignalTrap.Editor.AndroidBuildPipeline.BootstrapAndBuildAndroidAab"
+            } >> "$GITHUB_OUTPUT"
           else
-            echo "mode=apk" >> "$GITHUB_OUTPUT"
-            echo "export_type=androidPackage" >> "$GITHUB_OUTPUT"
-            echo "method=SignalTrap.Editor.AndroidBuildPipeline.BootstrapAndBuildAndroidDebugApk" >> "$GITHUB_OUTPUT"
+            {
+              echo "mode=apk"
+              echo "export_type=androidPackage"
+              echo "method=SignalTrap.Editor.AndroidBuildPipeline.BootstrapAndBuildAndroidDebugApk"
+            } >> "$GITHUB_OUTPUT"
           fi
 
       - name: Bootstrap and build Android artifact (ARM64, IL2CPP, Vulkan)
