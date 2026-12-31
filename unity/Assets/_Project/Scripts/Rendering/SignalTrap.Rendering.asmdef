@@ -1,0 +1,29 @@
+{
+    "name": "SignalTrap.Rendering",
+    "rootNamespace": "SignalTrap.Rendering",
+    "references": [
+        "SignalTrap.Core",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.AdaptivePerformance"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.adaptiveperformance",
+            "expression": "",
+            "define": "ADAPTIVE_PERFORMANCE_ENABLED"
+        },
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "",
+            "define": "URP_ENABLED"
+        }
+    ],
+    "noEngineReferences": false
+}
