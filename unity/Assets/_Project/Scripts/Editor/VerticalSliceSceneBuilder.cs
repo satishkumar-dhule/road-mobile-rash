@@ -111,8 +111,7 @@ namespace SignalTrap.Editor
             GameObject probeGo = new GameObject("ShowroomReflectionProbe");
             probeGo.transform.position = new Vector3(0f, 1.5f, 0f);
             ReflectionProbe probe = probeGo.AddComponent<ReflectionProbe>();
-            probe.mode = ReflectionProbeMode.Realtime;
-            probe.size = new Vector3(24f, 12f, 24f);
+            ClearcoatMaterialBuilder.ConfigureMobileReflectionProbe(probe, isBaked: false, new Vector3(24f, 12f, 24f), boxProjection: true);
 
             GameObject renderingGo = new GameObject("GraphicsTierManager");
             renderingGo.AddComponent<GraphicsTierManager>();
@@ -151,7 +150,7 @@ namespace SignalTrap.Editor
             GameObject probeGo = new GameObject("EnvironmentReflectionProbe");
             probeGo.transform.position = new Vector3(0f, 3f, 0f);
             ReflectionProbe probe = probeGo.AddComponent<ReflectionProbe>();
-            probe.size = new Vector3(60f, 25f, 200f);
+            ClearcoatMaterialBuilder.ConfigureMobileReflectionProbe(probe, isBaked: true, new Vector3(60f, 25f, 200f), boxProjection: true);
 
             GameObject roadSplineGo = new GameObject("RoadSplineRoot");
             roadSplineGo.AddComponent<RoadSplineGenerator>();

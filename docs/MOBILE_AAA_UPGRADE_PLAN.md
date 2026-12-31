@@ -119,8 +119,8 @@ flowchart TD
 
 ## 4. Progress Tracker
 
-- [ ] **Slice 1 — `KitbashLookDevSlice`** *(Stages 1–2)* — Waiting for `"Proceed"`
-- [ ] **Slice 2 — `LivingWorldSlice`** *(Stages 3–4)* — Pending Slice 1
+- [x] **Slice 1 — `KitbashLookDevSlice`** *(Stages 1–2)* — `KitbashPrefabBuilder.cs`, `ClearcoatMaterialBuilder.cs`, `VerticalSliceSceneBuilder.cs` (128 px probes), `AndroidBuildPipeline.BootstrapAll()` wired.
+- [ ] **Slice 2 — `LivingWorldSlice`** *(Stages 3–4)* — Waiting for `"Proceed"`
 - [ ] **Slice 3 — `AtmosphereRoadSlice`** *(Stages 5–6)* — Pending Slice 2
 - [ ] **Slice 4 — `TactilePhysicsSlice`** *(Stages 7–8)* — Pending Slice 3
 - [ ] **Slice 5 — `JuiceTimeSlice`** *(Stages 9–10)* — Pending Slice 4

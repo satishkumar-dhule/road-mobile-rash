@@ -22,9 +22,10 @@ namespace SignalTrap.Editor
         [MenuItem("SignalTrap/CI/Bootstrap All Assets & Scenes", priority = 190)]
         public static void BootstrapAll()
         {
-            Debug.Log("[AndroidBuildPipeline] Running full headless bootstrap (Catalogs -> QualityTiers -> PAD -> Scenes)...");
+            Debug.Log("[AndroidBuildPipeline] Running full headless bootstrap (Catalogs -> QualityTiers -> Clearcoat/Kitbash -> PAD -> Scenes)...");
             CatalogJsonImporter.ImportAll();
             QualityTierAssetGenerator.GenerateQualityTiers();
+            KitbashPrefabBuilder.BuildAllModularPrefabs();
             AddressablesSetupTool.SetupPadGroups();
             VerticalSliceSceneBuilder.BuildVerticalSliceScenes();
             AssetDatabase.SaveAssets();
