@@ -59,3 +59,21 @@ Add these in **Project Settings -> Player -> Android -> Scripting Define Symbols
 - Optional signing secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS`
 
 > **Production tip:** When scaling with real 3D meshes and scanned Megascans textures, split `unity/` into its own dedicated Git LFS repository so the legacy Gradle Android CI stays fast and lightweight.
+
+---
+
+## End-to-End CLI Automation (`scripts/unity-cli.sh`)
+
+Run the full Unity 6 setup, MCP registration, secret upload, batchmode bootstrap, tests, builds, and `adb` soak checks from the repo root:
+
+```bash
+./scripts/unity-cli.sh doctor                                  # check Unity, CLI, gh, git-lfs, dotnet, adb, secret names
+./scripts/unity-cli.sh setup-mcp --write-config                # auth + pipeline install + merge Antigravity mcp_config.json
+./scripts/unity-cli.sh secrets --with-android-keystore         # interactive gh secret set (hidden password prompts)
+./scripts/unity-cli.sh all                                     # doctor -> harness -> bootstrap -> tests -> debug APK
+./scripts/unity-cli.sh build aab --out unity/Builds/Signal.aab # ARM64 IL2CPP release AAB
+./scripts/unity-cli.sh soak 1200                               # 20-min adb meminfo/gfxinfo/thermal capture
+```
+
+Add `--dry-run` to `setup-mcp`, `secrets`, `bootstrap`, `test`, `build`, `soak`, or `all` to preview commands without executing Unity or modifying secrets.
+
