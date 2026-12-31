@@ -120,8 +120,8 @@ flowchart TD
 ## 4. Progress Tracker
 
 - [x] **Slice 1 — `KitbashLookDevSlice`** *(Stages 1–2)* — `KitbashPrefabBuilder.cs`, `ClearcoatMaterialBuilder.cs`, `VerticalSliceSceneBuilder.cs` (128 px probes), `AndroidBuildPipeline.BootstrapAll()` wired.
-- [ ] **Slice 2 — `LivingWorldSlice`** *(Stages 3–4)* — Waiting for `"Proceed"`
-- [ ] **Slice 3 — `AtmosphereRoadSlice`** *(Stages 5–6)* — Pending Slice 2
+- [x] **Slice 2 — `LivingWorldSlice`** *(Stages 3–4)* — `CrowdInstancedSystem.cs` (`DrawMeshInstanced` 1023-slot + `CullUpdateTransforms` pool), `AmbientSplineTrafficManager.cs` (`Unity.Splines` + `RaycastNonAlloc[8]` + smooth lane switching), `SignalTrap.Gameplay.asmdef` (`SPLINES_ENABLED`); decoupled via optional `followTarget` (keeping `RaceSessionController.cs` untouched).
+- [ ] **Slice 3 — `AtmosphereRoadSlice`** *(Stages 5–6)* — Waiting for `"Proceed"`
 - [ ] **Slice 4 — `TactilePhysicsSlice`** *(Stages 7–8)* — Pending Slice 3
 - [ ] **Slice 5 — `JuiceTimeSlice`** *(Stages 9–10)* — Pending Slice 4
 

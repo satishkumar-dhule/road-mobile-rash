@@ -6,7 +6,9 @@
         "SignalTrap.Audio",
         "SignalTrap.Rendering",
         "SignalTrap.Services",
-        "Unity.InputSystem"
+        "Unity.InputSystem",
+        "Unity.Splines",
+        "Unity.Mathematics"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -20,6 +22,11 @@
             "name": "com.unity.inputsystem",
             "expression": "1.0.0",
             "define": "INPUT_SYSTEM_ENABLED"
+        },
+        {
+            "name": "com.unity.splines",
+            "expression": "2.0.0",
+            "define": "SPLINES_ENABLED"
         }
     ],
     "noEngineReferences": false
