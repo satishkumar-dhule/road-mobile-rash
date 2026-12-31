@@ -243,11 +243,11 @@ internal fun TrackCard(
                             )
                         } else if (record.bestPlace > 0) {
                             Text(
-                                text = "${placeLabel(record.bestPlace)} • ★${record.stars}",
+                                text = placeLabel(record.bestPlace),
                                 style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
                                     fontSize = 10.sp
                                 ),
-                                color = if (record.stars >= 3) RashGold else RashGreen,
+                                color = RashGreen,
                                 maxLines = 1
                             )
                         }

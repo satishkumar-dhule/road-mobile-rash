@@ -34,11 +34,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private val sfx = SoundEffects(application.applicationContext)
     private val music = RashMusicEngine(application.applicationContext)
 
-    internal var billingPort: BillingPort = LocalStorefrontBillingPort
-    internal var rewardedOfferPort: RewardedOfferPort = LocalRewardedOfferPort
-
-    private fun todayEpochDay(): Long = System.currentTimeMillis() / 86_400_000L
-
     private val _state = MutableStateFlow(RashUiState())
     val state: StateFlow<RashUiState> = _state.asStateFlow()
 
@@ -51,8 +46,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private var loopJob: Job? = null
     private var nextFxId = 1L
     private var nextTrafficId = 1
-    private var raceCrashesCount = 0
-    private var raceEvadedCops = 0
     private var hitStopTimer = 0f
     private var bannerTimer = 0f
     private var steerInput = 0f          // -1..1 from drag
@@ -235,9 +228,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         simForks = RashCatalog.buildForks(curTrack)
         val controlConfig = prefsRepo.loadControlConfig()
         val riderProfile = prefsRepo.loadRiderProfile()
-        val today = todayEpochDay()
-        val liveOps = prefsRepo.loadLiveOps(today)
-        val totalStars = records.values.sumOf { it.stars }
 
         _state.update {
             it.copy(
@@ -276,32 +266,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 trackName = curTrack.name,
                 trackLength = curTrack.lengthMeters,
                 controlConfig = controlConfig,
-                riderProfile = riderProfile,
-                tokens = liveOps.tokens,
-                roadPassXp = liveOps.roadPassXp,
-                roadPassVipUnlocked = liveOps.roadPassVipUnlocked,
-                claimedFreePassTiers = liveOps.claimedFreePassTiers,
-                claimedVipPassTiers = liveOps.claimedVipPassTiers,
-                vipActive = liveOps.vipActive,
-                starterPackPurchased = liveOps.starterPackPurchased,
-                rankedRating = liveOps.rankedRating,
-                totalTrackStars = totalStars,
-                selectedPaintId = liveOps.selectedPaintId,
-                ownedPaintIds = liveOps.ownedPaintIds,
-                selectedUnderglowId = liveOps.selectedUnderglowId,
-                ownedUnderglowIds = liveOps.ownedUnderglowIds,
-                selectedNitroFlameId = liveOps.selectedNitroFlameId,
-                ownedNitroFlameIds = liveOps.ownedNitroFlameIds,
-                vanityPlateText = liveOps.vanityPlateText,
-                loginStreakDay = liveOps.loginStreakDay,
-                lastLoginClaimEpochDay = liveOps.lastLoginClaimEpochDay,
-                dailySupplySpinDay = liveOps.dailySupplySpinDay,
-                activeContracts = liveOps.activeContracts,
-                contractEpochDay = liveOps.contractEpochDay,
-                dailyFeaturedCompletedDay = liveOps.dailyFeaturedCompletedDay,
-                vipDailyReviveDay = liveOps.vipDailyReviveDay,
-                tutorialCompleted = liveOps.tutorialCompleted,
-                ftueStep = if (liveOps.tutorialCompleted) 3 else 0
+                riderProfile = riderProfile
             )
         }
         sfx.setEngineSpec(RashCatalog.bikeById(econ.bikeId).engine)
@@ -318,8 +283,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     private fun loadTrackRecords(): Map<Int, TrackRecord> = prefsRepo.loadTrackRecords()
 
     private fun persistEconomy() = prefsRepo.saveEconomy(_state.value)
-
-    private fun persistLiveOps() = prefsRepo.saveLiveOps(_state.value)
 
     private fun isRaceLoopActive(s: RashUiState): Boolean =
         s.screen == RashScreen.RACE && s.overlay == RashOverlay.None
@@ -1728,7 +1691,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         emitSparks(0.5f + (if (newX < playerX) -0.18f else 0.18f), 0.72f, 12, Color(0xFFFFC107))
                         if (hp <= 0) {
                             crashTimer = 1.42f
-                            raceCrashesCount++
                         }
                     }
                 } else if (cd <= 0f && Random.nextFloat() < (if (r.isCop) 0.042f * curTrack.copAggressive.coerceAtLeast(0.6f) * diff.copHeatMult else 0.024f * curTrack.roadRageLevel * diff.copHeatMult)) {
@@ -1839,7 +1801,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             },
             onEvadedAll = {
                 raceCash += GameConstants.POLICE_EVADED_BONUS_CASH
-                raceEvadedCops++
                 sfx.playPoliceRadio(0)
                 emitPopup("PURSUIT EVADED", "+$${GameConstants.POLICE_EVADED_BONUS_CASH}", Color(0xFF4ADE80))
                 pushBanner("PURSUIT EVADED!", "+$${GameConstants.POLICE_EVADED_BONUS_CASH} • CLEAR", Color(0xFF4ADE80), 1.50f)
@@ -2104,9 +2065,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             bulletTracers = if (simTracers.isEmpty()) (if (s.bulletTracers.isEmpty()) s.bulletTracers else emptyList()) else simTracers.toList(),
             sparks = sparksSnap ?: s.sparks,
             popups = popupsSnap ?: s.popups,
-            closestLeftRival = simRivals.firstOrNull { !it.wrecked && it.x < playerX && abs(it.z - playerZ) <= 22f && abs(it.x - playerX) <= 0.95f },
-            closestRightRival = simRivals.firstOrNull { !it.wrecked && it.x >= playerX && abs(it.z - playerZ) <= 22f && abs(it.x - playerX) <= 0.95f },
-            bossHp = simRivals.firstOrNull { it.isBoss }?.let { (it.hp.toFloat() / it.maxHp.coerceAtLeast(1) * 100f) } ?: curHud.bossHp,
+            closestLeftRival = null,
+            closestRightRival = null,
             activeCoincidence = activeCoincidence,
             oddsMultiplier = oddsMultiplier,
             gunfireAlertTimer = gunfireAlertTimer,
@@ -2219,26 +2179,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         engineVolume = cur.engineVolume,
                         musicVolume = cur.musicVolume,
                         hapticsEnabled = cur.hapticsEnabled,
-                        hapticIntensity = cur.hapticIntensity,
-                        tokens = cur.tokens,
-                        roadPassXp = cur.roadPassXp,
-                        roadPassVipUnlocked = cur.roadPassVipUnlocked,
-                        claimedFreePassTiers = cur.claimedFreePassTiers,
-                        claimedVipPassTiers = cur.claimedVipPassTiers,
-                        vipActive = cur.vipActive,
-                        starterPackPurchased = cur.starterPackPurchased,
-                        selectedPaintId = cur.selectedPaintId,
-                        ownedPaintIds = cur.ownedPaintIds,
-                        selectedUnderglowId = cur.selectedUnderglowId,
-                        ownedUnderglowIds = cur.ownedUnderglowIds,
-                        selectedNitroFlameId = cur.selectedNitroFlameId,
-                        ownedNitroFlameIds = cur.ownedNitroFlameIds,
-                        vanityPlateText = cur.vanityPlateText,
-                        vipDailyReviveDay = cur.vipDailyReviveDay,
-                        dailyFeaturedCompletedDay = cur.dailyFeaturedCompletedDay,
-                        isDailyFeaturedRace = cur.isDailyFeaturedRace,
-                        ftueStep = cur.ftueStep,
-                        tutorialCompleted = cur.tutorialCompleted
+                        hapticIntensity = cur.hapticIntensity
                     )
                 }
             }
@@ -2384,32 +2325,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    private fun advanceRaceContracts(
-        existing: List<MissionContract>,
-        today: Long,
-        savedDay: Long,
-        baits: Int,
-        cleanMerges: Int,
-        nearMisses: Int,
-        takedowns: Int,
-        isTop2: Boolean,
-        evadedCops: Int
-    ): List<MissionContract> {
-        val base = if (savedDay == today && existing.size == 3) existing else RashMonetizationCatalog.dailyContractsForDay(today)
-        return base.map { c ->
-            val delta = when (c.kind) {
-                ContractKind.BAIT_TRAP -> baits
-                ContractKind.CLEAN_MERGE -> cleanMerges
-                ContractKind.NEAR_MISS -> nearMisses
-                ContractKind.TAKEDOWNS -> takedowns
-                ContractKind.RACE_WINS -> if (isTop2) 1 else 0
-                ContractKind.POLICE_EVADE -> evadedCops
-            }
-            if (delta <= 0 || c.isComplete) c
-            else c.copy(progress = (c.progress + delta).coerceAtMost(c.kind.target))
-        }
-    }
-
     private fun completeRace(
         raceTime: Float,
         takedowns: Int,
@@ -2437,53 +2352,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val bossBonus = if (bossDefeated) 250 else 0
 
         val curS = _state.value
-        val today = todayEpochDay()
         val prize = (basePrize * op.cashMult * curS.difficulty.payoutMult).toInt() + streakBonus + bossBonus
-        val vipCashBonus = if (curS.vipActive) (prize * 0.35f).toInt() else 0
-        val featuredSpec = RashMonetizationCatalog.dailyFeaturedForDay(today, RashCatalog.tracks)
-        val scoredDailyBounty = curS.isDailyFeaturedRace && place <= 3 && curS.dailyFeaturedCompletedDay != today
-        val dailyBonusCash = if (scoredDailyBounty) featuredSpec.bonusCash else 0
-        val dailyBonusTokens = if (scoredDailyBounty) featuredSpec.bonusTokens else 0
-
-        val starsEarned = RashMonetizationCatalog.computeTrackStars(place, crashCount = raceCrashesCount, cleanMerges = exitsCleared)
-        val prevStars = curS.trackRecords[curTrack.index]?.stars ?: 0
-        val starTokens = if (starsEarned > prevStars) (starsEarned - prevStars) * 2 else 0
-        val bossTokens = if (bossDefeated) 10 else 0
-        val tokensEarned = starTokens + bossTokens + dailyBonusTokens
-
-        val rawPassXp = 55 + (if (place == 1) 45 else if (place <= 3) 25 else 10) + nearMisses * 2 + takedowns * 8 + baitedCount * 6
-        val passMult = (if (curS.roadPassVipUnlocked) 1.25f else 1.0f) * (if (curS.isDailyFeaturedRace) 2.0f else 1.0f)
-        val passXpEarned = (rawPassXp * passMult).toInt()
-        val rankedDelta = when (place) {
-            1 -> 35
-            2 -> 18
-            3 -> 8
-            else -> -10
-        }
-        val nextRankedRating = (curS.rankedRating + rankedDelta).coerceAtLeast(0)
-
-        val totalEarned = prize + combatCash + vipCashBonus + dailyBonusCash
-        val newCash = curS.cash + totalEarned
-        val newTokens = curS.tokens + tokensEarned
-        val beatExistingBestTime = prefsRepo.saveRaceResult(curTrack.index, place, raceTime, nextStreak, starsEarned)
+        val totalEarned = prize + combatCash
+        val newCash = _state.value.cash + totalEarned
+        val beatExistingBestTime = prefsRepo.saveRaceResult(curTrack.index, place, raceTime, nextStreak)
         sfx.updateEngine(active = false, rpm = 0.2f, gear = 1, nitro = false, inTunnel = false)
         sfx.playVictoryClosure(place = place, isBossDefeated = bossDefeated, isNewBest = beatExistingBestTime)
         music.intensity = MusicIntensity.MENU
         music.slowMo = false
 
         val updatedRecords = loadTrackRecords()
-        val updatedTotalStars = updatedRecords.values.sumOf { it.stars }
-        val updatedContracts = advanceRaceContracts(
-            existing = curS.activeContracts,
-            today = today,
-            savedDay = curS.contractEpochDay,
-            baits = baitedCount,
-            cleanMerges = exitsCleared,
-            nearMisses = nearMisses,
-            takedowns = takedowns,
-            isTop2 = place in 1..2,
-            evadedCops = raceEvadedCops
-        )
         val prevProfile = curS.riderProfile
         val nextWins = prevProfile.totalWins + if (place == 1) 1 else 0
         val nextProfile = prevProfile.copy(
@@ -2493,8 +2371,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             totalHitsLanded = prevProfile.totalHitsLanded + raceHitsLanded,
             totalNearMisses = prevProfile.totalNearMisses + nearMisses,
             totalShortcuts = prevProfile.totalShortcuts + shortcutsTaken,
-            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + totalEarned,
-            totalCrownsEarnedCareer = prevProfile.totalCrownsEarnedCareer + tokensEarned
+            totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + totalEarned
         )
         persistRiderProfile(nextProfile)
 
@@ -2516,16 +2393,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 eventBanner = null,
                 eventBannerSub = null,
                 cash = newCash,
-                tokens = newTokens,
-                roadPassXp = it.roadPassXp + passXpEarned,
-                rankedRating = nextRankedRating,
-                totalTrackStars = updatedTotalStars,
-                activeContracts = updatedContracts,
-                contractEpochDay = today,
-                dailyFeaturedCompletedDay = if (scoredDailyBounty) today else it.dailyFeaturedCompletedDay,
-                isDailyFeaturedRace = false,
-                tutorialCompleted = true,
-                ftueStep = 3,
                 totalTakedowns = totalTakedowns,
                 topSpeedEver = topSpeedEver,
                 winStreak = nextStreak,
@@ -2550,41 +2417,20 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     bestLapSec = bestLapSec,
                     totalDistanceM = liveRenderState.totalDistanceM,
                     heatReached = maxHeatReached,
-                    isEndlessEligible = true,
-                    starsEarned = starsEarned,
-                    tokensEarned = tokensEarned,
-                    passXpEarned = passXpEarned,
-                    rankedDelta = rankedDelta,
-                    vipCashBonus = vipCashBonus,
-                    isDailyEvent = curS.isDailyFeaturedRace,
-                    doubleCashClaimed = false
+                    isEndlessEligible = true
                 )
             )
         }
         persistEconomy()
-        persistLiveOps()
     }
 
     private fun finishFail(reason: String, combatCash: Int) {
         val curS = _state.value
         val liveS = liveRenderState
-        val today = todayEpochDay()
         val prevProfile = curS.riderProfile
         val isBusted = reason == "BUSTED"
         val kept = combatCash / 2
         val newCash = (curS.cash + kept).coerceAtLeast(0)
-        val passXpPartial = (25 + liveS.raceNearMisses + liveS.raceTakedowns * 5).coerceAtMost(90)
-        val updatedContracts = advanceRaceContracts(
-            existing = curS.activeContracts,
-            today = today,
-            savedDay = curS.contractEpochDay,
-            baits = baitedCount,
-            cleanMerges = exitsCleared,
-            nearMisses = liveS.raceNearMisses,
-            takedowns = liveS.raceTakedowns,
-            isTop2 = false,
-            evadedCops = raceEvadedCops
-        )
 
         val nextProfile = prevProfile.copy(
             totalRaces = prevProfile.totalRaces + 1,
@@ -2616,15 +2462,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (isBusted && !bustedSlowMo) sfx.playBustedClosure() else if (!isBusted && !wreckSlowMo) sfx.playWreckedClosure()
         wreckSlowMo = false
         bustedSlowMo = false
-        val canFreeVipContinue = curS.vipActive && curS.vipDailyReviveDay != today
         _state.update {
             it.copy(
                 eventBanner = null,
                 eventBannerSub = null,
                 cash = newCash,
-                roadPassXp = it.roadPassXp + passXpPartial,
-                activeContracts = updatedContracts,
-                contractEpochDay = today,
                 riderProfile = nextProfile,
                 wreckSlowMo = false,
                 bustedSlowMo = false,
@@ -2639,15 +2481,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     totalLaps = totalLaps,
                     totalDistanceM = liveS.totalDistanceM,
                     bestSpeedMph = raceTopSpeedMph.coerceAtLeast(liveS.playerSpeed.toInt()),
-                    heatReached = maxHeatReached,
-                    continueCostTokens = RashMonetizationCatalog.REPAIR_CONTINUE_TOKENS,
-                    canContinueFreeVip = canFreeVipContinue,
-                    continuesUsedThisRace = curS.continuesUsedThisRace
+                    heatReached = maxHeatReached
                 )
             )
         }
         persistEconomy()
-        persistLiveOps()
     }
 
     // --- Player Controls ---
@@ -2728,71 +2566,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setBrake(active: Boolean) {
         brakeHeld = active
-    }
-
-    fun triggerHornAndRam() {
-        val s = _state.value
-        if (s.screen != RashScreen.RACE || s.overlay != RashOverlay.None) return
-        sfx.playHornAlert()
-        // If a rival is within melee strike reach, hit the rival via performAttack; otherwise side-shove adjacent traffic blockers!
-        val weapon = s.equippedWeapon
-        val reach = weapon.reach + 0.14f
-        val hasRivalInReach = simRivals.any { r ->
-            !r.wrecked &&
-                (r.branch == RouteBranch.MAIN || activeBranch == RouteBranch.MAIN || r.branch == activeBranch) &&
-                (r.z - s.playerZ) in -10f..26f &&
-                abs(r.x - s.playerX) <= reach + 0.18f
-        }
-        if (hasRivalInReach) {
-            performAttack(isKick = false)
-            return
-        }
-        var hitCarIdx = -1
-        var bestCarDist = Float.MAX_VALUE
-        for (i in simTraffic.indices) {
-            val c = simTraffic[i]
-            if (c.oncoming) continue
-            val dz = c.z - s.playerZ
-            val dx = abs(c.x - s.playerX)
-            if (dz in -7f..14f && dx <= reach + 0.36f) {
-                val d = dx + abs(dz) * 0.05f
-                if (d < bestCarDist) {
-                    bestCarDist = d
-                    hitCarIdx = i
-                }
-            }
-        }
-        if (hitCarIdx >= 0) {
-            val activeBike = RashCatalog.bikeById(s.playerBikeId)
-            val c = simTraffic[hitCarIdx]
-            val pushDir = if (c.x >= s.playerX) 1f else -1f
-            val pushAmt = 0.24f * weapon.knockback.coerceAtLeast(0.8f) * activeBike.ramPower
-            val nextCarX = (c.x + pushDir * pushAmt).coerceIn(-0.92f, 0.92f)
-            simTraffic[hitCarIdx] = c.copy(
-                x = nextCarX,
-                speed = (c.speed * 0.88f).coerceAtLeast(18f),
-                aiState = PettyAiState.CRUISING
-            )
-            sfx.playRashPunch(pan = (pushDir * 0.65f).coerceIn(-0.8f, 0.8f))
-            emitSparks(0.5f + (c.x - s.playerX) * 0.34f, 0.66f, 10, weapon.accent)
-            emitPopup("+$35", "SHOVE", weapon.accent)
-            raceHitsLanded++
-            _state.update {
-                it.copy(
-                    attackAnim = 1f,
-                    attackSide = if (pushDir > 0f) 1 else -1,
-                    attackIsKick = false,
-                    raceCashEarned = it.raceCashEarned + 35,
-                    shakeAmp = 0.20f,
-                    traffic = simTraffic.toList(),
-                    sparks = simSparks.toList(),
-                    popups = simPopups.toList()
-                )
-            }
-            liveRenderState = _state.value
-        } else {
-            performAttack(isKick = false)
-        }
     }
 
     fun performKick() = performAttack(isKick = true)
@@ -2970,22 +2743,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Navigation & Garage Actions ---
 
-    fun startDailyFeaturedRace() {
-        val today = todayEpochDay()
-        val featured = RashMonetizationCatalog.dailyFeaturedForDay(today, RashCatalog.tracks)
-        startRaceInternal(featured.trackIndex, isDailyFeatured = true)
-    }
-
     fun startRace(trackIndex: Int = _state.value.selectedTrackIndex) {
-        startRaceInternal(trackIndex, isDailyFeatured = false)
-    }
-
-    private fun startRaceInternal(trackIndex: Int, isDailyFeatured: Boolean) {
         val safeIdx = trackIndex.coerceIn(0, RashCatalog.tracks.lastIndex)
         val targetTrack = RashCatalog.tracks[safeIdx]
         val curS = _state.value
-        raceCrashesCount = 0
-        raceEvadedCops = 0
 
         curTrack = targetTrack
         val trackMusic = if (cachedTrackMusicIdx == safeIdx && cachedTrackMusic != null) {
@@ -3086,8 +2847,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         cachedOp = op
         val maxHp = (bike.baseArmor + _state.value.armorLevel * 22).coerceAtLeast(100)
 
-        val isBossRace = !isDailyFeatured && RashCatalog.isBossTrack(safeIdx)
-        val bossName: String? = if (isBossRace) RashCatalog.bossNameFor(curTrack.worldRegion) else null
+        val isBossRace = false
+        val bossName: String? = null
         val prevBestTime = prefsRepo.getBestTime(safeIdx)
         oilSlipTimer = 0f
         // Spawn independent racing rivals on a clean staggered grid ahead (each runs its own natural pace!)
@@ -3098,25 +2859,23 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             floatArrayOf(0.22f, 0.65f)
         }
-        val rivalCount = curTrack.rivalCount.coerceIn(3, 7)
-        simRivals = MutableList(rivalCount) { i ->
+        simRivals = MutableList(curTrack.rivalCount.coerceIn(3, 7)) { i ->
             val laneX = gridLanes[i % gridLanes.size]
             val startZ = 20f + i * 16f
-            val isThisBoss = isBossRace && i == rivalCount - 1
-            val baseSpd = (78f + tier * 5.2f + i * 4.8f) * diff.aiSpeedMult.coerceIn(0.86f, 1.16f) * (if (isThisBoss) 1.07f else 1f)
-            val rivalHp = if (isThisBoss) 180 + tier * 24 else (78 + tier * 12).coerceAtLeast(60)
+            val baseSpd = (78f + tier * 5.2f + i * 4.8f) * diff.aiSpeedMult.coerceIn(0.86f, 1.16f)
+            val rivalHp = (78 + tier * 12).coerceAtLeast(60)
             RivalRider(
                 id = 500 + i,
-                name = if (isThisBoss && bossName != null) bossName else RashCatalog.rivalNames[i % RashCatalog.rivalNames.size],
-                bikeColor = if (isThisBoss) Color(0xFFFF384D) else rivalPalette[(i + 1) % rivalPalette.size],
-                jacketColor = if (isThisBoss) Color(0xFFFFD54F) else Color(0xFFE8E6DE),
+                name = RashCatalog.rivalNames[i % RashCatalog.rivalNames.size],
+                bikeColor = rivalPalette[(i + 1) % rivalPalette.size],
+                jacketColor = Color(0xFFE8E6DE),
                 x = laneX,
                 z = startZ,
                 speed = 0f,
                 baseSpeed = baseSpd,
                 hp = rivalHp,
                 maxHp = rivalHp,
-                isBoss = isThisBoss,
+                isBoss = false,
                 isCop = false
             )
         }
@@ -3270,17 +3029,13 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 skyOffset = 0f,
                 comboCount = 0,
                 comboTimer = 0f,
-                eventBanner = if (isBossRace) "BOSS DUEL // ${bossName ?: "RIVAL"}" else if (isDailyFeatured) "DAILY BOUNTY" else "GET READY",
+                eventBanner = "GET READY",
                 eventBannerSub = "${curTrack.name} • ${if (curTrack.isLeftHandTraffic) "LHT" else "RHT"} • 3-LAP CIRCUIT",
-                eventBannerColor = if (isBossRace) Color(0xFFFFD54F) else curTrack.accent,
+                eventBannerColor = curTrack.accent,
                 pbTimeSec = prevBestTime,
                 pbDeltaSec = null,
                 isBossRace = isBossRace,
                 bossName = bossName,
-                bossHp = 100f,
-                isDailyFeaturedRace = isDailyFeatured,
-                continuesUsedThisRace = 0,
-                ftueStep = if (curS.tutorialCompleted) 3 else 0,
                 rivals = simRivals.toList(),
                 traffic = simTraffic.toList(),
                 hazards = simHazards.toList(),
@@ -4076,12 +3831,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     internal fun triggerFinishForTest(place: Int = 1) {
         val s = _state.value
-        val finishZ = max(s.playerZ, curTrack.lengthMeters)
-        liveRenderState = liveRenderState.copy(playerZ = finishZ)
         for (i in simRivals.indices) {
             val r = simRivals[i]
             if (!r.isCop) {
-                simRivals[i] = r.copy(z = if (i < place - 1) finishZ + 50f else finishZ - 40f)
+                simRivals[i] = r.copy(z = if (i < place - 1) curTrack.lengthMeters + 50f else curTrack.lengthMeters - 40f)
             }
         }
         completeRace(
@@ -4092,16 +3845,6 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             totalTakedowns = s.totalTakedowns,
             topSpeedEver = s.topSpeedEver
         )
-    }
-
-    internal fun triggerFailForTest(reason: String = "WRECKED") {
-        finishFail(reason, liveRenderState.raceCashEarned)
-    }
-
-    internal fun setContractsForTest(contracts: List<MissionContract>) {
-        val today = todayEpochDay()
-        _state.update { it.copy(activeContracts = contracts, contractEpochDay = today) }
-        persistLiveOps()
     }
 
     private fun chooseNextPickupKind(slotIdx: Int, hpFrac: Float, currentHeat: Int): PickupKind {
@@ -4126,355 +3869,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         liveRenderState = liveRenderState.copy(nitroPickups = cachedPickupsSnap)
     }
 
-    // --- Monetization, Storefront, LiveOps & Cosmetic Customization ---
-
-    fun openStore() {
-        sfx.playTabClick()
-        _state.update { it.copy(overlay = RashOverlay.Store, lastStoreBanner = null) }
-    }
-
-    fun openRoadPass() {
-        sfx.playTabClick()
-        _state.update { it.copy(overlay = RashOverlay.RoadPass) }
-    }
-
-    fun openContracts() {
-        sfx.playTabClick()
-        _state.update { it.copy(overlay = RashOverlay.Contracts) }
-    }
-
-    fun openDailyCalendar() {
-        sfx.playTabClick()
-        _state.update { it.copy(overlay = RashOverlay.DailyCalendar) }
-    }
-
-    fun openHowToPlay() {
-        sfx.playTabClick()
-        _state.update { it.copy(overlay = RashOverlay.HowToPlay) }
-    }
-
-    fun openDailyEvent() {
-        sfx.playTabClick()
-        _state.update { it.copy(overlay = RashOverlay.DailyEvent) }
-    }
-
-    fun dismissOverlay() {
-        sfx.playTabClick()
-        _state.update { it.copy(overlay = RashOverlay.None, lastStoreBanner = null) }
-    }
-
-    fun purchaseStoreProduct(productId: String): Boolean {
-        val product = RashMonetizationCatalog.storeProducts.firstOrNull { it.id == productId } ?: return false
-        val s = _state.value
-        if (product.isOneTime && product.kind == StoreProductKind.STARTER_BUNDLE && s.starterPackPurchased) return false
-        val receipt = billingPort.purchase(product)
-        if (!receipt.success) return false
-
-        val nextPaints = product.bonusPaintId?.let { s.ownedPaintIds + it } ?: s.ownedPaintIds
-        val nextGlows = product.bonusUnderglowId?.let { s.ownedUnderglowIds + it } ?: s.ownedUnderglowIds
-        val nextStarter = s.starterPackPurchased || (product.kind == StoreProductKind.STARTER_BUNDLE)
-        val nextVip = s.vipActive || product.grantsVip
-        val nextPassVip = s.roadPassVipUnlocked || product.grantsRoadPassVip
-
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                tokens = it.tokens + product.tokensGrant,
-                cash = it.cash + product.cashGrant,
-                vipActive = nextVip,
-                roadPassVipUnlocked = nextPassVip,
-                starterPackPurchased = nextStarter,
-                ownedPaintIds = nextPaints,
-                selectedPaintId = product.bonusPaintId ?: it.selectedPaintId,
-                ownedUnderglowIds = nextGlows,
-                selectedUnderglowId = product.bonusUnderglowId ?: it.selectedUnderglowId,
-                riderProfile = it.riderProfile.copy(
-                    totalCrownsEarnedCareer = it.riderProfile.totalCrownsEarnedCareer + product.tokensGrant
-                ),
-                lastStoreBanner = "${receipt.message} (${receipt.transactionId})"
-            )
-        }
-        persistEconomy()
-        persistRiderProfile(_state.value.riderProfile)
-        persistLiveOps()
-        return true
-    }
-
-    fun buyOrEquipPaint(paintId: String): Boolean {
-        val spec = RashMonetizationCatalog.paintById(paintId)
-        val s = _state.value
-        if (spec.id in s.ownedPaintIds) {
-            sfx.playTabClick()
-            _state.update { it.copy(selectedPaintId = spec.id) }
-            persistLiveOps()
-            return true
-        }
-        if (spec.isVipExclusive && !s.vipActive) return false
-        if (spec.priceTokens > 0 && s.tokens < spec.priceTokens) return false
-        if (spec.priceCash > 0 && s.cash < spec.priceCash) return false
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                tokens = it.tokens - spec.priceTokens,
-                cash = it.cash - spec.priceCash,
-                ownedPaintIds = it.ownedPaintIds + spec.id,
-                selectedPaintId = spec.id
-            )
-        }
-        persistEconomy()
-        persistLiveOps()
-        return true
-    }
-
-    fun buyOrEquipUnderglow(glowId: String): Boolean {
-        val spec = RashMonetizationCatalog.underglowById(glowId)
-        val s = _state.value
-        if (spec.id in s.ownedUnderglowIds) {
-            sfx.playTabClick()
-            _state.update { it.copy(selectedUnderglowId = spec.id) }
-            persistLiveOps()
-            return true
-        }
-        if (spec.isVipExclusive && !s.vipActive) return false
-        if (spec.priceTokens > 0 && s.tokens < spec.priceTokens) return false
-        if (spec.priceCash > 0 && s.cash < spec.priceCash) return false
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                tokens = it.tokens - spec.priceTokens,
-                cash = it.cash - spec.priceCash,
-                ownedUnderglowIds = it.ownedUnderglowIds + spec.id,
-                selectedUnderglowId = spec.id
-            )
-        }
-        persistEconomy()
-        persistLiveOps()
-        return true
-    }
-
-    fun buyOrEquipNitroFlame(flameId: String): Boolean {
-        val spec = RashMonetizationCatalog.nitroFlameById(flameId)
-        val s = _state.value
-        if (spec.id in s.ownedNitroFlameIds) {
-            sfx.playTabClick()
-            _state.update { it.copy(selectedNitroFlameId = spec.id) }
-            persistLiveOps()
-            return true
-        }
-        if (spec.priceTokens > 0 && s.tokens < spec.priceTokens) return false
-        if (spec.priceCash > 0 && s.cash < spec.priceCash) return false
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                tokens = it.tokens - spec.priceTokens,
-                cash = it.cash - spec.priceCash,
-                ownedNitroFlameIds = it.ownedNitroFlameIds + spec.id,
-                selectedNitroFlameId = spec.id
-            )
-        }
-        persistEconomy()
-        persistLiveOps()
-        return true
-    }
-
-    fun setVanityPlate(raw: String) {
-        val cleaned = raw.trim().uppercase().replace(Regex("[^A-Z0-9 \\-]"), "").trim().take(8).ifBlank { "APEX 01" }
-        _state.update { it.copy(vanityPlateText = cleaned) }
-        persistLiveOps()
-    }
-
-    fun claimPassReward(tier: Int, vipTrack: Boolean): Boolean {
-        val tierSpec = RashMonetizationCatalog.roadPassTiers.firstOrNull { it.tier == tier } ?: return false
-        val s = _state.value
-        if (s.roadPassXp < tierSpec.xpRequired) return false
-        if (vipTrack && !s.roadPassVipUnlocked) return false
-        if (vipTrack && tier in s.claimedVipPassTiers) return false
-        if (!vipTrack && tier in s.claimedFreePassTiers) return false
-
-        val kind = if (vipTrack) tierSpec.vipKind else tierSpec.freeKind
-        val amount = if (vipTrack) tierSpec.vipAmount else tierSpec.freeAmount
-        val itemId = if (vipTrack) tierSpec.vipItemId else tierSpec.freeItemId
-
-        val addCash = if (kind == RoadPassRewardKind.CASH) amount else 0
-        val addTokens = if (kind == RoadPassRewardKind.TOKENS) amount else 0
-        val nextPaints = if (kind == RoadPassRewardKind.PAINT && itemId.isNotBlank()) s.ownedPaintIds + itemId else s.ownedPaintIds
-        val nextGlows = if (kind == RoadPassRewardKind.UNDERGLOW && itemId.isNotBlank()) s.ownedUnderglowIds + itemId else s.ownedUnderglowIds
-        val nextFlames = if (kind == RoadPassRewardKind.NITRO_FLAME && itemId.isNotBlank()) s.ownedNitroFlameIds + itemId else s.ownedNitroFlameIds
-
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                cash = it.cash + addCash,
-                tokens = it.tokens + addTokens,
-                ownedPaintIds = nextPaints,
-                ownedUnderglowIds = nextGlows,
-                ownedNitroFlameIds = nextFlames,
-                claimedFreePassTiers = if (!vipTrack) it.claimedFreePassTiers + tier else it.claimedFreePassTiers,
-                claimedVipPassTiers = if (vipTrack) it.claimedVipPassTiers + tier else it.claimedVipPassTiers,
-                riderProfile = it.riderProfile.copy(
-                    totalCrownsEarnedCareer = it.riderProfile.totalCrownsEarnedCareer + addTokens
-                )
-            )
-        }
-        persistEconomy()
-        persistRiderProfile(_state.value.riderProfile)
-        persistLiveOps()
-        return true
-    }
-
-    fun claimContract(kind: ContractKind): Boolean {
-        val s = _state.value
-        val target = s.activeContracts.firstOrNull { it.kind == kind && it.isClaimable } ?: return false
-        sfx.playGaragePurchase()
-        val updated = s.activeContracts.map { if (it.kind == target.kind) it.copy(claimed = true) else it }
-        _state.update {
-            it.copy(
-                cash = it.cash + target.kind.rewardCash,
-                tokens = it.tokens + target.kind.rewardTokens,
-                roadPassXp = it.roadPassXp + target.kind.rewardPassXp,
-                activeContracts = updated,
-                riderProfile = it.riderProfile.copy(
-                    totalCrownsEarnedCareer = it.riderProfile.totalCrownsEarnedCareer + target.kind.rewardTokens
-                )
-            )
-        }
-        persistEconomy()
-        persistRiderProfile(_state.value.riderProfile)
-        persistLiveOps()
-        return true
-    }
-
-    fun claimDailyLoginReward(): Boolean {
-        val today = todayEpochDay()
-        val s = _state.value
-        if (s.lastLoginClaimEpochDay == today) return false
-        val daySlot = s.loginStreakDay.coerceIn(0, 6)
-        val reward = RashMonetizationCatalog.dailyCalendar[daySlot]
-        val mult = if (s.vipActive) 2 else 1
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                cash = it.cash + reward.rewardCash * mult,
-                tokens = it.tokens + reward.rewardTokens * mult,
-                roadPassXp = it.roadPassXp + reward.rewardPassXp,
-                loginStreakDay = (daySlot + 1) % 7,
-                lastLoginClaimEpochDay = today,
-                riderProfile = it.riderProfile.copy(
-                    totalCrownsEarnedCareer = it.riderProfile.totalCrownsEarnedCareer + reward.rewardTokens * mult
-                )
-            )
-        }
-        persistEconomy()
-        persistRiderProfile(_state.value.riderProfile)
-        persistLiveOps()
-        return true
-    }
-
-    fun claimDailySupplyCrate(): Boolean {
-        val today = todayEpochDay()
-        val s = _state.value
-        if (s.dailySupplySpinDay == today) return false
-        if (!rewardedOfferPort.grantOffer(RewardedPlacement.DAILY_SUPPLY_DROP)) return false
-        val mult = if (s.vipActive) 2 else 1
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                cash = it.cash + 1200 * mult,
-                tokens = it.tokens + 5 * mult,
-                roadPassXp = it.roadPassXp + 90,
-                dailySupplySpinDay = today,
-                lastStoreBanner = "SUPPLY CRATE CLAIMED: +$${1200 * mult} & +${5 * mult} CROWNS!"
-            )
-        }
-        persistEconomy()
-        persistLiveOps()
-        return true
-    }
-
-    fun claimPostRaceDoubleCash(): Boolean {
-        val s = _state.value
-        val ov = s.overlay as? RashOverlay.RaceFinish ?: return false
-        if (ov.doubleCashClaimed) return false
-        if (!rewardedOfferPort.grantOffer(RewardedPlacement.POST_RACE_DOUBLE_CASH)) return false
-        val extra = ov.prizeCash
-        sfx.playGaragePurchase()
-        _state.update {
-            it.copy(
-                cash = it.cash + extra,
-                overlay = ov.copy(
-                    totalCashEarned = ov.totalCashEarned + extra,
-                    doubleCashClaimed = true
-                )
-            )
-        }
-        persistEconomy()
-        return true
-    }
-
-    fun continueRaceWithEmergencyRepair(): Boolean {
-        val s = _state.value
-        val ov = s.overlay as? RashOverlay.RaceFail ?: return false
-        val today = todayEpochDay()
-        val useFreeVip = s.vipActive && s.vipDailyReviveDay != today
-        val cost = if (useFreeVip) 0 else ov.continueCostTokens
-        if (!useFreeVip && s.tokens < cost) return false
-
-        sfx.playGaragePurchase()
-        wreckSlowMo = false
-        bustedSlowMo = false
-        heatScore = 0f
-        heatLevel = 0
-        policePool.resetForRace()
-        invulnTimer = 3.0f
-        _state.update {
-            it.copy(
-                tokens = it.tokens - cost,
-                playerHp = it.playerMaxHp,
-                copHeat = 0f,
-                bustMeter = 0f,
-                heatLevel = 0,
-                sirenActive = false,
-                policeUnits = emptyList(),
-                wreckSlowMo = false,
-                bustedSlowMo = false,
-                crashTimer = 0f,
-                invulnTimer = 3.0f,
-                continuesUsedThisRace = it.continuesUsedThisRace + 1,
-                vipDailyReviveDay = if (useFreeVip) today else it.vipDailyReviveDay,
-                overlay = RashOverlay.None,
-                eventBanner = "EMERGENCY REPAIR!",
-                eventBannerSub = "FULL CHASSIS RESTORED • CLEAR HEAT",
-                eventBannerColor = Color(0xFF34D399)
-            )
-        }
-        liveRenderState = _state.value
-        persistLiveOps()
-        return true
-    }
-
-    fun advanceFtueStep() {
-        val s = _state.value
-        val next = (s.ftueStep + 1).coerceAtMost(3)
-        val done = next >= 3
-        _state.update { it.copy(ftueStep = next, tutorialCompleted = it.tutorialCompleted || done) }
-        if (done) persistLiveOps()
-    }
-
-    fun completeFtueTutorial() {
-        _state.update { it.copy(ftueStep = 3, tutorialCompleted = true) }
-        persistLiveOps()
-    }
-
     internal fun setCashForTest(amount: Int) {
         val clamped = amount.coerceAtLeast(0)
         prefsRepo.saveInt("cash", clamped)
         _state.update { it.copy(cash = clamped) }
-    }
-
-    internal fun setTokensForTest(amount: Int) {
-        val clamped = amount.coerceAtLeast(0)
-        _state.update { it.copy(tokens = clamped) }
-        persistLiveOps()
     }
 
     override fun onCleared() {

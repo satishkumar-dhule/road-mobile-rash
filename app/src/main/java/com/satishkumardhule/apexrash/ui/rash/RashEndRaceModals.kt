@@ -32,8 +32,6 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SportsMartialArts
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -88,9 +86,7 @@ fun RashRaceFinishModal(
     onContinueEndless: () -> Unit = {},
     onOpenGarage: () -> Unit,
     onOpenTracks: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onClaimDoubleCash: () -> Unit = {},
-    onOpenRoadPass: () -> Unit = {}
+    onOpenProfile: () -> Unit
 ) {
     val fmt = remember { java.text.NumberFormat.getIntegerInstance(java.util.Locale.US) }
     val track = remember(overlay.trackIndex) {
@@ -246,7 +242,7 @@ fun RashRaceFinishModal(
             }
         }
 
-        // ── Cash & Progression Breakdown Strip ──
+        // ── Cash Breakdown Strip ──
         Surface(
             shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp),
             color = EndSurfaceDeep,
@@ -260,24 +256,8 @@ fun RashRaceFinishModal(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (overlay.starsEarned > 0) {
-                    PayoutIconPill(Icons.Rounded.Star, "MASTERY", "${overlay.starsEarned}/3 ★", EndGold)
-                }
                 PayoutIconPill(Icons.Rounded.EmojiEvents, "PRIZE", "$${fmt.format(overlay.prizeCash)}", EndGold)
                 PayoutIconPill(Icons.Rounded.SportsMartialArts, "KO", "$${fmt.format(overlay.combatCash)}", EndEmber)
-                if (overlay.tokensEarned > 0) {
-                    PayoutIconPill(Icons.Rounded.Stars, "CROWNS", "+${overlay.tokensEarned}", EndGold)
-                }
-                if (overlay.passXpEarned > 0) {
-                    PayoutIconPill(Icons.Rounded.LocalFireDepartment, "PASS", "+${overlay.passXpEarned} XP", EndCyan)
-                }
-                if (overlay.vipCashBonus > 0) {
-                    PayoutIconPill(Icons.Rounded.EmojiEvents, "VIP", "+$${fmt.format(overlay.vipCashBonus)}", EndEmerald)
-                }
-                if (overlay.rankedDelta != 0) {
-                    val rpTxt = if (overlay.rankedDelta > 0) "+${overlay.rankedDelta} RP" else "${overlay.rankedDelta} RP"
-                    PayoutIconPill(Icons.Rounded.Badge, state.rankedLeague.title, rpTxt, if (overlay.rankedDelta > 0) EndEmerald else EndCrimson)
-                }
                 if (state.winStreak >= 1) {
                     PayoutIconPill(Icons.Rounded.LocalFireDepartment, "STREAK", "${state.winStreak}×", Color(0xFFFF8A5B))
                 }
@@ -303,18 +283,6 @@ fun RashRaceFinishModal(
                 stats = stats,
                 speedDisplay = "${track.displaySpeed(stats.topSpeedMph.toFloat())} ${track.speedUnitLabel}",
                 progressPct = 100
-            )
-        }
-
-        // Sponsor 2x Prize Boost / Road Pass Progress row
-        if (!overlay.doubleCashClaimed && overlay.prizeCash > 0) {
-            StickyPrimaryCta(
-                text = "SPONSOR BONUS: +$${fmt.format(overlay.prizeCash)} (2× PRIZE)",
-                onClick = onClaimDoubleCash,
-                tone = RashTone.EMERALD,
-                height = 48.dp,
-                tag = "finish_double_cash_button",
-                modifier = Modifier.fillMaxWidth()
             )
         }
 
@@ -423,9 +391,7 @@ fun RashRaceFailModal(
     onRetry: () -> Unit,
     onOpenGarage: () -> Unit,
     onOpenProfile: () -> Unit,
-    onGoHome: () -> Unit,
-    onContinueEmergencyRepair: () -> Unit = {},
-    onOpenStore: () -> Unit = {}
+    onGoHome: () -> Unit
 ) {
     val isBusted = overlay.reason == "BUSTED"
     val stats = overlay.stats
@@ -585,22 +551,6 @@ fun RashRaceFailModal(
                 progressPct = overlay.progressPct
             )
         }
-
-        val hasEnoughCrowns = state.tokens >= overlay.continueCostTokens
-        val canFreeVip = overlay.canContinueFreeVip
-        StickyPrimaryCta(
-            text = when {
-                canFreeVip -> "VIP FREE EMERGENCY REPAIR • CONTINUE"
-                hasEnoughCrowns -> "EMERGENCY REPAIR (★ ${overlay.continueCostTokens}) • CONTINUE"
-                else -> "GET CROWNS TO CONTINUE (★ ${overlay.continueCostTokens})"
-            },
-            leadingIcon = Icons.Rounded.Build,
-            onClick = if (canFreeVip || hasEnoughCrowns) onContinueEmergencyRepair else onOpenStore,
-            tone = if (canFreeVip || hasEnoughCrowns) RashTone.EMERALD else RashTone.NITRO,
-            height = 48.dp,
-            tag = "fail_continue_button",
-            modifier = Modifier.fillMaxWidth()
-        )
 
         // ── Primary Action: REMATCH ──
         RashPrimaryCta(

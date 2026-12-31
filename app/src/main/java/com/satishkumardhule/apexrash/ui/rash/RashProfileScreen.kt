@@ -196,13 +196,7 @@ fun RashProfileScreen(
                                 .background(RashMagenta)
                         )
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RashCrownPill(tokens = state.tokens)
-                        RashCashPill(formattedCash = fmt.format(state.cash))
-                    }
+                    RashCashPill(formattedCash = fmt.format(state.cash))
                 }
 
                 if (isLandscapeSplit) {
@@ -231,8 +225,6 @@ fun RashProfileScreen(
                                 trackName = track.name,
                                 onEditClick = { showRenameDialog = true }
                             )
-
-                            ProfileLeagueAndMasteryStrip(state = state)
 
                             Surface(
                                 shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
@@ -285,8 +277,6 @@ fun RashProfileScreen(
                             trackName = track.name,
                             onEditClick = { showRenameDialog = true }
                         )
-
-                        ProfileLeagueAndMasteryStrip(state = state)
 
                         CareerBentoGrid(
                             state = state,
@@ -670,34 +660,4 @@ private fun compactCashLabel(cash: Int): String = when {
     cash >= 1_000_000 -> String.format(Locale.US, "$%.1fM", cash / 1_000_000f)
     cash >= 10_000 -> String.format(Locale.US, "$%.1fk", cash / 1_000f)
     else -> "$$cash"
-}
-
-@Composable
-private fun ProfileLeagueAndMasteryStrip(state: RashUiState) {
-    val league = state.rankedLeague
-    val leagueColor = Color(league.accentHex)
-    val passTier = com.satishkumardhule.apexrash.rash.RashMonetizationCatalog.currentPassTier(state.roadPassXp)
-    Surface(
-        shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
-        color = RashSurfaceGlass,
-        border = BorderStroke(1.dp, leagueColor.copy(alpha = 0.55f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_league_strip")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MicroStatTag(league.title, "${state.rankedRating} RP", leagueColor, Modifier.weight(1.1f))
-            MicroStatTag("STARS", "${state.totalTrackStars}/168", RashGold, Modifier.weight(1f))
-            MicroStatTag("PASS", "T$passTier/20", RashCyan, Modifier.weight(0.95f))
-            if (state.vipActive) {
-                MicroStatTag("VIP", "PRO", RashGreen, Modifier.weight(0.75f))
-            }
-        }
-    }
 }

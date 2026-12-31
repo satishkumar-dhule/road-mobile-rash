@@ -13,7 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -278,46 +277,6 @@ internal fun RashCashPill(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-/** Sleek Apex Crowns premium currency pill matching RashCashPill chamfered styling. */
-@Composable
-internal fun RashCrownPill(
-    tokens: Int,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
-) {
-    val shape = remember { CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) }
-    Surface(
-        shape = shape,
-        color = RashSurfaceGlass,
-        border = BorderStroke(1.dp, Color(0xFFFFD54F).copy(alpha = 0.55f)),
-        modifier = modifier
-            .heightIn(min = 40.dp)
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 3.dp, height = 13.dp)
-                    .background(Color(0xFFFFD54F))
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "★ $tokens",
-                style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle).copy(
-                    fontSize = 14.sp,
-                    letterSpacing = 0.6.sp
-                ),
-                color = Color(0xFFFFD54F),
-                maxLines = 1,
-                softWrap = false
             )
         }
     }

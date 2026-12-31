@@ -20,7 +20,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -47,11 +46,9 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.SportsMartialArts
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -90,12 +87,7 @@ import com.satishkumardhule.apexrash.rash.SignalDirection
 import com.satishkumardhule.apexrash.ui.rash.gl3d.SignalTrap3dView
 import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.NumericTextStyle
-import com.satishkumardhule.apexrash.ui.theme.RashAmber
-import com.satishkumardhule.apexrash.ui.theme.RashCrimson
 import com.satishkumardhule.apexrash.ui.theme.RashCyan
-import com.satishkumardhule.apexrash.ui.theme.RashGold
-import com.satishkumardhule.apexrash.ui.theme.TextPrimary
-import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -142,9 +134,6 @@ fun RashRaceScreen(
     onToggleSignal: (SignalDirection) -> Unit = {},
     onSetGas: (Boolean) -> Unit = {},
     onToggleMute: () -> Unit = {},
-    onTriggerRam: () -> Unit = {},
-    onAdvanceFtue: () -> Unit = {},
-    onDismissFtue: () -> Unit = {},
     renderStateProvider: (() -> RashUiState)? = null
 ) {
     BackHandler(onBack = onTogglePause)
@@ -760,107 +749,7 @@ fun RashRaceScreen(
                     }
                 }
 
-                // Boss Duel HP Indicator (on Regional Finale Boss Races)
-                if (state.isBossRace && !state.bossName.isNullOrBlank()) {
-                    Surface(
-                        shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                        color = GlassSurface,
-                        border = BorderStroke(1.dp, RashCrimson.copy(alpha = 0.78f)),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 112.dp)
-                            .widthIn(min = 180.dp, max = 260.dp)
-                            .testTag("race_boss_bar")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "BOSS: ${state.bossName}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
-                                    color = RashGold
-                                )
-                                Text(
-                                    text = "${state.bossHp.toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle),
-                                    color = RashCrimson
-                                )
-                            }
-                            LinearProgressIndicator(
-                                progress = { (state.bossHp / 100f).coerceIn(0f, 1f) },
-                                color = RashCrimson,
-                                trackColor = Color.Black.copy(alpha = 0.5f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(CutCornerShape(2.dp))
-                            )
-                        }
-                    }
-                }
-
-                // Live First-Time User Signal-Trap Coach Strip
-                if (!state.tutorialCompleted && state.ftueStep < 3) {
-                    val (stepTitle, stepBody) = when (state.ftueStep) {
-                        0 -> "TIP 1/3 • SIGNAL TO BAIT BLOCKERS" to "Tap L/R Signals above Gas to fool blockers & gain N2O!"
-                        1 -> "TIP 2/3 • TAKE THE 5TH-LANE EXIT" to "Follow overhead Exit gantries for cash & streak boosts!"
-                        else -> "TIP 3/3 • SIDE-RAM RIVALS" to "Tap RAM when hugging rivals or stubborn blockers to clear a lane!"
-                    }
-                    Surface(
-                        shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                        color = Color(0xCC0C1524),
-                        border = BorderStroke(1.2.dp, RashCyan.copy(alpha = 0.85f)),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 18.dp)
-                            .widthIn(max = 320.dp)
-                            .testTag("race_ftue_banner")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stepTitle,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
-                                    color = RashCyan,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = stepBody,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                    color = TextPrimary,
-                                    maxLines = 2
-                                )
-                            }
-                            Surface(
-                                onClick = if (state.ftueStep >= 2) onDismissFtue else onAdvanceFtue,
-                                shape = CutCornerShape(6.dp),
-                                color = RashCyan,
-                                modifier = Modifier.heightIn(min = 40.dp)
-                            ) {
-                                Text(
-                                    text = if (state.ftueStep >= 2) "GOT IT" else "NEXT",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = Color(0xFF06101B),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Signal toggles + Side-Ram + N2O / Brake / Gas pedal cluster
+                // Signal toggles + N2O / Brake / Gas pedal cluster
                 Column(
                     modifier = Modifier
                         .align(pedalsAlign)
@@ -868,25 +757,13 @@ fun RashRaceScreen(
                     horizontalAlignment = if (isLefty) Alignment.Start else Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val ramHot = state.canStrikeLeft || state.canStrikeRight
-                        RamActionPad(
-                            weaponLabel = state.equippedWeapon.displayName,
-                            hot = ramHot,
-                            activeAnim = state.attackAnim > 0.25f,
-                            onTriggerRam = onTriggerRam
-                        )
-                        SignalTrapTurnBar(
-                            activeSignal = trap.activeSignal,
-                            blinkOn = trap.signalBlinkOn,
-                            baitedCount = trap.baitedCount,
-                            blockerCount = trap.activeBlockerCount,
-                            onToggleSignal = onToggleSignal
-                        )
-                    }
+                    SignalTrapTurnBar(
+                        activeSignal = trap.activeSignal,
+                        blinkOn = trap.signalBlinkOn,
+                        baitedCount = trap.baitedCount,
+                        blockerCount = trap.activeBlockerCount,
+                        onToggleSignal = onToggleSignal
+                    )
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -926,60 +803,6 @@ fun RashRaceScreen(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RamActionPad(
-    weaponLabel: String,
-    hot: Boolean,
-    activeAnim: Boolean,
-    onTriggerRam: () -> Unit
-) {
-    val bg = when {
-        activeAnim -> RashAmber.copy(alpha = 0.86f)
-        hot -> RashAmber.copy(alpha = 0.42f)
-        else -> GlassSurface
-    }
-    val border = if (hot || activeAnim) RashAmber else GlassBorder
-    Surface(
-        onClick = onTriggerRam,
-        shape = NitroPaddleShape,
-        color = bg,
-        border = BorderStroke(1.2.dp, border),
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag("race_ram_button")
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.SportsMartialArts,
-                contentDescription = "Side ram or bash",
-                tint = if (activeAnim) Color(0xFF140C00) else RashAmber,
-                modifier = Modifier.size(16.dp)
-            )
-            Column {
-                Text(
-                    text = "RAM",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (activeAnim) Color(0xFF140C00) else TextPrimary
-                )
-                Text(
-                    text = weaponLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                    color = if (activeAnim) Color(0xFF140C00) else TextSecondary,
-                    maxLines = 1
-                )
             }
         }
     }

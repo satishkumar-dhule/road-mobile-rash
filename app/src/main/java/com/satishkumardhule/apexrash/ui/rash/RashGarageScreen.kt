@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Flag
@@ -42,15 +41,12 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Stars
 import androidx.compose.material.icons.rounded.TireRepair
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +74,6 @@ import androidx.compose.ui.window.Dialog
 import com.satishkumardhule.apexrash.R
 import com.satishkumardhule.apexrash.rash.RashBikeSpec
 import com.satishkumardhule.apexrash.rash.RashCatalog
-import com.satishkumardhule.apexrash.rash.RashMonetizationCatalog
 import com.satishkumardhule.apexrash.rash.RashOperatorSpec
 import com.satishkumardhule.apexrash.rash.RashTrack
 import com.satishkumardhule.apexrash.rash.RashUiState
@@ -107,7 +102,6 @@ import java.util.Locale
 private const val TAB_BIKES = 0
 private const val TAB_UPGRADES = 1
 private const val TAB_RIDER = 2
-private const val TAB_CUSTOM = 3
 private const val CONFIRM_PRICE_THRESHOLD = 1000
 
 private enum class GarageVehicleFilter(val label: String, val tagSuffix: String) {
@@ -153,12 +147,7 @@ fun RashGarageScreen(
     onSelectOrBuyWeapon: (RashWeapon) -> Unit,
     onUpgrade: (String) -> Unit,
     onPreviewBikeEngine: (Int) -> Unit = {},
-    onRace: (() -> Unit)? = null,
-    onBuyOrEquipPaint: (String) -> Unit = {},
-    onBuyOrEquipUnderglow: (String) -> Unit = {},
-    onBuyOrEquipNitroFlame: (String) -> Unit = {},
-    onSetVanityPlate: (String) -> Unit = {},
-    onOpenStore: () -> Unit = {}
+    onRace: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onBack)
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
@@ -177,21 +166,12 @@ fun RashGarageScreen(
     var previewOperatorId by remember { mutableIntStateOf(state.selectedOperatorId) }
     var previewWeapon by remember { mutableStateOf(state.equippedWeapon) }
     var previewUpgradeStat by remember { mutableStateOf("engine") }
-    var previewPaintId by remember { mutableStateOf(state.selectedPaintId) }
-    var previewUnderglowId by remember { mutableStateOf(state.selectedUnderglowId) }
-    var previewFlameId by remember { mutableStateOf(state.selectedNitroFlameId) }
-    var plateDraft by remember { mutableStateOf(state.vanityPlateText) }
-    var showroomRevSeq by remember { mutableIntStateOf(0) }
     var vehicleFilter by remember { mutableStateOf(GarageVehicleFilter.ALL) }
     var pendingPurchase by remember { mutableStateOf<PendingPurchase?>(null) }
 
     LaunchedEffect(state.playerBikeId) { previewBikeId = state.playerBikeId }
     LaunchedEffect(state.selectedOperatorId) { previewOperatorId = state.selectedOperatorId }
     LaunchedEffect(state.equippedWeapon) { previewWeapon = state.equippedWeapon }
-    LaunchedEffect(state.selectedPaintId) { previewPaintId = state.selectedPaintId }
-    LaunchedEffect(state.selectedUnderglowId) { previewUnderglowId = state.selectedUnderglowId }
-    LaunchedEffect(state.selectedNitroFlameId) { previewFlameId = state.selectedNitroFlameId }
-    LaunchedEffect(state.vanityPlateText) { plateDraft = state.vanityPlateText }
 
     val previewBike = remember(previewBikeId) {
         RashCatalog.bikes.firstOrNull { it.id == previewBikeId } ?: equippedBike
@@ -202,15 +182,6 @@ fun RashGarageScreen(
 
     val showcaseBike = if (selectedTab == TAB_BIKES) previewBike else equippedBike
     val showcaseOp = if (selectedTab == TAB_RIDER) previewOp else equippedOp
-    val showcasePaint = remember(selectedTab, previewPaintId, state.selectedPaintId) {
-        RashMonetizationCatalog.paintById(if (selectedTab == TAB_CUSTOM) previewPaintId else state.selectedPaintId)
-    }
-    val showcaseUnderglow = remember(selectedTab, previewUnderglowId, state.selectedUnderglowId) {
-        RashMonetizationCatalog.underglowById(if (selectedTab == TAB_CUSTOM) previewUnderglowId else state.selectedUnderglowId)
-    }
-    val showcaseFlame = remember(selectedTab, previewFlameId, state.selectedNitroFlameId) {
-        RashMonetizationCatalog.nitroFlameById(if (selectedTab == TAB_CUSTOM) previewFlameId else state.selectedNitroFlameId)
-    }
 
     val speedDeltaMph = when {
         selectedTab == TAB_BIKES && previewBike.id != equippedBike.id ->
@@ -396,8 +367,8 @@ fun RashGarageScreen(
             1f to RashVoid.copy(alpha = 0.98f)
         )
     }
-    val tabLabels = remember { listOf("FLEET", "UPGRADES", "DRIVER", "CUSTOM") }
-    val tabIcons = remember { listOf(Icons.Rounded.DirectionsCar, Icons.Rounded.Bolt, Icons.Rounded.Person, Icons.Rounded.AutoAwesome) }
+    val tabLabels = remember { listOf("FLEET", "UPGRADES", "DRIVER") }
+    val tabIcons = remember { listOf(Icons.Rounded.DirectionsCar, Icons.Rounded.Bolt, Icons.Rounded.Person) }
 
     Box(modifier = Modifier.fillMaxSize().background(RashVoid)) {
         Image(
@@ -465,13 +436,7 @@ fun RashGarageScreen(
                                 .background(RashMagenta)
                         )
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RashCrownPill(tokens = state.tokens, onClick = onOpenStore)
-                        RashCashPill(formattedCash = fmt.format(state.cash))
-                    }
+                    RashCashPill(formattedCash = fmt.format(state.cash))
                 }
 
                 if (isLandscapeSplit) {
@@ -546,12 +511,7 @@ fun RashGarageScreen(
                                         displaySpeedFn = { mph -> activeTrack.displaySpeed(mph) },
                                         calmMode = state.calmMode,
                                         useTwoRowSpecBars = true,
-                                        stageHeightOverride = if (isVeryShort) 114.dp else 136.dp,
-                                        paintSpec = showcasePaint,
-                                        underglowSpec = showcaseUnderglow,
-                                        nitroFlameSpec = showcaseFlame,
-                                        vanityPlateText = state.vanityPlateText,
-                                        revTriggerSeq = showroomRevSeq
+                                        stageHeightOverride = if (isVeryShort) 114.dp else 136.dp
                                     )
                                 }
                             }
@@ -626,27 +586,7 @@ fun RashGarageScreen(
                                         requestBuy(title, sub, cost, accent) { onUpgrade(stat) }
                                     },
                                     onPreviewOperator = { previewOperatorId = it },
-                                    onPreviewWeapon = { previewWeapon = it },
-                                    previewPaintId = previewPaintId,
-                                    previewUnderglowId = previewUnderglowId,
-                                    previewFlameId = previewFlameId,
-                                    plateDraft = plateDraft,
-                                    onPlateDraftChange = { plateDraft = it.uppercase().take(8) },
-                                    onApplyPlate = { onSetVanityPlate(plateDraft) },
-                                    onSelectPaint = { id ->
-                                        previewPaintId = id
-                                        onBuyOrEquipPaint(id)
-                                    },
-                                    onSelectUnderglow = { id ->
-                                        previewUnderglowId = id
-                                        onBuyOrEquipUnderglow(id)
-                                    },
-                                    onSelectNitroFlame = { id ->
-                                        previewFlameId = id
-                                        showroomRevSeq++
-                                        onBuyOrEquipNitroFlame(id)
-                                    },
-                                    onOpenStore = onOpenStore
+                                    onPreviewWeapon = { previewWeapon = it }
                                 )
                             }
                         }
@@ -708,12 +648,7 @@ fun RashGarageScreen(
                                 onRevClick = { onPreviewBikeEngine(showcaseBike.id) },
                                 speedUnitLabel = activeTrack.speedUnitLabel,
                                 displaySpeedFn = { mph -> activeTrack.displaySpeed(mph) },
-                                calmMode = state.calmMode,
-                                paintSpec = showcasePaint,
-                                underglowSpec = showcaseUnderglow,
-                                nitroFlameSpec = showcaseFlame,
-                                vanityPlateText = state.vanityPlateText,
-                                revTriggerSeq = showroomRevSeq
+                                calmMode = state.calmMode
                             )
                         }
                     }
@@ -777,27 +712,7 @@ fun RashGarageScreen(
                                 requestBuy(title, sub, cost, accent) { onUpgrade(stat) }
                             },
                             onPreviewOperator = { previewOperatorId = it },
-                            onPreviewWeapon = { previewWeapon = it },
-                            previewPaintId = previewPaintId,
-                            previewUnderglowId = previewUnderglowId,
-                            previewFlameId = previewFlameId,
-                            plateDraft = plateDraft,
-                            onPlateDraftChange = { plateDraft = it.uppercase().take(8) },
-                            onApplyPlate = { onSetVanityPlate(plateDraft) },
-                            onSelectPaint = { id ->
-                                previewPaintId = id
-                                onBuyOrEquipPaint(id)
-                            },
-                            onSelectUnderglow = { id ->
-                                previewUnderglowId = id
-                                onBuyOrEquipUnderglow(id)
-                            },
-                            onSelectNitroFlame = { id ->
-                                previewFlameId = id
-                                showroomRevSeq++
-                                onBuyOrEquipNitroFlame(id)
-                            },
-                            onOpenStore = onOpenStore
+                            onPreviewWeapon = { previewWeapon = it }
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                     }
@@ -1027,17 +942,7 @@ private fun GarageTabBody(
     onPreviewUpgrade: (String) -> Unit,
     onRequestUpgrade: (stat: String, title: String, subtitle: String, cost: Int, accent: Color) -> Unit,
     onPreviewOperator: (Int) -> Unit,
-    onPreviewWeapon: (RashWeapon) -> Unit,
-    previewPaintId: String = "stock",
-    previewUnderglowId: String = "none",
-    previewFlameId: String = "cyan_plasma",
-    plateDraft: String = "APEX 01",
-    onPlateDraftChange: (String) -> Unit = {},
-    onApplyPlate: () -> Unit = {},
-    onSelectPaint: (String) -> Unit = {},
-    onSelectUnderglow: (String) -> Unit = {},
-    onSelectNitroFlame: (String) -> Unit = {},
-    onOpenStore: () -> Unit = {}
+    onPreviewWeapon: (RashWeapon) -> Unit
 ) {
     when (selectedTab) {
         TAB_BIKES -> {
@@ -1404,7 +1309,7 @@ private fun GarageTabBody(
             )
         }
 
-        TAB_RIDER -> {
+        else -> {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1576,242 +1481,6 @@ private fun GarageTabBody(
                         }
                     }
                 }
-            }
-        }
-        else -> {
-            // TAB_CUSTOM: Vanity Plate + Body Paint + Neon Underglow + Nitro Flames
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("garage_custom_body"),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                    color = RashSurfaceElevated,
-                    border = BorderStroke(1.dp, RashBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "VANITY LICENSE PLATE",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                            color = RashCyan
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = plateDraft,
-                                onValueChange = onPlateDraftChange,
-                                singleLine = true,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary,
-                                    focusedBorderColor = RashCyan,
-                                    unfocusedBorderColor = RashBorder
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("garage_plate_input")
-                            )
-                            StickyPrimaryCta(
-                                text = "APPLY",
-                                onClick = onApplyPlate,
-                                tone = RashTone.NITRO,
-                                height = 48.dp,
-                                tag = "garage_plate_save",
-                                modifier = Modifier.width(88.dp)
-                            )
-                        }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(listOf("APEX 01", "TURBO 7", "NITRO X", "GHOST", "KING 99")) { preset ->
-                                Surface(
-                                    shape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp),
-                                    color = if (state.vanityPlateText == preset) RashCyan.copy(alpha = 0.22f) else RashVoid,
-                                    border = BorderStroke(1.dp, if (state.vanityPlateText == preset) RashCyan else RashBorder),
-                                    modifier = Modifier
-                                        .heightIn(min = 38.dp)
-                                        .clickable {
-                                            onPlateDraftChange(preset)
-                                        }
-                                ) {
-                                    Text(
-                                        text = preset,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily),
-                                        color = TextPrimary,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = "BODY PAINTS & FINISHES",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                    color = RashAmber
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(RashMonetizationCatalog.paints, key = { it.id }) { p ->
-                        val owned = p.id in state.ownedPaintIds
-                        val equipped = state.selectedPaintId == p.id
-                        val previewing = previewPaintId == p.id
-                        val accent = if (p.id == "stock") RashCyan else Color(p.colorLong)
-                        val priceLabel = when {
-                            equipped -> "EQUIPPED"
-                            owned -> "OWNED"
-                            p.isVipExclusive && !state.vipActive -> "VIP"
-                            p.priceTokens > 0 -> "★ ${p.priceTokens}"
-                            else -> "$${fmt.format(p.priceCash)}"
-                        }
-                        Surface(
-                            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                            color = if (equipped || previewing) RashSurfaceHighlight else RashSurfaceElevated,
-                            border = BorderStroke(if (equipped) 1.5.dp else 1.dp, if (equipped) RashGreen else accent.copy(alpha = 0.72f)),
-                            modifier = Modifier
-                                .width(134.dp)
-                                .heightIn(min = 78.dp)
-                                .clickable { onSelectPaint(p.id) }
-                                .testTag("garage_paint_${p.id}")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(9.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(accent)
-                                    )
-                                    Text(
-                                        text = p.finishType.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
-                                        color = TextSecondary
-                                    )
-                                }
-                                Text(
-                                    text = p.name,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                                    color = TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = priceLabel,
-                                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle),
-                                    color = if (equipped) RashGreen else if (p.priceTokens > 0 || p.isVipExclusive) RashGold else RashCyan
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = "NEON UNDERGLOW & NITRO FLAMES",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                    color = RashMagenta
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(RashMonetizationCatalog.underglows, key = { it.id }) { g ->
-                        val owned = g.id in state.ownedUnderglowIds
-                        val equipped = state.selectedUnderglowId == g.id
-                        val accent = if (g.intensity > 0f) Color(g.colorLong) else RashBorder
-                        Surface(
-                            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                            color = if (equipped) RashSurfaceHighlight else RashSurfaceElevated,
-                            border = BorderStroke(if (equipped) 1.5.dp else 1.dp, if (equipped) RashGreen else accent),
-                            modifier = Modifier
-                                .width(126.dp)
-                                .heightIn(min = 66.dp)
-                                .clickable { onSelectUnderglow(g.id) }
-                                .testTag("garage_glow_${g.id}")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = g.name,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
-                                    color = TextPrimary,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = when {
-                                        equipped -> "EQUIPPED"
-                                        owned -> "OWNED"
-                                        g.isVipExclusive && !state.vipActive -> "VIP"
-                                        g.priceTokens > 0 -> "★ ${g.priceTokens}"
-                                        else -> "$${fmt.format(g.priceCash)}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle),
-                                    color = if (equipped) RashGreen else RashGold
-                                )
-                            }
-                        }
-                    }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(RashMonetizationCatalog.nitroFlames, key = { it.id }) { f ->
-                        val owned = f.id in state.ownedNitroFlameIds
-                        val equipped = state.selectedNitroFlameId == f.id
-                        val accent = Color(f.outerColorLong)
-                        Surface(
-                            shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-                            color = if (equipped) RashSurfaceHighlight else RashSurfaceElevated,
-                            border = BorderStroke(if (equipped) 1.5.dp else 1.dp, if (equipped) RashGreen else accent),
-                            modifier = Modifier
-                                .width(126.dp)
-                                .heightIn(min = 66.dp)
-                                .clickable { onSelectNitroFlame(f.id) }
-                                .testTag("garage_flame_${f.id}")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Text(
-                                    text = f.name,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
-                                    color = accent,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = when {
-                                        equipped -> "EQUIPPED"
-                                        owned -> "OWNED"
-                                        f.priceTokens > 0 -> "★ ${f.priceTokens}"
-                                        else -> "$${fmt.format(f.priceCash)}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle),
-                                    color = if (equipped) RashGreen else RashGold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                StickyPrimaryCta(
-                    text = "OPEN STORE FOR BUNDLES & CROWNS",
-                    leadingIcon = Icons.Rounded.Stars,
-                    onClick = onOpenStore,
-                    tone = RashTone.EMBER,
-                    height = 48.dp,
-                    tag = "garage_custom_store_cta",
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }
