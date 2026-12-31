@@ -10,10 +10,10 @@ val RashSurface = Color(0xFF111317)
 val RashSurfaceElevated = Color(0xFF181B21)
 val RashSurfaceHighlight = Color(0xFF22262F)
 val RashSurfaceHighest = Color(0xFF2C313C)
-val RashSurfaceGlass = Color(0xDC0C0E12)
-val RashBorder = Color(0x2BFFFFFF)
-val RashBorderSubtle = Color(0x16FFFFFF)
-val RashBorderBright = Color(0x52FFFFFF)
+val RashSurfaceGlass = Color(0xF00B0E14)
+val RashBorder = Color(0x3DFFFFFF)
+val RashBorderSubtle = Color(0x24FFFFFF)
+val RashBorderBright = Color(0x66FFFFFF)
 
 // Signature Racing Volt — crisp, high-contrast (~15:1 with RashInk) without garish neon lime
 val RashMagenta = Color(0xFFE3F24A)
@@ -59,10 +59,10 @@ val RashDisabledSurface = Color(0xFF14161B)
 val RashDisabledInk = Color(0xFF636976)
 
 // High-Contrast Alabaster Ink
-val TextPrimary = Color(0xFFF5F6F8)
-val TextSecondary = Color(0xFFC2C6CE)
-val TextMuted = Color(0xFF838996)
-val TextDisabled = Color(0xFF4E535E)
+val TextPrimary = Color(0xFFF7F9FC)
+val TextSecondary = Color(0xFFCED4DF)
+val TextMuted = Color(0xFFA3ACBC)
+val TextDisabled = Color(0xFF636A78)
 
 // Legacy aliases kept for backwards compatibility
 val TableVoid = RashVoid

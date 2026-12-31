@@ -24,10 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AttachMoney
@@ -200,19 +198,18 @@ fun RashProfileScreen(
                 }
 
                 if (isLandscapeSplit) {
-                    // Two-Column Landscape Layout: Identity + Loadout Left | 2x3 Career Bento Grid Right
+                    // Two-Column Zero-Scroll Landscape Layout: Identity + 2x2 Combat Grid Left | 2x3 Career Bento Right
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(
                             modifier = Modifier
-                                .weight(0.88f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState()),
+                                .weight(0.86f)
+                                .fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             RiderIdentityCard(
@@ -221,8 +218,8 @@ fun RashProfileScreen(
                                 totalRaces = profile.totalRaces,
                                 accentColor = operator.accentColor,
                                 bikeName = bike.name,
-                                weaponName = state.equippedWeapon.displayName,
                                 trackName = track.name,
+                                compact = isShort,
                                 onEditClick = { showRenameDialog = true }
                             )
 
@@ -230,18 +227,30 @@ fun RashProfileScreen(
                                 shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
                                 color = RashSurfaceGlass,
                                 border = BorderStroke(1.dp, RashBorder),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        .fillMaxSize()
+                                        .padding(if (isShort) 8.dp else 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (isShort) 6.dp else 8.dp)
                                 ) {
-                                    MicroStatTag("POD", "${profile.totalPodiums}", RashGold, Modifier.weight(1f))
-                                    MicroStatTag("HITS", "${profile.totalHitsLanded}", RashAmber, Modifier.weight(1f))
-                                    MicroStatTag("BUST", "${profile.totalArrests}", RashCrimsonSoft, Modifier.weight(1f))
-                                    MicroStatTag("WRK", "${profile.totalWrecks}", RashCrimsonSoft, Modifier.weight(1f))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(if (isShort) 6.dp else 8.dp)
+                                    ) {
+                                        MicroStatTile("PODIUMS", "${profile.totalPodiums}", RashGold, Modifier.weight(1f).fillMaxHeight())
+                                        MicroStatTile("HITS", "${profile.totalHitsLanded}", RashAmber, Modifier.weight(1f).fillMaxHeight())
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(if (isShort) 6.dp else 8.dp)
+                                    ) {
+                                        MicroStatTile("BUSTED", "${profile.totalArrests}", RashCrimsonSoft, Modifier.weight(1f).fillMaxHeight())
+                                        MicroStatTile("WRECKS", "${profile.totalWrecks}", RashCrimsonSoft, Modifier.weight(1f).fillMaxHeight())
+                                    }
                                 }
                             }
                         }
@@ -253,18 +262,17 @@ fun RashProfileScreen(
                             unlockedTracksCount = unlockedTracksCount,
                             compact = isShort,
                             includeMicroRow = false,
+                            fillHeight = true,
                             modifier = Modifier
-                                .weight(1.12f)
+                                .weight(1.14f)
                                 .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
                         )
                     }
                 } else {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
+                            .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         RiderIdentityCard(
@@ -273,8 +281,8 @@ fun RashProfileScreen(
                             totalRaces = profile.totalRaces,
                             accentColor = operator.accentColor,
                             bikeName = bike.name,
-                            weaponName = state.equippedWeapon.displayName,
                             trackName = track.name,
+                            compact = isShort,
                             onEditClick = { showRenameDialog = true }
                         )
 
@@ -285,7 +293,10 @@ fun RashProfileScreen(
                             unlockedTracksCount = unlockedTracksCount,
                             compact = isShort,
                             includeMicroRow = true,
-                            modifier = Modifier.fillMaxWidth()
+                            fillHeight = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
                         )
                     }
                 }
@@ -356,8 +367,8 @@ private fun RiderIdentityCard(
     totalRaces: Int,
     accentColor: Color,
     bikeName: String,
-    weaponName: String,
     trackName: String,
+    compact: Boolean = false,
     onEditClick: () -> Unit
 ) {
     Surface(
@@ -380,8 +391,8 @@ private fun RiderIdentityCard(
                         )
                     )
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -463,7 +474,7 @@ private fun RiderIdentityCard(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "$bikeName • $weaponName • $trackName",
+                    text = "$bikeName • $trackName",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = TextSecondary,
                     maxLines = 1,
@@ -482,6 +493,7 @@ private fun CareerBentoGrid(
     unlockedTracksCount: Int,
     compact: Boolean,
     includeMicroRow: Boolean,
+    fillHeight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val profile = state.riderProfile
@@ -492,11 +504,12 @@ private fun CareerBentoGrid(
         modifier = modifier.testTag("career_stats_grid")
     ) {
         Column(
-            modifier = Modifier.padding(if (compact) 9.dp else 11.dp),
+            modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .padding(if (compact) 9.dp else 11.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 BentoStatTile(
@@ -505,7 +518,7 @@ private fun CareerBentoGrid(
                     value = "${profile.totalWins}",
                     accent = RashGreen,
                     compact = compact,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)
                 )
                 BentoStatTile(
                     icon = Icons.Rounded.Whatshot,
@@ -513,7 +526,7 @@ private fun CareerBentoGrid(
                     value = "${state.totalTakedowns}",
                     accent = RashAmber,
                     compact = compact,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)
                 )
                 BentoStatTile(
                     icon = Icons.Rounded.Speed,
@@ -521,11 +534,11 @@ private fun CareerBentoGrid(
                     value = trackSpeed,
                     accent = RashCyan,
                     compact = compact,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (fillHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 BentoStatTile(
@@ -534,7 +547,7 @@ private fun CareerBentoGrid(
                     value = compactCashLabel(profile.totalCashEarnedCareer),
                     accent = RashGold,
                     compact = compact,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)
                 )
                 BentoStatTile(
                     icon = Icons.Rounded.FlashOn,
@@ -542,7 +555,7 @@ private fun CareerBentoGrid(
                     value = "${state.winStreak}",
                     accent = RashAmber,
                     compact = compact,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)
                 )
                 BentoStatTile(
                     icon = Icons.Rounded.Flag,
@@ -550,7 +563,7 @@ private fun CareerBentoGrid(
                     value = "$unlockedTracksCount/${RashCatalog.tracks.size}",
                     accent = RashCyanSoft,
                     compact = compact,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (fillHeight) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)
                 )
             }
 
@@ -581,27 +594,27 @@ private fun BentoStatTile(
     Surface(
         shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
         color = RashSurfaceElevated,
-        border = BorderStroke(0.9.dp, RashBorder),
+        border = BorderStroke(0.9.dp, accent.copy(alpha = 0.28f)),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(
-                horizontal = 8.dp,
-                vertical = if (compact) 8.dp else 10.dp
-            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = if (compact) 6.dp else 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(if (compact) 16.dp else 20.dp)
             )
+            Spacer(Modifier.height(if (compact) 3.dp else 5.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleMedium.merge(NumericTextStyle).copy(
-                    fontSize = 17.sp,
+                    fontSize = if (compact) 19.sp else 22.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 color = TextPrimary,
@@ -612,9 +625,52 @@ private fun BentoStatTile(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 9.5.sp,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.8.sp
                 ),
                 color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun MicroStatTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp),
+        color = RashSurfaceElevated,
+        border = BorderStroke(0.9.dp, RashBorder),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.merge(NumericTextStyle).copy(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = accent,
+                maxLines = 1
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.5.sp
+                ),
+                color = TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -639,8 +695,8 @@ private fun MicroStatTag(
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-            color = TextMuted,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+            color = TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

@@ -134,7 +134,8 @@ fun RashRaceScreen(
     onToggleSignal: (SignalDirection) -> Unit = {},
     onSetGas: (Boolean) -> Unit = {},
     onToggleMute: () -> Unit = {},
-    renderStateProvider: (() -> RashUiState)? = null
+    renderStateProvider: (() -> RashUiState)? = null,
+    directorCutAngleProvider: (() -> com.satishkumardhule.apexrash.rash.DirectorCutAngle?)? = null
 ) {
     BackHandler(onBack = onTogglePause)
     val curTrack = remember(state.selectedTrackIndex) { RashCatalog.trackByIndex(state.selectedTrackIndex) }
@@ -165,7 +166,8 @@ fun RashRaceScreen(
             onSteerDirect = onSteerDrag,
             onSteerRelease = onSteerRelease,
             modifier = Modifier.fillMaxSize(),
-            renderStateProvider = renderStateProvider
+            renderStateProvider = renderStateProvider,
+            directorCutAngleProvider = directorCutAngleProvider
         )
 
         // Cinema Post-Pass: Subtle optical lens vignette pulling focus to hero car & vanishing point
@@ -593,7 +595,7 @@ fun RashRaceScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .padding(top = 92.dp)
+                .padding(top = 82.dp)
         ) {
             val title = state.eventBanner ?: return@AnimatedVisibility
             val sub = state.eventBannerSub
@@ -642,7 +644,7 @@ fun RashRaceScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    .padding(top = 136.dp),
+                    .padding(top = 122.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {

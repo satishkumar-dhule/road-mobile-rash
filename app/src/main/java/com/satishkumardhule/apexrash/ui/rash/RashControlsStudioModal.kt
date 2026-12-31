@@ -17,9 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -117,7 +115,6 @@ fun RashControlsStudioModal(
     var previewJoyX by remember { mutableFloatStateOf(0f) }
     var previewJoyY by remember { mutableFloatStateOf(0f) }
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = SETUP, 1 = TUNING
-    val scrollState = rememberScrollState()
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isWide = maxWidth >= 560.dp
@@ -513,43 +510,53 @@ fun RashControlsStudioModal(
                     )
                 }
             } else {
-                // TUNING TAB: 4 crisp inline slider rows + Y offset steppers
-                CompactSliderRow(
-                    icon = Icons.Rounded.Speed,
-                    label = "SENS",
-                    valueText = "${(cfg.steerSensitivity * 100f).toInt()}%",
-                    value = ((cfg.steerSensitivity - 0.60f) / 1.05f).coerceIn(0f, 1f),
-                    accent = RashGold,
-                    onFractionChange = { f -> onSensitivityChange(0.60f + f * 1.05f) },
-                    tag = "ctrl_sensitivity_slider"
-                )
-                CompactSliderRow(
-                    icon = Icons.Rounded.MyLocation,
-                    label = "DEAD",
-                    valueText = "${(cfg.steerDeadzone * 100f).toInt()}%",
-                    value = (cfg.steerDeadzone / 0.22f).coerceIn(0f, 1f),
-                    accent = RashCyan,
-                    onFractionChange = { f -> onDeadzoneChange(f * 0.22f) },
-                    tag = "ctrl_deadzone_slider"
-                )
-                CompactSliderRow(
-                    icon = Icons.Rounded.AspectRatio,
-                    label = "SIZE",
-                    valueText = "${(cfg.controlScale * 100f).toInt()}%",
-                    value = ((cfg.controlScale - 0.80f) / 0.45f).coerceIn(0f, 1f),
-                    accent = RashEmberSoft,
-                    onFractionChange = { f -> onScaleChange(0.80f + f * 0.45f) },
-                    tag = "ctrl_scale_slider"
-                )
-                CompactSliderRow(
-                    icon = Icons.Rounded.Visibility,
-                    label = "ALPHA",
-                    valueText = "${(cfg.hudOpacity * 100f).toInt()}%",
-                    value = ((cfg.hudOpacity - 0.45f) / 0.55f).coerceIn(0f, 1f),
-                    accent = RashGreen,
-                    onFractionChange = { f -> onOpacityChange(0.45f + f * 0.55f) },
-                    tag = "ctrl_opacity_slider"
-                )
+                // TUNING TAB: compact 2x2 slider grid + Y offset steppers (zero-scroll on 320dp landscape!)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CompactGridSliderTile(
+                        label = "SENS",
+                        valueText = "${(cfg.steerSensitivity * 100f).toInt()}%",
+                        value = ((cfg.steerSensitivity - 0.60f) / 1.05f).coerceIn(0f, 1f),
+                        accent = RashGold,
+                        onFractionChange = { f -> onSensitivityChange(0.60f + f * 1.05f) },
+                        tag = "ctrl_sensitivity_slider",
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactGridSliderTile(
+                        label = "DEAD",
+                        valueText = "${(cfg.steerDeadzone * 100f).toInt()}%",
+                        value = (cfg.steerDeadzone / 0.22f).coerceIn(0f, 1f),
+                        accent = RashCyan,
+                        onFractionChange = { f -> onDeadzoneChange(f * 0.22f) },
+                        tag = "ctrl_deadzone_slider",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CompactGridSliderTile(
+                        label = "SIZE",
+                        valueText = "${(cfg.controlScale * 100f).toInt()}%",
+                        value = ((cfg.controlScale - 0.80f) / 0.45f).coerceIn(0f, 1f),
+                        accent = RashEmberSoft,
+                        onFractionChange = { f -> onScaleChange(0.80f + f * 0.45f) },
+                        tag = "ctrl_scale_slider",
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactGridSliderTile(
+                        label = "ALPHA",
+                        valueText = "${(cfg.hudOpacity * 100f).toInt()}%",
+                        value = ((cfg.hudOpacity - 0.45f) / 0.55f).coerceIn(0f, 1f),
+                        accent = RashGreen,
+                        onFractionChange = { f -> onOpacityChange(0.45f + f * 0.55f) },
+                        tag = "ctrl_opacity_slider",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -577,9 +584,8 @@ fun RashControlsStudioModal(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = maxHeight.coerceAtMost(460.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 headerRow()
                 HorizontalDivider(color = RashCyan.copy(alpha = 0.22f))
@@ -621,11 +627,8 @@ fun RashControlsStudioModal(
                     ) {
                         tabsBar()
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f, fill = false)
-                                .verticalScroll(scrollState),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             tabBodyContent()
                         }
@@ -661,10 +664,8 @@ fun RashControlsStudioModal(
                 steerModeSelector()
                 tabsBar()
                 Column(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .verticalScroll(scrollState),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     tabBodyContent()
                 }
@@ -722,7 +723,7 @@ private fun ControlLayoutPreviewSandbox(
                     } else {
                         "PREVIEW • ${cfg.handedness.label}"
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.5.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.5.sp),
                     color = RashGold,
                     maxLines = 1,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
@@ -792,7 +793,7 @@ private fun ControlLayoutPreviewSandbox(
                                     .height((26f * cfg.controlScale.coerceIn(0.85f, 1.12f)).dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 7.5.sp), color = col)
+                                    Text(lbl, style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.sp), color = col)
                                 }
                             }
                         }
@@ -805,7 +806,7 @@ private fun ControlLayoutPreviewSandbox(
                             .height((22f * cfg.controlScale.coerceIn(0.85f, 1.12f)).dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("NITRO", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 7.5.sp), color = RashNitroInk)
+                            Text("NITRO", style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 9.sp), color = RashNitroInk)
                         }
                     }
                 }
@@ -912,7 +913,7 @@ private fun CompactSliderRow(
             colors = SliderDefaults.colors(
                 thumbColor = accent,
                 activeTrackColor = accent,
-                inactiveTrackColor = RashBorder
+                inactiveTrackColor = Color(0xFF2B3444)
             ),
             modifier = Modifier
                 .weight(1f)
@@ -925,6 +926,66 @@ private fun CompactSliderRow(
             maxLines = 1,
             modifier = Modifier.width(34.dp)
         )
+    }
+}
+
+@Composable
+private fun CompactGridSliderTile(
+    label: String,
+    valueText: String,
+    value: Float,
+    accent: Color,
+    onFractionChange: (Float) -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp),
+        color = RashSurfaceElevated,
+        border = BorderStroke(1.dp, RashBorder),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.5.sp
+                ),
+                color = TextSecondary,
+                maxLines = 1
+            )
+            Slider(
+                value = value.coerceIn(0f, 1f),
+                onValueChange = onFractionChange,
+                colors = SliderDefaults.colors(
+                    thumbColor = accent,
+                    activeTrackColor = accent,
+                    inactiveTrackColor = Color(0xFF2B3444)
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .testTag(tag)
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 9.sp
+                ),
+                color = accent,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -959,7 +1020,7 @@ private fun VerticalReachStepper(
                 Icon(Icons.Rounded.Remove, contentDescription = "Lower $label", tint = TextPrimary, modifier = Modifier.size(17.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.5.sp), color = TextMuted, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.4.sp), color = TextSecondary, maxLines = 1)
                 Text(
                     text = String.format(Locale.US, "%+.0fdp", -offsetDp),
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 10.sp),

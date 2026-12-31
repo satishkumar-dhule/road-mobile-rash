@@ -29,14 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -116,6 +112,7 @@ fun RashTracksScreen(
     var activeRegion by remember { mutableStateOf("ALL") }
     var previewIndex by remember(state.selectedTrackIndex) { mutableIntStateOf(state.selectedTrackIndex) }
     var lockedHintIndex by remember { mutableIntStateOf(-1) }
+    var listPage by remember(activeRegion) { mutableIntStateOf(0) }
 
     val filteredTracks = remember(activeRegion) {
         if (activeRegion == "ALL") RashCatalog.tracks
@@ -168,12 +165,29 @@ fun RashTracksScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    RashPillIconButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(id = R.string.cd_back),
-                        onClick = onBack,
-                        tag = "tracks_back_button"
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        RashPillIconButton(
+                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(id = R.string.cd_back),
+                            onClick = onBack,
+                            tag = "tracks_back_button"
+                        )
+                        if (!isNarrowHeader) {
+                            Text(
+                                text = "TRACKS",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 14.sp,
+                                    letterSpacing = 1.6.sp
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -415,21 +429,22 @@ fun RashTracksScreen(
 
                                     Column(
                                         modifier = Modifier
-                                            .weight(0.92f)
-                                            .fillMaxHeight()
-                                            .verticalScroll(rememberScrollState()),
-                                        verticalArrangement = Arrangement.SpaceBetween
+                                            .weight(0.94f)
+                                            .fillMaxHeight(),
+                                        verticalArrangement = Arrangement.Center
                                     ) {
                                         AnimatedContent(
                                             targetState = previewTrack,
-                                            label = "dossierTransitionLandscape"
+                                            label = "dossierTransitionLandscape",
+                                            modifier = Modifier.fillMaxSize()
                                         ) { t ->
-                                            val rec = state.trackRecords[t.index] ?: TrackRecord(unlocked = t.index == 0)
+                                            val rec = state.trackRecords[t.index] ?: TrackRecord(unlocked = true)
                                             val curPos = filteredTracks.indexOfFirst { it.index == t.index }.coerceAtLeast(0)
                                             SelectedTrackDossier(
                                                 track = t,
                                                 record = rec,
-                                                compact = boxMaxHeight < 320.dp,
+                                                compact = boxMaxHeight < 290.dp,
+                                                fillHeight = true,
                                                 onPrev = if (filteredTracks.size > 1) {
                                                     {
                                                         val prevPos = if (curPos == 0) filteredTracks.lastIndex else curPos - 1
@@ -450,9 +465,7 @@ fun RashTracksScreen(
                             } else {
                                 // PORTRAIT STACKED LAYOUT
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .let { if (isVeryShort) it.verticalScroll(rememberScrollState()) else it },
+                                    modifier = Modifier.fillMaxSize(),
                                     verticalArrangement = Arrangement.spacedBy(if (isShort) 6.dp else 8.dp)
                                 ) {
                                     RashWorldMapPanel(
@@ -464,10 +477,7 @@ fun RashTracksScreen(
                                         onPreviewTrack = { idx -> previewIndex = idx },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .then(
-                                                if (isVeryShort) Modifier.height(160.dp)
-                                                else Modifier.weight(1f).heightIn(min = 180.dp)
-                                            )
+                                            .weight(1f)
                                     )
 
                                     if (!isCompactLayout) {
@@ -483,12 +493,12 @@ fun RashTracksScreen(
                                         targetState = previewTrack,
                                         label = "dossierTransition"
                                     ) { t ->
-                                        val rec = state.trackRecords[t.index] ?: TrackRecord(unlocked = t.index == 0)
+                                        val rec = state.trackRecords[t.index] ?: TrackRecord(unlocked = true)
                                         val curPos = filteredTracks.indexOfFirst { it.index == t.index }.coerceAtLeast(0)
                                         SelectedTrackDossier(
                                             track = t,
                                             record = rec,
-                                            compact = isShort,
+                                            compact = isShort || isVeryShort,
                                             onPrev = if (filteredTracks.size > 1) {
                                                 {
                                                     val prevPos = if (curPos == 0) filteredTracks.lastIndex else curPos - 1
@@ -508,43 +518,109 @@ fun RashTracksScreen(
                             }
                         }
                     } else {
-                        // LIST VIEW: Adaptive 2-column grid in landscape, crisp 1-column in portrait
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            if (lockedHintIndex >= 0) {
-                                EmotionBannerPill(
-                                    text = "Top 3 Prev (#$lockedHintIndex)",
-                                    icon = Icons.Rounded.Lock,
-                                    tone = RashTone.GOLD,
-                                    trailingText = "TAP",
-                                    onClick = { lockedHintIndex = -1 },
+                        // ZERO-SCROLL PAGINATED LIST VIEW
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = hPad, vertical = 4.dp)
+                        ) {
+                            val cols = if (maxWidth >= 660.dp) 3 else 2
+                            val rows = if (maxHeight >= 285.dp) 3 else 2
+                            val perPage = cols * rows
+                            val totalPages = ((filteredTracks.size + perPage - 1) / perPage).coerceAtLeast(1)
+                            val safePage = listPage.coerceIn(0, totalPages - 1)
+                            val pageTracks = filteredTracks.drop(safePage * perPage).take(perPage)
+
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (lockedHintIndex >= 0) {
+                                    EmotionBannerPill(
+                                        text = "Top 3 Prev (#$lockedHintIndex)",
+                                        icon = Icons.Rounded.Lock,
+                                        tone = RashTone.GOLD,
+                                        trailingText = "TAP",
+                                        onClick = { lockedHintIndex = -1 },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = hPad, vertical = 4.dp)
-                                )
-                            }
-                            LazyVerticalGrid(
-                                columns = if (isLandscapeSplit) GridCells.Adaptive(minSize = 310.dp) else GridCells.Fixed(1),
-                                contentPadding = PaddingValues(horizontal = hPad, vertical = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(filteredTracks, key = { it.index }) { track ->
-                                    val record = state.trackRecords[track.index] ?: TrackRecord(unlocked = track.index == 0)
-                                    TrackCard(
-                                        track = track,
-                                        record = record,
-                                        isSelected = state.selectedTrackIndex == track.index,
-                                        showLockHint = lockedHintIndex == track.index,
-                                        onClick = {
-                                            if (record.unlocked) {
-                                                lockedHintIndex = -1
-                                                onSelectTrack(track.index)
-                                            } else {
-                                                lockedHintIndex = track.index
+                                        .weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    pageTracks.chunked(cols).forEach { rowItems ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .weight(1f),
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            rowItems.forEach { track ->
+                                                val record = state.trackRecords[track.index] ?: TrackRecord(unlocked = true)
+                                                Box(modifier = Modifier.weight(1f)) {
+                                                    TrackCard(
+                                                        track = track,
+                                                        record = record,
+                                                        isSelected = state.selectedTrackIndex == track.index,
+                                                        showLockHint = lockedHintIndex == track.index,
+                                                        onClick = {
+                                                            if (record.unlocked) {
+                                                                lockedHintIndex = -1
+                                                                onSelectTrack(track.index)
+                                                            } else {
+                                                                lockedHintIndex = track.index
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            repeat(cols - rowItems.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
                                             }
                                         }
-                                    )
+                                    }
+                                }
+
+                                if (totalPages > 1) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        RashPillIconButton(
+                                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                                            contentDescription = "Previous tracks page",
+                                            onClick = { listPage = if (safePage == 0) totalPages - 1 else safePage - 1 },
+                                            bgColor = RashSurfaceElevated,
+                                            borderColor = RashBorder,
+                                            iconSize = 18.dp,
+                                            tag = "tracks_page_prev"
+                                        )
+                                        Text(
+                                            text = "PAGE ${safePage + 1} / $totalPages  •  ${filteredTracks.size} CIRCUITS",
+                                            style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                                                fontFamily = DisplayFontFamily,
+                                                fontSize = 11.5.sp,
+                                                letterSpacing = 1.sp
+                                            ),
+                                            color = TextSecondary,
+                                            modifier = Modifier.padding(horizontal = 16.dp)
+                                        )
+                                        RashPillIconButton(
+                                            icon = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = "Next tracks page",
+                                            onClick = { listPage = (safePage + 1) % totalPages },
+                                            bgColor = RashSurfaceElevated,
+                                            borderColor = RashBorder,
+                                            iconSize = 18.dp,
+                                            tag = "tracks_page_next"
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -567,7 +643,7 @@ private fun TrackChipRail(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(filteredTracks, key = { it.index }) { t ->
-            val rec = trackRecords[t.index] ?: TrackRecord(unlocked = t.index == 0)
+            val rec = trackRecords[t.index] ?: TrackRecord(unlocked = true)
             val sel = t.index == previewIndex
             val iso = remember(t.country) { trackCountryCode(t.country) }
             Surface(
@@ -629,6 +705,7 @@ private fun SelectedTrackDossier(
     track: RashTrack,
     record: TrackRecord,
     compact: Boolean,
+    fillHeight: Boolean = false,
     onPrev: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
     onRace: () -> Unit
@@ -648,9 +725,14 @@ private fun SelectedTrackDossier(
         border = BorderStroke(1.dp, RashBorder),
         modifier = Modifier
             .fillMaxWidth()
+            .let { if (fillHeight) it.fillMaxHeight() else it }
             .testTag("track_card_${track.index + 1}")
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .let { if (fillHeight) it.fillMaxHeight() else it.height(IntrinsicSize.Min) }
+        ) {
             Image(
                 painter = painterResource(id = skyRes),
                 contentDescription = null,
@@ -680,8 +762,9 @@ private fun SelectedTrackDossier(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 13.dp, end = 11.dp, top = if (compact) 8.dp else 10.dp, bottom = if (compact) 8.dp else 10.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                    .let { if (fillHeight) it.fillMaxHeight() else it }
+                    .padding(start = 13.dp, end = 11.dp, top = if (compact) 7.dp else 9.dp, bottom = if (compact) 7.dp else 9.dp),
+                verticalArrangement = if (fillHeight) Arrangement.SpaceBetween else Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -748,7 +831,18 @@ private fun SelectedTrackDossier(
                     HeatFlameRow(tier = track.difficultyTier, iconSize = 12)
                 }
 
+                if (!compact && track.subtitle.isNotBlank()) {
+                    Text(
+                        text = track.subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
                 if (!compact) {
+                    val archetype = remember(track.index) { com.satishkumardhule.apexrash.rash.TerrainArchetype.forTrack(track) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -756,6 +850,11 @@ private fun SelectedTrackDossier(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        VisualMetaChip(
+                            icon = Icons.Rounded.Speed,
+                            label = archetype.shortBadge,
+                            color = track.accent
+                        )
                         KeepSideBadge(isLeftHandTraffic = track.isLeftHandTraffic, compact = false)
                         VisualMetaChip(
                             icon = weatherMeta.icon,
@@ -769,7 +868,7 @@ private fun SelectedTrackDossier(
                         )
                         VisualMetaChip(
                             icon = Icons.Rounded.Speed,
-                            label = "$distLabel • ${track.speedUnitLabel}",
+                            label = "$distLabel • ${track.rivalCount} RIVALS",
                             color = TextSecondary
                         )
                     }
@@ -843,24 +942,24 @@ private fun SelectedTrackDossier(
                     }
                 }
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Surface(
                             shape = CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp),
                             color = RashGoldSurface,
-                            border = BorderStroke(1.dp, RashGold.copy(alpha = 0.55f))
+                            border = BorderStroke(1.dp, RashGold.copy(alpha = 0.60f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.EmojiEvents,
@@ -876,6 +975,8 @@ private fun SelectedTrackDossier(
                                 )
                             }
                         }
+
+                        Spacer(Modifier.width(8.dp))
 
                         when {
                             record.bestPlace > 0 -> {
@@ -902,9 +1003,11 @@ private fun SelectedTrackDossier(
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
-                                        text = "Top 3 Prev",
+                                        text = "TOP 3 PREV TO UNLOCK",
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.4.sp
                                         ),
                                         color = RashGold,
                                         maxLines = 1,
@@ -914,9 +1017,12 @@ private fun SelectedTrackDossier(
                             }
                             else -> {
                                 Text(
-                                    text = "${track.rivalCount} RIVALS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextMuted,
+                                    text = "${track.rivalCount} RIVALS • READY",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = RashGreen,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -924,11 +1030,10 @@ private fun SelectedTrackDossier(
                         }
                     }
 
-                    Spacer(Modifier.width(8.dp))
-
                     if (onPrev != null && onNext != null) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RashPillIconButton(
@@ -941,15 +1046,16 @@ private fun SelectedTrackDossier(
                                 tag = "map_prev_track"
                             )
                             StickyPrimaryCta(
-                                text = if (!record.unlocked) "LOCK" else "RACE",
+                                text = if (!record.unlocked) "LOCKED" else "RACE",
                                 onClick = onRace,
                                 tone = if (!record.unlocked) RashTone.NEUTRAL else RashTone.EMBER,
                                 enabled = record.unlocked,
                                 leadingIcon = if (record.unlocked) Icons.Rounded.PlayArrow else Icons.Rounded.Lock,
                                 height = 48.dp,
+                                fontSizeSp = 15f,
                                 tag = "map_race_button",
                                 pulseSheen = record.unlocked,
-                                modifier = Modifier.widthIn(min = 96.dp)
+                                modifier = Modifier.weight(1f)
                             )
                             RashPillIconButton(
                                 icon = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -969,9 +1075,10 @@ private fun SelectedTrackDossier(
                             enabled = record.unlocked,
                             leadingIcon = if (record.unlocked) Icons.Rounded.PlayArrow else Icons.Rounded.Lock,
                             height = 48.dp,
+                            fontSizeSp = 15f,
                             tag = "map_race_button",
                             pulseSheen = record.unlocked,
-                            modifier = Modifier.widthIn(min = if (compact) 104.dp else 122.dp)
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -995,8 +1102,8 @@ private fun TrackMiniCircuitPreview(
     val loopPath = remember { Path() }
     Surface(
         shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
-        color = Color(0xCC060C16),
-        border = BorderStroke(1.dp, track.accent.copy(alpha = 0.45f)),
+        color = Color(0xEA060C16),
+        border = BorderStroke(1.dp, track.accent.copy(alpha = 0.58f)),
         modifier = modifier
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1040,10 +1147,10 @@ private fun TrackMiniCircuitPreview(
                 text = "LOOP",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = DisplayFontFamily,
-                    fontSize = 8.sp,
-                    letterSpacing = 0.8.sp
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.6.sp
                 ),
-                color = TextMuted,
+                color = TextSecondary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(horizontal = 4.dp, vertical = 1.dp)

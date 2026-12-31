@@ -188,15 +188,10 @@ internal class RashPrefsRepository(private val prefs: SharedPreferences) {
 
     fun loadTrackRecords(): Map<Int, TrackRecord> {
         val map = mutableMapOf<Int, TrackRecord>()
-        val unlockedOpeners = mutableSetOf<String>()
         for (i in RashCatalog.tracks.indices) {
-            val tr = RashCatalog.tracks[i]
             val bestPlace = prefs.getInt("tr_place_$i", 0)
             val bestTime = prefs.getFloat("tr_time_$i", 0f)
-            val prevPlace = prefs.getInt("tr_place_${i - 1}", 0)
-            val isRegionOpener = unlockedOpeners.add(tr.worldRegion)
-            val unlocked = i == 0 || isRegionOpener || (prevPlace in 1..3) || bestPlace > 0
-            map[i] = TrackRecord(bestPlace = bestPlace, bestTimeSec = bestTime, unlocked = unlocked)
+            map[i] = TrackRecord(bestPlace = bestPlace, bestTimeSec = bestTime, unlocked = true)
         }
         return map
     }

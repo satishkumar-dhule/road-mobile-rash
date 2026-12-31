@@ -26,24 +26,26 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PanTool
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TireRepair
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Whatshot
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -320,40 +322,6 @@ fun RashGarageScreen(
                         )
                     }
                 }
-                previewWeapon != state.equippedWeapon -> {
-                    if (previewWeapon in state.ownedWeapons) {
-                        StickyGarageAction(
-                            label = "EQUIP ${previewWeapon.displayName}",
-                            tone = RashTone.NITRO,
-                            icon = Icons.Rounded.Check,
-                            enabled = true,
-                            onClick = { onSelectOrBuyWeapon(previewWeapon) }
-                        )
-                    } else if (state.cash >= previewWeapon.price) {
-                        StickyGarageAction(
-                            label = "BUY $${fmt.format(previewWeapon.price)}",
-                            tone = RashTone.EMERALD,
-                            icon = Icons.Rounded.Check,
-                            enabled = true,
-                            onClick = {
-                                requestBuy(
-                                    title = previewWeapon.displayName,
-                                    subtitle = "DMG ${previewWeapon.damage} • ${(previewWeapon.reach * 100).toInt()}% RCH",
-                                    price = previewWeapon.price,
-                                    accent = previewWeapon.accent
-                                ) { onSelectOrBuyWeapon(previewWeapon) }
-                            }
-                        )
-                    } else {
-                        StickyGarageAction(
-                            label = "-$${fmt.format(previewWeapon.price - state.cash)}",
-                            tone = RashTone.NEUTRAL,
-                            icon = Icons.Rounded.Lock,
-                            enabled = false,
-                            onClick = {}
-                        )
-                    }
-                }
                 else -> null
             }
         }
@@ -484,7 +452,9 @@ fun RashGarageScreen(
                                         weapon = if (selectedTab == TAB_RIDER) previewWeapon else state.equippedWeapon,
                                         armorBonus = showcaseOp.armorBonus + state.armorLevel * 22,
                                         speedBonus = showcaseOp.speedBonusMph + state.engineLevel * 8.5f,
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f),
                                         accelBonus = state.engineLevel * 6.5f,
                                         gripBonus = state.tiresLevel * 0.085f,
                                         handlingBonus = state.handlingLevel * 0.09f + state.engineLevel * 0.01f,
@@ -497,7 +467,7 @@ fun RashGarageScreen(
                                         brakesDelta = brakesDelta,
                                         armorDelta = armorDelta,
                                         nitroDelta = nitroDelta,
-                                        isCompact = false,
+                                        isCompact = isVeryShort,
                                         isNarrow = false,
                                         showOperatorTag = selectedTab != TAB_RIDER,
                                         onOperatorClick = {
@@ -511,7 +481,7 @@ fun RashGarageScreen(
                                         displaySpeedFn = { mph -> activeTrack.displaySpeed(mph) },
                                         calmMode = state.calmMode,
                                         useTwoRowSpecBars = true,
-                                        stageHeightOverride = if (isVeryShort) 114.dp else 136.dp
+                                        stageUsesWeight = true
                                     )
                                 }
                             }
@@ -526,12 +496,12 @@ fun RashGarageScreen(
                             )
                         }
 
-                        // Right Pane: Segmented Tabs + Spacious Configurator Body
+                        // Right Pane: Segmented Tabs + Zero-Scroll Configurator Body
                         Column(
                             modifier = Modifier
                                 .weight(1.10f)
                                 .fillMaxHeight(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (isVeryShort) 5.dp else 7.dp)
                         ) {
                             CompactSegmentedTabs(
                                 tabs = tabLabels,
@@ -550,45 +520,40 @@ fun RashGarageScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
 
-                            Column(
+                            GarageTabBody(
+                                selectedTab = selectedTab,
+                                state = state,
+                                activeTrack = activeTrack,
+                                previewBike = previewBike,
+                                previewBikeId = previewBikeId,
+                                previewOperatorId = previewOperatorId,
+                                previewWeapon = previewWeapon,
+                                previewUpgradeStat = previewUpgradeStat,
+                                vehicleFilter = vehicleFilter,
+                                isShort = isVeryShort,
+                                fmt = fmt,
+                                onFilterChange = { filter ->
+                                    vehicleFilter = filter
+                                    val matches = RashCatalog.bikes.filter { filter.matches(it.vehicleClass) }
+                                    if (matches.isNotEmpty() && matches.none { it.id == previewBikeId }) {
+                                        previewBikeId = matches.first().id
+                                    }
+                                },
+                                onPreviewBike = { bikeId ->
+                                    previewBikeId = bikeId
+                                    onPreviewBikeEngine(bikeId)
+                                },
+                                onPreviewUpgrade = { stat -> previewUpgradeStat = stat },
+                                onRequestUpgrade = { stat, title, sub, cost, accent ->
+                                    previewUpgradeStat = stat
+                                    requestBuy(title, sub, cost, accent) { onUpgrade(stat) }
+                                },
+                                onPreviewOperator = { previewOperatorId = it },
+                                onPreviewWeapon = { previewWeapon = it },
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                GarageTabBody(
-                                    selectedTab = selectedTab,
-                                    state = state,
-                                    activeTrack = activeTrack,
-                                    previewBike = previewBike,
-                                    previewBikeId = previewBikeId,
-                                    previewOperatorId = previewOperatorId,
-                                    previewWeapon = previewWeapon,
-                                    previewUpgradeStat = previewUpgradeStat,
-                                    vehicleFilter = vehicleFilter,
-                                    isShort = false,
-                                    fmt = fmt,
-                                    onFilterChange = { filter ->
-                                        vehicleFilter = filter
-                                        val matches = RashCatalog.bikes.filter { filter.matches(it.vehicleClass) }
-                                        if (matches.isNotEmpty() && matches.none { it.id == previewBikeId }) {
-                                            previewBikeId = matches.first().id
-                                        }
-                                    },
-                                    onPreviewBike = { bikeId ->
-                                        previewBikeId = bikeId
-                                        onPreviewBikeEngine(bikeId)
-                                    },
-                                    onPreviewUpgrade = { stat -> previewUpgradeStat = stat },
-                                    onRequestUpgrade = { stat, title, sub, cost, accent ->
-                                        previewUpgradeStat = stat
-                                        requestBuy(title, sub, cost, accent) { onUpgrade(stat) }
-                                    },
-                                    onPreviewOperator = { previewOperatorId = it },
-                                    onPreviewWeapon = { previewWeapon = it }
-                                )
-                            }
+                            )
                         }
                     }
                 } else {
@@ -676,46 +641,41 @@ fun RashGarageScreen(
 
                     Spacer(modifier = Modifier.height(vGap))
 
-                    Column(
+                    GarageTabBody(
+                        selectedTab = selectedTab,
+                        state = state,
+                        activeTrack = activeTrack,
+                        previewBike = previewBike,
+                        previewBikeId = previewBikeId,
+                        previewOperatorId = previewOperatorId,
+                        previewWeapon = previewWeapon,
+                        previewUpgradeStat = previewUpgradeStat,
+                        vehicleFilter = vehicleFilter,
+                        isShort = isShort,
+                        fmt = fmt,
+                        onFilterChange = { filter ->
+                            vehicleFilter = filter
+                            val matches = RashCatalog.bikes.filter { filter.matches(it.vehicleClass) }
+                            if (matches.isNotEmpty() && matches.none { it.id == previewBikeId }) {
+                                previewBikeId = matches.first().id
+                            }
+                        },
+                        onPreviewBike = { bikeId ->
+                            previewBikeId = bikeId
+                            onPreviewBikeEngine(bikeId)
+                        },
+                        onPreviewUpgrade = { stat -> previewUpgradeStat = stat },
+                        onRequestUpgrade = { stat, title, sub, cost, accent ->
+                            previewUpgradeStat = stat
+                            requestBuy(title, sub, cost, accent) { onUpgrade(stat) }
+                        },
+                        onPreviewOperator = { previewOperatorId = it },
+                        onPreviewWeapon = { previewWeapon = it },
                         modifier = Modifier
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = hPad),
-                        verticalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 7.dp)
-                    ) {
-                        GarageTabBody(
-                            selectedTab = selectedTab,
-                            state = state,
-                            activeTrack = activeTrack,
-                            previewBike = previewBike,
-                            previewBikeId = previewBikeId,
-                            previewOperatorId = previewOperatorId,
-                            previewWeapon = previewWeapon,
-                            previewUpgradeStat = previewUpgradeStat,
-                            vehicleFilter = vehicleFilter,
-                            isShort = isShort,
-                            fmt = fmt,
-                            onFilterChange = { filter ->
-                                vehicleFilter = filter
-                                val matches = RashCatalog.bikes.filter { filter.matches(it.vehicleClass) }
-                                if (matches.isNotEmpty() && matches.none { it.id == previewBikeId }) {
-                                    previewBikeId = matches.first().id
-                                }
-                            },
-                            onPreviewBike = { bikeId ->
-                                previewBikeId = bikeId
-                                onPreviewBikeEngine(bikeId)
-                            },
-                            onPreviewUpgrade = { stat -> previewUpgradeStat = stat },
-                            onRequestUpgrade = { stat, title, sub, cost, accent ->
-                                previewUpgradeStat = stat
-                                requestBuy(title, sub, cost, accent) { onUpgrade(stat) }
-                            },
-                            onPreviewOperator = { previewOperatorId = it },
-                            onPreviewWeapon = { previewWeapon = it }
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
+                            .fillMaxWidth()
+                            .padding(horizontal = hPad, vertical = 4.dp)
+                    )
 
                     GarageActionDeck(
                         contextAction = contextAction,
@@ -942,8 +902,13 @@ private fun GarageTabBody(
     onPreviewUpgrade: (String) -> Unit,
     onRequestUpgrade: (stat: String, title: String, subtitle: String, cost: Int, accent: Color) -> Unit,
     onPreviewOperator: (Int) -> Unit,
-    onPreviewWeapon: (RashWeapon) -> Unit
+    onPreviewWeapon: (RashWeapon) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 7.dp)
+    ) {
     when (selectedTab) {
         TAB_BIKES -> {
             val filteredBikes = remember(vehicleFilter) {
@@ -986,8 +951,11 @@ private fun GarageTabBody(
                 }
             }
             LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 items(filteredBikes, key = { it.id }) { bike ->
                     val owned = bike.id in state.ownedBikeIds
@@ -1023,8 +991,9 @@ private fun GarageTabBody(
                             }
                         ),
                         modifier = Modifier
-                            .width(if (isShort) 114.dp else 128.dp)
-                            .height(if (isShort) 104.dp else 114.dp)
+                            .width(if (isShort) 118.dp else 134.dp)
+                            .fillMaxHeight()
+                            .heightIn(min = 96.dp, max = 148.dp)
                             .clip(CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp))
                             .clickable { onPreviewBike(bike.id) }
                             .testTag("garage_bike_${bike.id}")
@@ -1159,329 +1128,326 @@ private fun GarageTabBody(
             val nitCost = RashCatalog.upgradeCost(state.nitroLevel)
             val armCost = RashCatalog.upgradeCost(state.armorLevel)
 
-            CompactUpgradeCard(
-                statKey = "engine",
-                title = "ENGINE",
-                deltaBadge = if (state.engineLevel < RashCatalog.MAX_UPGRADE_LEVEL) {
-                    "+${activeTrack.displaySpeed(8.5f)} ${activeTrack.speedUnitLabel} • +6.5 ACC"
-                } else {
-                    "PEAK OUTPUT"
-                },
-                icon = Icons.Rounded.Speed,
-                level = state.engineLevel,
-                accent = RashAmber,
-                cost = engCost,
-                cash = state.cash,
-                selected = previewUpgradeStat == "engine",
-                fmt = fmt,
-                onPreview = { onPreviewUpgrade("engine") },
-                onUpgrade = {
-                    onRequestUpgrade(
-                        "engine",
-                        "ENGINE STAGE ${state.engineLevel + 1}",
-                        "+${activeTrack.displaySpeed(8.5f)} ${activeTrack.speedUnitLabel} • +6.5 ACC",
-                        engCost,
-                        RashAmber
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 6.dp)
+                ) {
+                    CompactUpgradeGridCard(
+                        statKey = "engine",
+                        title = "ENGINE",
+                        deltaBadge = if (state.engineLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+${activeTrack.displaySpeed(8.5f)} ${activeTrack.speedUnitLabel}" else "PEAK",
+                        icon = Icons.Rounded.Speed,
+                        level = state.engineLevel,
+                        accent = RashAmber,
+                        cost = engCost,
+                        cash = state.cash,
+                        selected = previewUpgradeStat == "engine",
+                        fmt = fmt,
+                        onPreview = { onPreviewUpgrade("engine") },
+                        onUpgrade = {
+                            onRequestUpgrade(
+                                "engine",
+                                "ENGINE STAGE ${state.engineLevel + 1}",
+                                "+${activeTrack.displaySpeed(8.5f)} ${activeTrack.speedUnitLabel} • +6.5 ACC",
+                                engCost,
+                                RashAmber
+                            )
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    CompactUpgradeGridCard(
+                        statKey = "tires",
+                        title = "TIRES",
+                        deltaBadge = if (state.tiresLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+8.5% GRIP" else "SLICKS",
+                        icon = Icons.Rounded.TireRepair,
+                        level = state.tiresLevel,
+                        accent = RashCyan,
+                        cost = tireCost,
+                        cash = state.cash,
+                        selected = previewUpgradeStat == "tires",
+                        fmt = fmt,
+                        onPreview = { onPreviewUpgrade("tires") },
+                        onUpgrade = {
+                            onRequestUpgrade(
+                                "tires",
+                                "TIRES STAGE ${state.tiresLevel + 1}",
+                                "+8.5% WET & CORNER GRIP",
+                                tireCost,
+                                RashCyan
+                            )
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
-            )
-            CompactUpgradeCard(
-                statKey = "tires",
-                title = "TIRES",
-                deltaBadge = if (state.tiresLevel < RashCatalog.MAX_UPGRADE_LEVEL) {
-                    "+8.5% GRIP"
-                } else {
-                    "RACE SLICKS"
-                },
-                icon = Icons.Rounded.TireRepair,
-                level = state.tiresLevel,
-                accent = RashCyan,
-                cost = tireCost,
-                cash = state.cash,
-                selected = previewUpgradeStat == "tires",
-                fmt = fmt,
-                onPreview = { onPreviewUpgrade("tires") },
-                onUpgrade = {
-                    onRequestUpgrade(
-                        "tires",
-                        "TIRES STAGE ${state.tiresLevel + 1}",
-                        "+8.5% WET & CORNER GRIP",
-                        tireCost,
-                        RashCyan
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 6.dp)
+                ) {
+                    CompactUpgradeGridCard(
+                        statKey = "handling",
+                        title = "HANDLING",
+                        deltaBadge = if (state.handlingLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+9% STEER" else "PRO COILS",
+                        icon = Icons.Rounded.Tune,
+                        level = state.handlingLevel,
+                        accent = RashMagenta,
+                        cost = hndCost,
+                        cash = state.cash,
+                        selected = previewUpgradeStat == "handling",
+                        fmt = fmt,
+                        onPreview = { onPreviewUpgrade("handling") },
+                        onUpgrade = {
+                            onRequestUpgrade(
+                                "handling",
+                                "HANDLING STAGE ${state.handlingLevel + 1}",
+                                "+9% STEERING RESPONSE",
+                                hndCost,
+                                RashMagenta
+                            )
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    CompactUpgradeGridCard(
+                        statKey = "brakes",
+                        title = "BRAKES",
+                        deltaBadge = if (state.brakesLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+14% STOP" else "CERAMIC",
+                        icon = Icons.Rounded.PanTool,
+                        level = state.brakesLevel,
+                        accent = RashCrimsonSoft,
+                        cost = brkCost,
+                        cash = state.cash,
+                        selected = previewUpgradeStat == "brakes",
+                        fmt = fmt,
+                        onPreview = { onPreviewUpgrade("brakes") },
+                        onUpgrade = {
+                            onRequestUpgrade(
+                                "brakes",
+                                "BRAKES STAGE ${state.brakesLevel + 1}",
+                                "+14% STOPPING POWER",
+                                brkCost,
+                                RashCrimsonSoft
+                            )
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
-            )
-            CompactUpgradeCard(
-                statKey = "handling",
-                title = "HANDLING",
-                deltaBadge = if (state.handlingLevel < RashCatalog.MAX_UPGRADE_LEVEL) {
-                    "+9% STEER"
-                } else {
-                    "TRACK COILOVERS"
-                },
-                icon = Icons.Rounded.Tune,
-                level = state.handlingLevel,
-                accent = RashMagenta,
-                cost = hndCost,
-                cash = state.cash,
-                selected = previewUpgradeStat == "handling",
-                fmt = fmt,
-                onPreview = { onPreviewUpgrade("handling") },
-                onUpgrade = {
-                    onRequestUpgrade(
-                        "handling",
-                        "HANDLING STAGE ${state.handlingLevel + 1}",
-                        "+9% STEERING RESPONSE",
-                        hndCost,
-                        RashMagenta
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 6.dp)
+                ) {
+                    CompactUpgradeGridCard(
+                        statKey = "nitro",
+                        title = "NITRO",
+                        deltaBadge = if (state.nitroLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+14% BURN" else "MAX BURN",
+                        icon = Icons.Rounded.Bolt,
+                        level = state.nitroLevel,
+                        accent = RashGreen,
+                        cost = nitCost,
+                        cash = state.cash,
+                        selected = previewUpgradeStat == "nitro",
+                        fmt = fmt,
+                        onPreview = { onPreviewUpgrade("nitro") },
+                        onUpgrade = {
+                            onRequestUpgrade(
+                                "nitro",
+                                "NITRO STAGE ${state.nitroLevel + 1}",
+                                "+14% BURNER DURATION",
+                                nitCost,
+                                RashGreen
+                            )
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                    CompactUpgradeGridCard(
+                        statKey = "armor",
+                        title = "ARMOR",
+                        deltaBadge = if (state.armorLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+22 HP" else "MAX SHELL",
+                        icon = Icons.Rounded.Shield,
+                        level = state.armorLevel,
+                        accent = RashGold,
+                        cost = armCost,
+                        cash = state.cash,
+                        selected = previewUpgradeStat == "armor",
+                        fmt = fmt,
+                        onPreview = { onPreviewUpgrade("armor") },
+                        onUpgrade = {
+                            onRequestUpgrade(
+                                "armor",
+                                "ARMOR STAGE ${state.armorLevel + 1}",
+                                "+22 MAX INTEGRITY",
+                                armCost,
+                                RashGold
+                            )
+                        },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
-            )
-            CompactUpgradeCard(
-                statKey = "brakes",
-                title = "BRAKES",
-                deltaBadge = if (state.brakesLevel < RashCatalog.MAX_UPGRADE_LEVEL) {
-                    "+14% STOP"
-                } else {
-                    "CARBON CERAMIC"
-                },
-                icon = Icons.Rounded.PanTool,
-                level = state.brakesLevel,
-                accent = RashCrimsonSoft,
-                cost = brkCost,
-                cash = state.cash,
-                selected = previewUpgradeStat == "brakes",
-                fmt = fmt,
-                onPreview = { onPreviewUpgrade("brakes") },
-                onUpgrade = {
-                    onRequestUpgrade(
-                        "brakes",
-                        "BRAKES STAGE ${state.brakesLevel + 1}",
-                        "+14% STOPPING POWER",
-                        brkCost,
-                        RashCrimsonSoft
-                    )
-                }
-            )
-            CompactUpgradeCard(
-                statKey = "nitro",
-                title = "NITRO",
-                deltaBadge = if (state.nitroLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+14% BURN" else "MAX BURN",
-                icon = Icons.Rounded.Bolt,
-                level = state.nitroLevel,
-                accent = RashGreen,
-                cost = nitCost,
-                cash = state.cash,
-                selected = previewUpgradeStat == "nitro",
-                fmt = fmt,
-                onPreview = { onPreviewUpgrade("nitro") },
-                onUpgrade = {
-                    onRequestUpgrade(
-                        "nitro",
-                        "NITRO STAGE ${state.nitroLevel + 1}",
-                        "+14% BURNER DURATION",
-                        nitCost,
-                        RashGreen
-                    )
-                }
-            )
-            CompactUpgradeCard(
-                statKey = "armor",
-                title = "ARMOR",
-                deltaBadge = if (state.armorLevel < RashCatalog.MAX_UPGRADE_LEVEL) "+22 HP" else "MAX SHELL",
-                icon = Icons.Rounded.Shield,
-                level = state.armorLevel,
-                accent = RashGold,
-                cost = armCost,
-                cash = state.cash,
-                selected = previewUpgradeStat == "armor",
-                fmt = fmt,
-                onPreview = { onPreviewUpgrade("armor") },
-                onUpgrade = {
-                    onRequestUpgrade(
-                        "armor",
-                        "ARMOR STAGE ${state.armorLevel + 1}",
-                        "+22 MAX INTEGRITY",
-                        armCost,
-                        RashGold
-                    )
-                }
-            )
+            }
         }
 
         else -> {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(RashCatalog.operators, key = { it.id }) { op ->
-                    val owned = op.id in state.ownedOperatorIds
-                    val equipped = state.selectedOperatorId == op.id
-                    val selected = previewOperatorId == op.id
-                    val affordable = state.cash >= op.price
-                    val statusColor = when {
-                        equipped -> RashGreen
-                        owned -> RashCyan
-                        affordable -> RashGold
-                        else -> RashCrimsonSoft
-                    }
+            val ops = RashCatalog.operators
+            val topOps = ops.take(3)
+            val bottomOps = ops.drop(3)
 
-                    Surface(
-                        shape = CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp),
-                        color = if (selected) op.suitColor.copy(alpha = 0.35f) else RashSurfaceElevated,
-                        border = BorderStroke(
-                            width = if (selected || equipped) 1.4.dp else 1.dp,
-                            color = when {
-                                selected -> op.accentColor
-                                equipped -> RashGreen.copy(alpha = 0.55f)
-                                else -> RashBorder
-                            }
-                        ),
+            @Composable
+            fun DriverPerkCard(op: RashOperatorSpec, modifier: Modifier) {
+                val owned = op.id in state.ownedOperatorIds
+                val equipped = state.selectedOperatorId == op.id
+                val selected = previewOperatorId == op.id
+                val affordable = state.cash >= op.price
+                val statusColor = when {
+                    equipped -> RashGreen
+                    owned -> RashCyan
+                    affordable -> RashGold
+                    else -> RashCrimsonSoft
+                }
+                val roleIcon = when (op.id) {
+                    0 -> Icons.Rounded.Shield
+                    1 -> Icons.Rounded.Speed
+                    2 -> Icons.Rounded.Whatshot
+                    3 -> Icons.Rounded.VisibilityOff
+                    else -> Icons.Rounded.WorkspacePremium
+                }
+                val roleLabel = when (op.id) {
+                    0 -> "TANK"
+                    1 -> "SPRINTER"
+                    2 -> "BRUISER"
+                    3 -> "GHOST"
+                    else -> "HIGH ROLLER"
+                }
+                val compactPerk = when (op.id) {
+                    0 -> "+20 ARMOR"
+                    1 -> "+10 MPH TOP"
+                    2 -> "+25% RAM POWER"
+                    3 -> "+35% STEALTH"
+                    else -> "+20% $ • +12 ARM"
+                }
+
+                Surface(
+                    shape = CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp),
+                    color = if (selected) op.suitColor.copy(alpha = 0.50f) else RashSurfaceElevated,
+                    border = BorderStroke(
+                        width = if (selected || equipped) 1.5.dp else 1.dp,
+                        color = when {
+                            selected -> op.accentColor
+                            equipped -> RashGreen.copy(alpha = 0.65f)
+                            else -> RashBorder
+                        }
+                    ),
+                    modifier = modifier
+                        .fillMaxHeight()
+                        .heightIn(min = 76.dp)
+                        .clip(CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp))
+                        .clickable { onPreviewOperator(op.id) }
+                        .testTag("garage_operator_${op.id}")
+                ) {
+                    Column(
                         modifier = Modifier
-                            .width(138.dp)
-                            .height(if (isShort) 78.dp else 86.dp)
-                            .clip(CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp))
-                            .clickable { onPreviewOperator(op.id) }
-                            .testTag("garage_operator_${op.id}")
+                            .fillMaxSize()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 9.dp, vertical = 7.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(
+                                text = op.callsign,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 11.5.sp
+                                ),
+                                color = if (selected || equipped) op.accentColor else TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = when {
+                                    equipped -> "ON"
+                                    owned -> "USE"
+                                    affordable -> "$${fmt.format(op.price)}"
+                                    else -> "-$${fmt.format(op.price - state.cash)}"
+                                },
+                                style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(fontSize = 10.5.sp),
+                                color = statusColor,
+                                maxLines = 1
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = op.accentColor.copy(alpha = 0.18f),
+                                border = BorderStroke(1.dp, op.accentColor.copy(alpha = 0.70f)),
+                                modifier = Modifier.size(30.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(op.accentColor)
-                                    )
-                                    Text(
-                                        text = op.callsign,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                                        color = if (selected || equipped) op.accentColor else TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = roleIcon,
+                                        contentDescription = roleLabel,
+                                        tint = op.accentColor,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
-                                    text = when {
-                                        equipped -> "ON"
-                                        owned -> "USE"
-                                        affordable -> "$${fmt.format(op.price)}"
-                                        else -> "-$${fmt.format(op.price - state.cash)}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(fontSize = 11.sp),
-                                    color = statusColor,
+                                    text = roleLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 9.5.sp,
+                                        letterSpacing = 0.5.sp
+                                    ),
+                                    color = TextSecondary,
                                     maxLines = 1
                                 )
+                                Text(
+                                    text = compactPerk,
+                                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = op.accentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Text(
-                                text = op.perkSummary,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = op.accentColor.copy(alpha = 0.95f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                RashWeapon.entries.forEach { weapon ->
-                    val owned = weapon in state.ownedWeapons
-                    val equipped = state.equippedWeapon == weapon
-                    val selected = previewWeapon == weapon
-                    val affordable = state.cash >= weapon.price
-                    val statusColor = when {
-                        equipped -> RashGreen
-                        owned -> RashCyan
-                        affordable -> RashGold
-                        else -> RashCrimsonSoft
-                    }
+                topOps.forEach { op ->
+                    DriverPerkCard(op = op, modifier = Modifier.weight(1f))
+                }
+            }
 
-                    Surface(
-                        shape = CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp),
-                        color = if (selected) weapon.accent.copy(alpha = 0.18f) else RashSurfaceElevated,
-                        border = BorderStroke(
-                            width = if (selected || equipped) 1.4.dp else 1.dp,
-                            color = when {
-                                selected -> weapon.accent
-                                equipped -> RashGreen.copy(alpha = 0.55f)
-                                else -> RashBorder
-                            }
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = if (isShort) 78.dp else 86.dp)
-                            .clip(CutCornerShape(topEnd = 11.dp, bottomStart = 11.dp))
-                            .clickable { onPreviewWeapon(weapon) }
-                            .testTag("garage_weapon_${weapon.name.lowercase()}")
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 7.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Whatshot,
-                                    contentDescription = null,
-                                    tint = weapon.accent,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = weapon.displayName,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily),
-                                    color = if (selected || equipped) weapon.accent else TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = "DMG ${weapon.damage} • ${(weapon.reach * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(fontSize = 11.sp),
-                                color = TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = when {
-                                    equipped -> "EQUIPPED"
-                                    owned -> "OWNED"
-                                    affordable -> "$${fmt.format(weapon.price)}"
-                                    else -> "-$${fmt.format(weapon.price - state.cash)}"
-                                },
-                                style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(fontSize = 11.sp),
-                                color = statusColor,
-                                maxLines = 1
-                            )
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                bottomOps.forEach { op ->
+                    DriverPerkCard(op = op, modifier = Modifier.weight(1f))
                 }
             }
         }
+    }
     }
 }

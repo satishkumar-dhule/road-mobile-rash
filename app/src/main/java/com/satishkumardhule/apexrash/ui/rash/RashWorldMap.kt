@@ -448,22 +448,30 @@ internal fun RashWorldMapPanel(
                     tint = RashCyan,
                     modifier = Modifier.size(12.dp)
                 )
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(RashCyan)
+                Text(
+                    text = "L",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = RashCyan,
+                    maxLines = 1
                 )
                 Box(
                     modifier = Modifier
                         .size(1.dp, 10.dp)
-                        .background(RashBorderBright.copy(alpha = 0.35f))
+                        .background(RashBorderBright.copy(alpha = 0.55f))
                 )
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(RashGold)
+                Text(
+                    text = "R",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = RashGold,
+                    maxLines = 1
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -527,7 +535,7 @@ internal fun RashWorldMapPanel(
 
         // Interactive >=48dp tappable pins mapped to real world locations
         interactivePins.forEach { track ->
-            val record = trackRecords[track.index] ?: TrackRecord(unlocked = track.index == 0)
+            val record = trackRecords[track.index] ?: TrackRecord(unlocked = true)
             val isSelected = track.index == selectedTrackIndex
             val cx = ((track.mapX + track.pinOffsetX).coerceIn(0.06f, 0.94f) * wPx).roundToInt()
             val cy = ((track.mapY + track.pinOffsetY).coerceIn(0.10f, 0.90f) * hPx).roundToInt()
@@ -547,14 +555,14 @@ internal fun RashWorldMapPanel(
                     color = when {
                         isSelected -> track.accent
                         record.unlocked -> RashVoid.copy(alpha = 0.92f)
-                        else -> Color(0xCC16191F)
+                        else -> Color(0xEC161B24)
                     },
                     border = BorderStroke(
                         width = if (isSelected) 2.2.dp else 1.4.dp,
                         color = when {
                             isSelected -> Color.White
                             record.unlocked -> track.accent.copy(alpha = 0.92f)
-                            else -> Color(0x6694A3B8)
+                            else -> Color(0x9994A3B8)
                         }
                     ),
                     modifier = Modifier.size(if (isSelected) 28.dp else 21.dp)

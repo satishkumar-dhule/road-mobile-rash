@@ -368,7 +368,7 @@ object RashCatalog {
             id = 2,
             callsign = "BLAZE",
             codename = "LONE WOLF",
-            perkSummary = "+25% MELEE DAMAGE",
+            perkSummary = "+25% RAM POWER",
             price = 1500,
             suitColor = Color(0xFF7D4E32),
             accentColor = Color(0xFFFF6D3B),

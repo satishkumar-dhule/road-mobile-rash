@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
@@ -87,7 +89,8 @@ internal fun StoreVipHeroCard(
     product: StoreProduct,
     owned: Boolean,
     onBuy: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         shape = StoreCardShape,
@@ -95,12 +98,11 @@ internal fun StoreVipHeroCard(
         border = BorderStroke(1.3.dp, RashGold.copy(alpha = 0.72f)),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 176.dp)
             .clip(StoreCardShape)
             .clickable(enabled = !owned, onClick = onBuy)
             .testTag("store_vip_hero_card")
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(186.dp)) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Image(
                 painter = painterResource(id = R.drawable.img_store_vip_banner),
                 contentDescription = "Apex VIP Pass luxury showroom banner",
@@ -114,8 +116,8 @@ internal fun StoreVipHeroCard(
                     .background(
                         Brush.horizontalGradient(
                             0.0f to Color(0xEC090B0E),
-                            0.48f to Color(0xD4090B0E),
-                            0.78f to Color(0x5A090B0E),
+                            0.52f to Color(0xD4090B0E),
+                            0.82f to Color(0x5E090B0E),
                             1.0f to Color(0x28090B0E)
                         )
                     )
@@ -135,11 +137,11 @@ internal fun StoreVipHeroCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
+                    .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 10.dp else 14.dp),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StoreBadgePill(
@@ -152,13 +154,13 @@ internal fun StoreVipHeroCard(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
                     Text(
                         text = product.title,
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = 28.sp,
-                            letterSpacing = 1.6.sp,
+                            fontSize = if (compact) 22.sp else 27.sp,
+                            letterSpacing = 1.4.sp,
                             fontStyle = FontStyle.Italic
                         ),
                         color = TextPrimary,
@@ -169,28 +171,29 @@ internal fun StoreVipHeroCard(
                         text = product.subtitle,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = BodyFontFamily,
-                            fontSize = 11.sp
+                            fontSize = if (compact) 10.sp else 11.sp
                         ),
                         color = RashGold.copy(alpha = 0.92f),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    if (!compact) Spacer(modifier = Modifier.height(2.dp))
                     product.perks.take(3).forEach { perk ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
                                 tint = RashGold,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = perk,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = BodyFontFamily,
-                                    fontSize = 10.sp
+                                    fontSize = if (compact) 9.5.sp else 10.sp
                                 ),
                                 color = Color(0xFFE6EBF2),
                                 maxLines = 1,
@@ -201,7 +204,7 @@ internal fun StoreVipHeroCard(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     StoreActionButton(
@@ -212,13 +215,14 @@ internal fun StoreVipHeroCard(
                         modifier = Modifier.testTag("store_buy_${product.sku}")
                     )
                     Text(
-                        text = "Instant VIP sync • Play Billing",
+                        text = if (compact) "Play Billing" else "Instant VIP sync • Play Billing",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = BodyFontFamily,
-                            fontSize = 9.5.sp
+                            fontSize = 9.sp
                         ),
                         color = TextSecondary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -231,7 +235,8 @@ internal fun StoreStarterBannerCard(
     product: StoreProduct,
     owned: Boolean,
     onBuy: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         shape = StoreCardShape,
@@ -242,7 +247,7 @@ internal fun StoreStarterBannerCard(
             .clip(StoreCardShape)
             .clickable(enabled = !owned, onClick = onBuy)
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(132.dp)) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Image(
                 painter = painterResource(id = R.drawable.img_hero_garage),
                 contentDescription = "Street Starter Pack garage bundle",
@@ -255,21 +260,21 @@ internal fun StoreStarterBannerCard(
                     .background(
                         Brush.horizontalGradient(
                             0.0f to Color(0xF0090A0C),
-                            0.55f to Color(0xCE090A0C),
-                            1.0f to Color(0x66090A0C)
+                            0.60f to Color(0xCE090A0C),
+                            1.0f to Color(0xA6090A0C)
                         )
                     )
             )
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 6.dp else 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(
-                    modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     StoreBadgePill(
                         text = if (owned) "OWNED" else (product.badge ?: "BUNDLE"),
@@ -279,18 +284,19 @@ internal fun StoreStarterBannerCard(
                         text = product.title,
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = 20.sp,
-                            letterSpacing = 1.1.sp,
+                            fontSize = if (compact) 16.sp else 20.sp,
+                            letterSpacing = 1.0.sp,
                             fontStyle = FontStyle.Italic
                         ),
                         color = TextPrimary,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "+$12,000 Cash + Permanent Ad Removal",
+                        text = "+$12,000 Cash + Ad-Free",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = BodyFontFamily,
-                            fontSize = 10.5.sp
+                            fontSize = if (compact) 9.5.sp else 10.5.sp
                         ),
                         color = Color(0xFFDCE3EC),
                         maxLines = 1,
@@ -315,7 +321,8 @@ internal fun StoreProductCard(
     owned: Boolean,
     accent: Color,
     onBuy: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         shape = StoreCardShape,
@@ -327,81 +334,65 @@ internal fun StoreProductCard(
             .clickable(enabled = !owned, onClick = onBuy)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = if (compact) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = when (product.sku) {
-                            MonetizationConfig.SKU_REMOVE_ADS -> Icons.Rounded.Shield
-                            MonetizationConfig.SKU_DOUBLE_CASH -> Icons.Rounded.Bolt
-                            MonetizationConfig.SKU_SEASON_01_VIP -> Icons.Rounded.WorkspacePremium
-                            else -> Icons.Rounded.Star
-                        },
-                        contentDescription = null,
-                        tint = if (owned) RashGreen else accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = product.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = DisplayFontFamily,
-                            fontSize = 16.sp,
-                            letterSpacing = 0.9.sp
-                        ),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = when (product.sku) {
+                                MonetizationConfig.SKU_REMOVE_ADS -> Icons.Rounded.Shield
+                                MonetizationConfig.SKU_DOUBLE_CASH -> Icons.Rounded.Bolt
+                                MonetizationConfig.SKU_SEASON_01_VIP -> Icons.Rounded.WorkspacePremium
+                                else -> Icons.Rounded.Star
+                            },
+                            contentDescription = null,
+                            tint = if (owned) RashGreen else accent,
+                            modifier = Modifier.size(if (compact) 14.dp else 18.dp)
+                        )
+                        Text(
+                            text = product.title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = if (compact) 12.5.sp else 15.sp,
+                                letterSpacing = 0.7.sp
+                            ),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!compact && (product.badge != null || owned)) {
+                        StoreBadgePill(
+                            text = if (owned) "OWNED" else product.badge!!,
+                            accent = if (owned) RashGreen else accent
+                        )
+                    }
                 }
-                if (product.badge != null || owned) {
-                    StoreBadgePill(
-                        text = if (owned) "OWNED" else product.badge!!,
-                        accent = if (owned) RashGreen else accent
-                    )
-                }
+
+                Text(
+                    text = product.subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = BodyFontFamily,
+                        fontSize = if (compact) 9.sp else 10.sp
+                    ),
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            Text(
-                text = product.subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = BodyFontFamily,
-                    fontSize = 10.sp
-                ),
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            product.perks.take(2).forEach { perk ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(modifier = Modifier.size(4.dp).background(if (owned) RashGreen else accent))
-                    Text(
-                        text = perk,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = BodyFontFamily,
-                            fontSize = 9.5.sp
-                        ),
-                        color = Color(0xFFD2DAE6),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(2.dp))
             StoreActionButton(
                 label = if (owned) "ACTIVE" else product.formattedPrice,
                 accent = if (owned) RashGreen else accent,
@@ -522,7 +513,7 @@ internal fun StoreRoadPassTierRow(
                     text = "${tier.xpRequired} XP",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = BodyFontFamily,
-                        fontSize = 8.sp
+                        fontSize = 9.5.sp
                     ),
                     color = if (unlocked) RashInk.copy(alpha = 0.8f) else TextMuted,
                     maxLines = 1
@@ -601,7 +592,7 @@ private fun PassSlotChip(
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = BodyFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 8.5.sp,
+                        fontSize = 9.5.sp,
                         letterSpacing = 0.8.sp
                     ),
                     color = if (claimed) RashGreen else accent,
@@ -673,7 +664,7 @@ internal fun DailyRewardTile(
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = BodyFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 8.5.sp
+                    fontSize = 9.5.sp
                 ),
                 color = if (isToday) RashMagenta else if (reward.isGrandPrize) RashGold else TextMuted,
                 maxLines = 1
@@ -839,7 +830,7 @@ internal fun StoreBadgePill(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = BodyFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 8.5.sp,
+                fontSize = 9.5.sp,
                 letterSpacing = 0.7.sp
             ),
             color = accent,
@@ -858,7 +849,7 @@ internal fun StoreNoticeDialogOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xB8050608))
+            .background(Color(0xE0050608))
             .clickable(onClick = onDismiss)
             .padding(20.dp),
         contentAlignment = Alignment.Center
@@ -869,6 +860,7 @@ internal fun StoreNoticeDialogOverlay(
             border = BorderStroke(1.3.dp, RashGold.copy(alpha = 0.8f)),
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 520.dp)
                 .clickable(onClick = {}) // swallow tap inside card
         ) {
             Column(
@@ -956,6 +948,251 @@ internal fun StoreNoticeDialogOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun StoreInlineSponsorAndRestoreBar(
+    remainingAds: Int,
+    onWatchCashDrop: () -> Unit,
+    onWatchXpBoost: () -> Unit,
+    onRestore: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = StoreCardShape,
+        color = RashSurface,
+        border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.38f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = RashCyan, modifier = Modifier.size(16.dp))
+            Text(
+                text = "FREE ($remainingAds)",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.5.sp
+                ),
+                color = RashCyan,
+                maxLines = 1
+            )
+            StoreActionButton(
+                label = "+$${MonetizationConfig.FREE_AD_CASH_DROP}",
+                accent = RashCyan,
+                enabled = remainingAds > 0,
+                onClick = onWatchCashDrop,
+                modifier = Modifier.weight(1f).testTag("store_ad_cash_button")
+            )
+            StoreActionButton(
+                label = "+${MonetizationConfig.FREE_AD_PASS_XP} XP",
+                accent = RashGold,
+                enabled = remainingAds > 0,
+                onClick = onWatchXpBoost,
+                modifier = Modifier.weight(1f).testTag("store_ad_xp_button")
+            )
+            if (onRestore != null) {
+                OutlinedButton(
+                    onClick = onRestore,
+                    shape = StoreChipShape,
+                    border = BorderStroke(1.dp, RashBorder),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("store_restore_purchases_button")
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Restore purchases", modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "RESTORE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 10.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StoreRoadPassTierColumn(
+    tier: RoadPassTier,
+    unlocked: Boolean,
+    freeClaimed: Boolean,
+    vipClaimed: Boolean,
+    vipUnlocked: Boolean,
+    onClaimFree: () -> Unit,
+    onClaimVip: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = StoreCardShape,
+        color = if (unlocked) RashSurfaceElevated else RashSurface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (unlocked) RashGold.copy(alpha = 0.62f) else RashBorderSubtle
+        ),
+        modifier = modifier
+            .width(146.dp)
+            .fillMaxHeight()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(StoreChipShape)
+                    .background(if (unlocked) RashMagenta else Color(0xFF171C24))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "TIER ${tier.tier}",
+                    style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle).copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 12.sp
+                    ),
+                    color = if (unlocked) RashInk else TextMuted,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${tier.xpRequired} XP",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = BodyFontFamily,
+                        fontSize = 9.5.sp
+                    ),
+                    color = if (unlocked) RashInk.copy(alpha = 0.85f) else TextMuted,
+                    maxLines = 1
+                )
+            }
+
+            PassSlotChip(
+                trackLabel = "FREE",
+                rewardText = tier.freeLabel,
+                accent = RashGreen,
+                unlocked = unlocked,
+                claimed = freeClaimed,
+                lockedByVip = false,
+                onClick = onClaimFree,
+                tag = "pass_claim_free_${tier.tier}",
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
+
+            PassSlotChip(
+                trackLabel = if (tier.vipHighlight != null) "VIP ★" else "VIP",
+                rewardText = tier.vipLabel,
+                accent = RashGold,
+                unlocked = unlocked && vipUnlocked,
+                claimed = vipClaimed,
+                lockedByVip = !vipUnlocked,
+                onClick = onClaimVip,
+                tag = "pass_claim_vip_${tier.tier}",
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DailyMissionCompactCard(
+    mission: DailyMission,
+    onClaim: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = when {
+        mission.claimed -> RashGreen
+        mission.canClaim -> RashMagenta
+        else -> RashCyan
+    }
+    Surface(
+        shape = StoreCardShape,
+        color = RashSurfaceElevated,
+        border = BorderStroke(1.dp, accent.copy(alpha = if (mission.canClaim) 0.9f else 0.42f)),
+        modifier = modifier.fillMaxHeight()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 9.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = mission.title,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${mission.progress}/${mission.target}",
+                        style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(fontSize = 9.5.sp),
+                        color = accent,
+                        maxLines = 1
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(RashVoid)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(mission.fraction)
+                            .height(4.dp)
+                            .background(accent)
+                    )
+                }
+                Text(
+                    text = "+$${mission.cashReward} • +${mission.passXpReward} XP",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = BodyFontFamily,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = RashGold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            StoreActionButton(
+                label = when {
+                    mission.claimed -> "DONE"
+                    mission.canClaim -> "CLAIM"
+                    else -> "ACTIVE"
+                },
+                accent = accent,
+                enabled = mission.canClaim,
+                onClick = onClaim,
+                modifier = Modifier.fillMaxWidth().testTag("mission_claim_${mission.id}")
+            )
         }
     }
 }

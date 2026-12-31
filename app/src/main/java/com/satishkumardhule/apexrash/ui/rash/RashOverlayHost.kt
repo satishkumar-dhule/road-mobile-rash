@@ -28,9 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -114,8 +112,8 @@ import java.util.Locale
 
 private val ModalSurfaceBrush = Brush.verticalGradient(
     listOf(
-        Color(0x780B1422), // Sleek translucent frosted obsidian glass (3D scene shines through)
-        Color(0x8A06090F)
+        Color(0xF50E1522), // Crisp obsidian glass — zero background bleed-through
+        Color(0xFA080C14)
     )
 )
 
@@ -170,10 +168,43 @@ fun RashOverlayHost(
     onSelectDifficulty: (RashDifficulty) -> Unit = {},
     onContinueEndless: () -> Unit = {},
     onRequestDoubleReward: () -> Unit = {},
-    onDismissStoreDialog: () -> Unit = {}
+    onDismissStoreDialog: () -> Unit = {},
+    replaySnapshotProvider: () -> com.satishkumardhule.apexrash.rash.DirectorCutHudSnapshot = { com.satishkumardhule.apexrash.rash.DirectorCutHudSnapshot() },
+    onRestartReplay: () -> Unit = {},
+    onToggleReplayPause: () -> Unit = {},
+    onCycleReplayAngle: () -> Unit = {}
 ) {
     val overlay = state.overlay
     if (overlay is RashOverlay.None) return
+
+    if (overlay is RashOverlay.RaceFinish || overlay is RashOverlay.RaceFail) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            DirectorCutEndOverlay(
+                state = state,
+                overlay = overlay,
+                replaySnapshotProvider = replaySnapshotProvider,
+                onRestartReplay = onRestartReplay,
+                onToggleReplayPause = onToggleReplayPause,
+                onCycleReplayAngle = onCycleReplayAngle,
+                onNextTrack = onNextTrack,
+                onRetry = onRetry,
+                onContinueEndless = onContinueEndless,
+                onOpenGarage = onOpenGarage,
+                onOpenTracks = onOpenTracks,
+                onOpenProfile = onOpenProfile,
+                onGoHome = onGoHome,
+                onRequestDoubleReward = onRequestDoubleReward
+            )
+            val pendingDialog = state.monetization.pendingDialog
+            if (pendingDialog != null) {
+                StoreNoticeDialogOverlay(
+                    dialog = pendingDialog,
+                    onDismiss = onDismissStoreDialog
+                )
+            }
+        }
+        return
+    }
 
     BackHandler(enabled = overlay is RashOverlay.Settings || overlay is RashOverlay.Controls) {
         onCloseOverlay()
@@ -204,7 +235,7 @@ fun RashOverlayHost(
         modifier = Modifier
             .fillMaxSize()
             .alpha(enterProgress.value)
-            .background(Color(0x35060910))
+            .background(Color(0xDB05070B))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -222,10 +253,10 @@ fun RashOverlayHost(
         )
         val cardScale = 0.94f + 0.06f * enterProgress.value
         val modalMaxWidth = when (overlay) {
-            RashOverlay.Controls -> if (isLandscapeModal) 780.dp else 460.dp
-            is RashOverlay.RaceFinish, is RashOverlay.RaceFail -> if (isLandscapeModal) 520.dp else 460.dp
-            RashOverlay.Settings -> if (isLandscapeModal) 700.dp else 420.dp
-            RashOverlay.Paused -> if (isLandscapeModal) 460.dp else 400.dp
+            RashOverlay.Controls -> if (isLandscapeModal) 840.dp else 460.dp
+            is RashOverlay.RaceFinish, is RashOverlay.RaceFail -> if (isLandscapeModal) 660.dp else 460.dp
+            RashOverlay.Settings -> if (isLandscapeModal) 780.dp else 420.dp
+            RashOverlay.Paused -> if (isLandscapeModal) 520.dp else 400.dp
             RashOverlay.None -> 420.dp
         }
         Box(
@@ -247,7 +278,7 @@ fun RashOverlayHost(
             Surface(
                 shape = CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp),
                 color = Color.Transparent,
-                border = BorderStroke(1.2.dp, modalAccent.copy(alpha = 0.78f)),
+                border = BorderStroke(1.4.dp, modalAccent.copy(alpha = 0.88f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CutCornerShape(topEnd = 16.dp, bottomStart = 16.dp))
@@ -356,10 +387,9 @@ private fun PausedModalContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -456,9 +486,8 @@ private fun SettingsModalContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -625,8 +654,8 @@ private fun SettingsAudioTab(
     val slidersCard = @Composable {
         Surface(
             shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
-            color = RashSurface,
-            border = BorderStroke(1.dp, RashBorder),
+            color = Color(0xFF0B111C),
+            border = BorderStroke(1.dp, Color(0x4AFFFFFF)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1080,8 +1109,8 @@ private fun AudioPresetChip(
 ) {
     Surface(
         shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
-        color = if (active) accent.copy(alpha = 0.20f) else RashSurfaceElevated,
-        border = BorderStroke(1.dp, if (active) accent else RashBorder),
+        color = if (active) accent.copy(alpha = 0.24f) else RashSurfaceElevated,
+        border = BorderStroke(if (active) 1.3.dp else 1.dp, if (active) accent else RashBorder),
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp))
@@ -1090,16 +1119,21 @@ private fun AudioPresetChip(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 5.dp),
+                .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = if (active) accent else TextMuted, modifier = Modifier.size(14.dp))
+            Icon(icon, contentDescription = null, tint = if (active) accent else TextSecondary, modifier = Modifier.size(15.dp))
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.5.sp),
-                color = if (active) accent else TextSecondary,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = DisplayFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp
+                ),
+                color = if (active) accent else TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1124,21 +1158,26 @@ private fun CompactAudioSliderRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = if (checked) accent else TextMuted,
-            modifier = Modifier.size(17.dp)
+            modifier = Modifier.size(18.dp)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = DisplayFontFamily,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp
+            ),
             color = if (checked) TextPrimary else TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(44.dp)
+            modifier = Modifier.width(56.dp)
         )
         Slider(
             value = value.coerceIn(0f, 1f),
@@ -1147,9 +1186,9 @@ private fun CompactAudioSliderRow(
             colors = SliderDefaults.colors(
                 thumbColor = accent,
                 activeTrackColor = accent,
-                inactiveTrackColor = RashBorder,
+                inactiveTrackColor = Color(0xFF2B3444),
                 disabledThumbColor = TextMuted,
-                disabledActiveTrackColor = RashBorder
+                disabledActiveTrackColor = Color(0xFF2B3444)
             ),
             modifier = Modifier
                 .weight(1f)
@@ -1157,10 +1196,14 @@ private fun CompactAudioSliderRow(
         )
         Text(
             text = if (checked) "${(value * 100f).toInt()}%" else "OFF",
-            style = MaterialTheme.typography.labelSmall.copy(fontFamily = DisplayFontFamily, fontSize = 8.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = DisplayFontFamily,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            ),
             color = if (checked) accent else TextMuted,
             maxLines = 1,
-            modifier = Modifier.width(28.dp)
+            modifier = Modifier.width(34.dp)
         )
         Switch(
             checked = checked,
@@ -1169,8 +1212,8 @@ private fun CompactAudioSliderRow(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = RashNitroInk,
                 checkedTrackColor = accent,
-                uncheckedThumbColor = TextMuted,
-                uncheckedTrackColor = RashVoid
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = Color(0xFF1A2230)
             )
         )
     }

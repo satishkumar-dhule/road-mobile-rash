@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AllInclusive
@@ -67,15 +65,15 @@ import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 
 // Unified motorsport modal palette (consolidated with Color.kt theme tokens)
-private val EndSurfaceDeep = Color(0x500E1726)
-private val EndTileBg = Color(0x60142032)
-private val EndBorder = Color.White.copy(alpha = 0.22f)
+private val EndSurfaceDeep = Color(0xF00E1624)
+private val EndTileBg = Color(0xF5151E2E)
+private val EndBorder = Color.White.copy(alpha = 0.30f)
 private val EndGold = com.satishkumardhule.apexrash.ui.theme.RashGold
 private val EndEmber = com.satishkumardhule.apexrash.ui.theme.RashMagenta
 private val EndCyan = com.satishkumardhule.apexrash.ui.theme.RashCyan
 private val EndCrimson = com.satishkumardhule.apexrash.ui.theme.RashCrimson
 private val EndEmerald = com.satishkumardhule.apexrash.ui.theme.RashGreen
-private val EndTileLabelColor = Color(0xFFA5B0C2) // High-visibility titanium light slate for subtext
+private val EndTileLabelColor = Color(0xFFCED4DF) // High-contrast titanium slate for instant legibility
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -118,10 +116,9 @@ fun RashRaceFinishModal(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // ── Outcome Identity Row (testTag: victory_3d_scene) ──
         Row(
@@ -304,26 +301,19 @@ fun RashRaceFinishModal(
             }
         }
 
-        // ── Telemetry KPI Bar & Expandable Breakdown ──
-        EndRaceCompactKpiBar(
-            kpi1Label = "TOP SPEED",
-            kpi1Value = "${track.displaySpeed(stats.topSpeedMph.toFloat())} ${track.speedUnitLabel}",
-            kpi1Accent = EndCyan,
-            kpi2Label = "BEST LAP",
-            kpi2Value = bestLapLabel,
-            kpi2Accent = EndGold,
-            kpi3Label = "TAKEDOWNS",
-            kpi3Value = "${stats.takedowns} KO",
-            kpi3Accent = EndEmerald,
-            expanded = showFullStats,
-            onToggleExpanded = { showFullStats = !showFullStats }
-        )
-        if (showFullStats) {
-            RaceStatsBreakdownGrid(
-                stats = stats,
-                speedDisplay = "${track.displaySpeed(stats.topSpeedMph.toFloat())} ${track.speedUnitLabel}",
-                progressPct = 100
-            )
+        // ── Always-Visible Compact 6-KPI Telemetry Strip (Zero Scroll, Zero Toggle) ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("end_race_stats_grid"),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            EndStatTile("TOP SPD", "${track.displaySpeed(stats.topSpeedMph.toFloat())} ${track.speedUnitLabel}", EndCyan, Modifier.weight(1.1f))
+            EndStatTile("BEST LAP", bestLapLabel, EndGold, Modifier.weight(0.95f))
+            EndStatTile("HITS/KO", "${stats.hitsLanded}/${stats.takedowns}", EndEmerald, Modifier.weight(0.9f))
+            EndStatTile("NEAR MISS", "${stats.nearMisses}", EndCyan, Modifier.weight(0.9f))
+            EndStatTile("SHORTCUT", "${stats.shortcutsTaken}", Color(0xFFFF8A5B), Modifier.weight(0.9f))
+            EndStatTile("TIME", String.format(java.util.Locale.US, "%.1fs", stats.durationSec), EndGold, Modifier.weight(0.9f))
         }
 
         // ── Primary Actions Row ──
@@ -450,10 +440,9 @@ fun RashRaceFailModal(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // ── Outcome Identity Row (testTag: busted_illustration / wrecked_3d_scene) ──
         Row(
@@ -573,26 +562,19 @@ fun RashRaceFailModal(
             }
         }
 
-        // ── Compact KPI Bar & Expandable Stats ──
-        EndRaceCompactKpiBar(
-            kpi1Label = "TOP SPEED",
-            kpi1Value = "${track.displaySpeed(topDisplaySpd.toFloat())} ${track.speedUnitLabel}",
-            kpi1Accent = EndCyan,
-            kpi2Label = "DISTANCE",
-            kpi2Value = failDistKm,
-            kpi2Accent = EndGold,
-            kpi3Label = "PURSUIT",
-            kpi3Value = "HEAT LV ${overlay.heatReached}",
-            kpi3Accent = if (isBusted || overlay.heatReached >= 2) EndCrimson else EndEmerald,
-            expanded = showFullStats,
-            onToggleExpanded = { showFullStats = !showFullStats }
-        )
-        if (showFullStats) {
-            RaceStatsBreakdownGrid(
-                stats = stats,
-                speedDisplay = "${track.displaySpeed(topDisplaySpd.toFloat())} ${track.speedUnitLabel}",
-                progressPct = overlay.progressPct
-            )
+        // ── Always-Visible Compact 6-KPI Telemetry Strip (Zero Scroll, Zero Toggle) ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("end_race_stats_grid"),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            EndStatTile("TOP SPD", "${track.displaySpeed(topDisplaySpd.toFloat())} ${track.speedUnitLabel}", EndCyan, Modifier.weight(1.1f))
+            EndStatTile("DISTANCE", failDistKm, EndGold, Modifier.weight(0.95f))
+            EndStatTile("PROGRESS", "${overlay.progressPct}%", EndCyan, Modifier.weight(0.9f))
+            EndStatTile("HITS/KO", "${stats.hitsLanded}/${stats.takedowns}", EndEmerald, Modifier.weight(0.9f))
+            EndStatTile("COPS HIT", "${stats.speedTrapsHit}/${stats.copsHit}", EndEmber, Modifier.weight(0.9f))
+            EndStatTile("HEAT", "LV ${overlay.heatReached}", if (isBusted || overlay.heatReached >= 2) EndCrimson else EndEmerald, Modifier.weight(0.85f))
         }
 
         // ── Primary Action: REMATCH ──
@@ -793,7 +775,7 @@ private fun EndStatTile(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
+                    fontSize = 9.5.sp,
                     letterSpacing = 0.5.sp,
                     fontWeight = FontWeight.SemiBold
                 ),

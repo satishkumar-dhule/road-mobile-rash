@@ -234,6 +234,144 @@ internal fun CompactUpgradeCard(
 }
 
 @Composable
+internal fun CompactUpgradeGridCard(
+    statKey: String,
+    title: String,
+    deltaBadge: String,
+    icon: ImageVector,
+    level: Int,
+    accent: Color,
+    cost: Int,
+    cash: Int,
+    selected: Boolean,
+    fmt: NumberFormat,
+    onPreview: () -> Unit,
+    onUpgrade: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val maxed = level >= RashCatalog.MAX_UPGRADE_LEVEL
+    val canBuy = !maxed && cash >= cost
+    val shortfall = (cost - cash).coerceAtLeast(0)
+    val shape = remember { CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp) }
+
+    Surface(
+        shape = shape,
+        color = if (selected) RashSurfaceHighlight else RashSurfaceElevated,
+        border = BorderStroke(
+            width = if (selected) 1.4.dp else 1.dp,
+            color = when {
+                selected -> accent
+                maxed -> accent.copy(alpha = 0.48f)
+                else -> RashBorder
+            }
+        ),
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = onPreview)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 11.5.sp,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = "$level/${RashCatalog.MAX_UPGRADE_LEVEL}",
+                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(fontSize = 10.sp),
+                    color = accent,
+                    maxLines = 1
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                for (p in 0 until RashCatalog.MAX_UPGRADE_LEVEL) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(3.5.dp)
+                            .background(if (p < level) accent else RashSurface)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = deltaBadge,
+                    style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(fontSize = 9.5.sp),
+                    color = if (maxed) RashGold else RashGreen,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 4.dp)
+                )
+                Button(
+                    onClick = onUpgrade,
+                    enabled = canBuy,
+                    shape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (maxed) RashSurfaceHighlight else accent,
+                        disabledContainerColor = if (maxed) RashGreenSurface else RashDangerSurface,
+                        contentColor = RashNitroInk,
+                        disabledContentColor = if (maxed) RashGreen else RashCrimsonSoft
+                    ),
+                    border = when {
+                        maxed -> BorderStroke(0.9.dp, RashGreen.copy(alpha = 0.55f))
+                        !canBuy -> BorderStroke(0.9.dp, RashCrimson.copy(alpha = 0.45f))
+                        else -> null
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("upgrade_$statKey")
+                ) {
+                    Text(
+                        text = when {
+                            maxed -> "MAX"
+                            canBuy -> "$${fmt.format(cost)}"
+                            else -> "-$${fmt.format(shortfall)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun BikeAndOperatorStudioShowcase(
     operator: RashOperatorSpec,
     bike: RashBikeSpec,
@@ -262,7 +400,8 @@ internal fun BikeAndOperatorStudioShowcase(
     displaySpeedFn: (Float) -> Int = { it.toInt() },
     calmMode: Boolean = false,
     useTwoRowSpecBars: Boolean = false,
-    stageHeightOverride: Dp? = null
+    stageHeightOverride: Dp? = null,
+    stageUsesWeight: Boolean = false
 ) {
     val curSpeedVal = bike.baseTopSpeed + speedBonus
     val curAccelVal = bike.baseAccel + accelBonus
@@ -319,7 +458,7 @@ internal fun BikeAndOperatorStudioShowcase(
             border = BorderStroke(1.dp, RashBorder),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(stageHeight)
+                .let { if (stageUsesWeight) it.weight(1f) else it.height(stageHeight) }
                 .pointerInput(bike.id, operator.id) {
                     detectDragGestures(
                         onDragEnd = { tiltX = 0f; tiltY = 0f },
@@ -371,11 +510,10 @@ internal fun BikeAndOperatorStudioShowcase(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Floating showroom chassis plate matching the selected car's exact body, paint & aero kit
-                Surface(
-                    shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
-                    color = RashVoid.copy(alpha = 0.74f),
-                    border = BorderStroke(1.2.dp, bike.accentColor.copy(alpha = 0.72f)),
+                // Clean open showroom chassis silhouette with subtle accent floor glow
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
@@ -385,50 +523,59 @@ internal fun BikeAndOperatorStudioShowcase(
                             cameraDistance = 12f * density
                         }
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(
-                            horizontal = if (isCompact) 14.dp else 22.dp,
-                            vertical = if (isCompact) 5.dp else 9.dp
-                        )
+                    VehicleSilhouetteIcon(
+                        vehicleClass = bike.vehicleClass,
+                        color = bike.primaryColor,
+                        hasWing = bike.hasWing,
+                        isPoliceLivery = bike.isPoliceLivery,
+                        isTaxiLivery = bike.isTaxiLivery,
+                        modifier = Modifier
+                            .width(if (isCompact) 118.dp else 156.dp)
+                            .height(if (isCompact) 40.dp else 54.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(if (isCompact) 108.dp else 144.dp)
+                            .height(2.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        bike.accentColor.copy(alpha = 0.85f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(CutCornerShape(topEnd = 5.dp, bottomStart = 5.dp))
+                            .background(RashVoid.copy(alpha = 0.72f))
+                            .padding(horizontal = 7.dp, vertical = 1.dp)
                     ) {
-                        VehicleSilhouetteIcon(
-                            vehicleClass = bike.vehicleClass,
-                            color = bike.primaryColor,
-                            hasWing = bike.hasWing,
-                            isPoliceLivery = bike.isPoliceLivery,
-                            isTaxiLivery = bike.isTaxiLivery,
-                            modifier = Modifier
-                                .width(if (isCompact) 104.dp else 148.dp)
-                                .height(if (isCompact) 36.dp else 52.dp)
+                        Text(
+                            text = bike.vehicleClass.shortLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = if (isCompact) 9.sp else 10.sp,
+                                letterSpacing = 1.4.sp
+                            ),
+                            color = bike.vehicleClass.badgeColor,
+                            maxLines = 1
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        if (bike.hasWing) {
                             Text(
-                                text = bike.vehicleClass.shortLabel,
+                                text = "GT WING",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = DisplayFontFamily,
-                                    fontSize = if (isCompact) 9.sp else 10.5.sp,
-                                    letterSpacing = 1.6.sp
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 0.6.sp
                                 ),
-                                color = bike.vehicleClass.badgeColor,
+                                color = RashAmber,
                                 maxLines = 1
                             )
-                            if (bike.hasWing) {
-                                Text(
-                                    text = "GT WING",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontSize = 8.5.sp,
-                                        letterSpacing = 0.8.sp
-                                    ),
-                                    color = RashAmber,
-                                    maxLines = 1
-                                )
-                            }
                         }
                     }
                 }
@@ -458,42 +605,18 @@ internal fun BikeAndOperatorStudioShowcase(
                     )
                 }
 
-                if (isCompact) {
-                    Surface(
-                        shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
-                        color = RashVoid.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, bike.accentColor.copy(alpha = 0.72f)),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .widthIn(max = 200.dp)
-                    ) {
-                        Text(
-                            text = "${bike.name} • ${displaySpeedFn(curSpeedVal)} $speedUnitLabel",
-                            style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                                fontFamily = DisplayFontFamily,
-                                fontSize = 10.sp
-                            ),
-                            color = bike.accentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                } else {
-                    Surface(
-                        shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
-                        color = RashVoid.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, RashBorder),
-                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Drag to tilt",
-                            tint = TextSecondary,
-                            modifier = Modifier.padding(5.dp).size(13.dp)
-                        )
-                    }
+                Surface(
+                    shape = CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
+                    color = RashVoid.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, RashBorder),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Drag to tilt",
+                        tint = TextSecondary,
+                        modifier = Modifier.padding(5.dp).size(13.dp)
+                    )
                 }
 
                 Surface(
@@ -589,9 +712,9 @@ internal fun BikeAndOperatorStudioShowcase(
         if (useTwoRowSpecBars) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BikeSpecBar(
                         label = "SPD",
                         valueText = curSpdDisp.toString(),
@@ -615,7 +738,7 @@ internal fun BikeAndOperatorStudioShowcase(
                         modifier = Modifier.weight(1f)
                     )
                     BikeSpecBar(
-                        label = "GRIP",
+                        label = "GRP",
                         valueText = curGripDisp.toString(),
                         deltaText = if (nextGripDisp != curGripDisp) "→$nextGripDisp" else null,
                         deltaPositive = nextGripDisp >= curGripDisp,
@@ -625,8 +748,19 @@ internal fun BikeAndOperatorStudioShowcase(
                         icon = Icons.Rounded.DirectionsCar,
                         modifier = Modifier.weight(1f)
                     )
+                    BikeSpecBar(
+                        label = "N2O",
+                        valueText = "$curNitroDisp",
+                        deltaText = if (nextNitroDisp != curNitroDisp) "→$nextNitroDisp" else null,
+                        deltaPositive = nextNitroDisp >= curNitroDisp,
+                        current = nitroFrac,
+                        target = nitroNextFrac,
+                        color = RashGreen,
+                        icon = Icons.Rounded.Bolt,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BikeSpecBar(
                         label = "HND",
                         valueText = curHndDisp.toString(),
@@ -661,16 +795,6 @@ internal fun BikeAndOperatorStudioShowcase(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                BikeSpecBar(
-                    label = "N2O",
-                    valueText = "$curNitroDisp%",
-                    deltaText = if (nextNitroDisp != curNitroDisp) "→$nextNitroDisp%" else null,
-                    deltaPositive = nextNitroDisp >= curNitroDisp,
-                    current = nitroFrac,
-                    target = nitroNextFrac,
-                    color = RashGreen,
-                    icon = Icons.Rounded.Bolt
-                )
             }
         } else if (isCompact) {
             Row(

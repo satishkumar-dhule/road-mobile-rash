@@ -103,15 +103,14 @@ object TrafficAI {
             val innerLeft = if (lht) lanes[2] else lanes[1]
             val leftOuter = if (lht) lanes[3] else lanes[0]
 
-            // Lighter, cleaner open-highway layout: 6 cars spaced generously across 8m..138m
-            // plus 1 distant slow-lane rig, leaving wide overtaking corridors on every lane slice.
+            // Clean, generously spaced opening highway traffic leaving wide starting lanes for player & rivals
             val initialSpecs = arrayOf(
-                InitialVehicleSpec(rightOuter, 8f, baseSpeedForKind(TrafficKind.MUSCLE, 0), TrafficKind.MUSCLE, isRival = true),
-                InitialVehicleSpec(innerLeft, 21f, baseSpeedForKind(TrafficKind.SUV, 1), TrafficKind.SUV),
-                InitialVehicleSpec(rightOuter, 52f, baseSpeedForKind(TrafficKind.PICKUP, 2), TrafficKind.PICKUP),
-                InitialVehicleSpec(leftOuter, 82f, baseSpeedForKind(TrafficKind.TAXI, 3), TrafficKind.TAXI),
-                InitialVehicleSpec(rightOuter, 112f, baseSpeedForKind(TrafficKind.HEAVY_TRUCK, 4), TrafficKind.HEAVY_TRUCK),
-                InitialVehicleSpec(innerRight, 138f, baseSpeedForKind(TrafficKind.VAN, 5), TrafficKind.VAN)
+                InitialVehicleSpec(rightOuter, 26f, baseSpeedForKind(TrafficKind.MUSCLE, 0), TrafficKind.MUSCLE, isRival = true),
+                InitialVehicleSpec(innerLeft, 52f, baseSpeedForKind(TrafficKind.SUV, 1), TrafficKind.SUV),
+                InitialVehicleSpec(leftOuter, 82f, baseSpeedForKind(TrafficKind.PICKUP, 2), TrafficKind.PICKUP),
+                InitialVehicleSpec(rightOuter, 114f, baseSpeedForKind(TrafficKind.TAXI, 3), TrafficKind.TAXI),
+                InitialVehicleSpec(innerRight, 146f, baseSpeedForKind(TrafficKind.HEAVY_TRUCK, 4), TrafficKind.HEAVY_TRUCK),
+                InitialVehicleSpec(innerLeft, 178f, baseSpeedForKind(TrafficKind.VAN, 5), TrafficKind.VAN)
             )
 
             for (idx in initialSpecs.indices) {
@@ -240,7 +239,8 @@ object TrafficAI {
             onEngaged: (TrafficCar) -> Unit,
             onBaited: (TrafficCar) -> Unit,
             onCollisionEvent: (GameConstants.TrafficCollisionEvent) -> Unit,
-            onNearMiss: (TrafficCar) -> Unit
+            onNearMiss: (TrafficCar) -> Unit,
+            isSpawnClear: (x: Float, z: Float, halfW: Float, halfL: Float) -> Boolean = { _, _, _, _ -> true }
         ): Int {
             var activeBlockers = 0
             val allLanes = GameConstants.LANE_CENTERS_NORM
@@ -257,7 +257,8 @@ object TrafficAI {
                         old = raw,
                         playerZ = playerZ,
                         allLanes = allLanes,
-                        isLeftHandTraffic = track.isLeftHandTraffic
+                        isLeftHandTraffic = track.isLeftHandTraffic,
+                        isSpawnClear = isSpawnClear
                     )
                     slots[i] = recycled
                     laneTargets[i] = recycled.x
@@ -297,9 +298,7 @@ object TrafficAI {
 
                 var desiredSpeed = raw.speed
                 var blinkerDir = raw.blinkerDir
-                val nextStability = if (raw.aiState != PettyAiState.WRECKED && nextCooldown <= 0f) {
-                    (raw.stability + dt * 0.14f).coerceAtMost(1f)
-                } else raw.stability
+                val nextStability = raw.stability.coerceIn(0f, 1f)
 
                 if (raw.aiState == PettyAiState.CRUISING && abs(nextVx) < 0.08f) {
                     val naturalCruise = baseSpeedForKind(raw.kind, raw.id)
@@ -478,38 +477,55 @@ object TrafficAI {
                 slots[i] = car.copy(z = newZ, nearMissed = nearMissed)
             }
 
-            // 2. Zero-allocation traffic-to-traffic lateral & longitudinal separation pass
+            // 2. Zero-allocation traffic-to-traffic lateral & longitudinal separation pass (always re-reads latest slot!)
             for (i in 0 until capacity) {
-                val a = slots[i] ?: continue
-                val specA = GameConstants.vehicleCollisionSpec(a.kind)
+                if (slots[i] == null) continue
                 for (j in i + 1 until capacity) {
+                    val a = slots[i] ?: break
                     val b = slots[j] ?: continue
+                    val specA = GameConstants.vehicleCollisionSpec(a.kind)
                     val specB = GameConstants.vehicleCollisionSpec(b.kind)
-                    val dzAB = abs(a.z - b.z)
-                    val minLen = specA.halfLengthM + specB.halfLengthM + 0.35f
-                    if (dzAB > minLen) continue
+                    val dzSigned = b.z - a.z
+                    val dzAB = abs(dzSigned)
+                    val minLen = specA.halfLengthM + specB.halfLengthM + GameConstants.MIN_BUMPER_GAP_M
+                    if (dzAB >= minLen) continue
                     val dxSigned = a.x - b.x
-                    val minW = specA.halfWidthNorm + specB.halfWidthNorm
+                    val minW = specA.halfWidthNorm + specB.halfWidthNorm + GameConstants.MIN_SIDE_GAP_NORM
                     if (abs(dxSigned) >= minW) continue
 
-                    val push = if (dxSigned >= 0f) 1f else -1f
-                    val overlap = minW - abs(dxSigned)
+                    val overlapX = minW - abs(dxSigned)
+                    val overlapZ = minLen - dzAB
                     val totalM = specA.mass + specB.mass
                     val wA = specB.mass / totalM
                     val wB = specA.mass / totalM
 
-                    val newAX = (a.x + push * overlap * wA).coerceIn(-1.05f, 1.05f)
-                    val newBX = (b.x - push * overlap * wB).coerceIn(-1.05f, 1.05f)
-                    val relVx = a.vx - b.vx
-                    val bounceImpulse = if (relVx * push < 0f) (-relVx * push) * 0.55f else 0.14f
-                    slots[i] = a.copy(
-                        x = newAX,
-                        vx = (a.vx + push * bounceImpulse * wA).coerceIn(-1.8f, 1.8f)
-                    )
-                    slots[j] = b.copy(
-                        x = newBX,
-                        vx = (b.vx - push * bounceImpulse * wB).coerceIn(-1.8f, 1.8f)
-                    )
+                    if (overlapX / minW <= overlapZ / minLen) {
+                        val push = if (dxSigned >= 0f) 1f else -1f
+                        val newAX = (a.x + push * overlapX * wA).coerceIn(-0.98f, 0.98f)
+                        val newBX = (b.x - push * overlapX * wB).coerceIn(-0.98f, 0.98f)
+                        if (abs(newAX - newBX) >= minW - 0.01f) {
+                            val relVx = a.vx - b.vx
+                            val bounceImpulse = if (relVx * push < 0f) (-relVx * push) * 0.55f else 0.14f
+                            slots[i] = a.copy(
+                                x = newAX,
+                                vx = (a.vx + push * bounceImpulse * wA).coerceIn(-1.8f, 1.8f)
+                            )
+                            slots[j] = b.copy(
+                                x = newBX,
+                                vx = (b.vx - push * bounceImpulse * wB).coerceIn(-1.8f, 1.8f)
+                            )
+                            continue
+                        }
+                    }
+
+                    // Longitudinal bumper-to-bumper fallback + trailing speed match
+                    val pushZ = if (dzSigned >= 0f) 1f else -1f
+                    val newAZ = a.z - pushZ * overlapZ * wA
+                    val newBZ = b.z + pushZ * overlapZ * wB
+                    val speedA = if (pushZ > 0f && a.speed > b.speed) b.speed else a.speed
+                    val speedB = if (pushZ < 0f && b.speed > a.speed) a.speed else b.speed
+                    slots[i] = a.copy(z = newAZ, speed = speedA)
+                    slots[j] = b.copy(z = newBZ, speed = speedB)
                 }
             }
 
@@ -578,7 +594,7 @@ object TrafficAI {
                     for (j in 0 until capacity) {
                         if (j == slotIdx) continue
                         val other = slots[j] ?: continue
-                        if (abs(other.x - candX) < 0.26f && abs(other.z - car.z) < 34f) {
+                        if (abs(other.x - candX) < 0.38f && abs(other.z - car.z) < 42f) {
                             laneClear = false
                             break
                         }
@@ -608,40 +624,49 @@ object TrafficAI {
             old: TrafficCar,
             playerZ: Float,
             allLanes: FloatArray,
-            isLeftHandTraffic: Boolean
+            isLeftHandTraffic: Boolean,
+            isSpawnClear: (x: Float, z: Float, halfW: Float, halfL: Float) -> Boolean
         ): TrafficCar {
             var laneX = allLanes[Random.nextInt(allLanes.size)]
             var bestZ = playerZ + 125f + Random.nextFloat() * 175f
-            // Wide anti-tailgate & anti-wall-off check: max 1 car per 30m slice for spacious highway flow
-            for (pass in 0..11) {
+            var laneIdx = GameConstants.nearestLaneIndex(laneX)
+            var isFastLane = if (isLeftHandTraffic) laneIdx >= 2 else laneIdx <= 1
+            var candidateKind = HIGHWAY_TRAFFIC_ROTATION[(nextId * 3 + laneIdx) % HIGHWAY_TRAFFIC_ROTATION.size]
+            var kind = if (isFastLane && (candidateKind == TrafficKind.HEAVY_TRUCK || candidateKind == TrafficKind.VAN)) {
+                if (nextId % 2 == 0) TrafficKind.SPORTS else TrafficKind.SEDAN
+            } else {
+                candidateKind
+            }
+            // Wide anti-tailgate, anti-wall-off & cross-pool clearance check
+            for (pass in 0..15) {
+                val spec = GameConstants.vehicleCollisionSpec(kind)
                 var sameLaneClash = false
                 var bandCrowdedCount = 0
                 for (k in 0 until capacity) {
                     val other = slots[k] ?: continue
                     if (other.id == old.id) continue
                     val dzDiff = abs(other.z - bestZ)
-                    if (abs(other.x - laneX) < 0.26f && dzDiff < MIN_HEADWAY_M) {
+                    if (abs(other.x - laneX) < 0.36f && dzDiff < MIN_HEADWAY_M) {
                         sameLaneClash = true
                     }
                     if (dzDiff < 30f) {
                         bandCrowdedCount++
                     }
                 }
-                if (!sameLaneClash && bandCrowdedCount < 1) break
-                if (pass == 2 || pass == 6) {
-                    laneX = allLanes[(GameConstants.nearestLaneIndex(laneX) + 1) % allLanes.size]
+                val crossPoolClear = isSpawnClear(laneX, bestZ, spec.halfWidthNorm, spec.halfLengthM)
+                if (!sameLaneClash && bandCrowdedCount < 1 && crossPoolClear) break
+                if (pass % 2 == 1) {
+                    laneIdx = (laneIdx + 1) % allLanes.size
+                    laneX = allLanes[laneIdx]
+                    isFastLane = if (isLeftHandTraffic) laneIdx >= 2 else laneIdx <= 1
+                    candidateKind = HIGHWAY_TRAFFIC_ROTATION[(nextId * 3 + laneIdx) % HIGHWAY_TRAFFIC_ROTATION.size]
+                    kind = if (isFastLane && (candidateKind == TrafficKind.HEAVY_TRUCK || candidateKind == TrafficKind.VAN)) {
+                        if (nextId % 2 == 0) TrafficKind.SPORTS else TrafficKind.SEDAN
+                    } else {
+                        candidateKind
+                    }
                 }
                 bestZ += 42f
-            }
-
-            // Respect LHT/RHT lane discipline: keep heavy trucks & vans strictly in outer/slow lanes
-            val laneIdx = GameConstants.nearestLaneIndex(laneX)
-            val isFastLane = if (isLeftHandTraffic) laneIdx >= 2 else laneIdx <= 1
-            val candidateKind = HIGHWAY_TRAFFIC_ROTATION[(nextId * 3 + laneIdx) % HIGHWAY_TRAFFIC_ROTATION.size]
-            val kind = if (isFastLane && (candidateKind == TrafficKind.HEAVY_TRUCK || candidateKind == TrafficKind.VAN)) {
-                if (nextId % 2 == 0) TrafficKind.SPORTS else TrafficKind.SEDAN
-            } else {
-                candidateKind
             }
 
             // Completely independent natural cruising speed (never tied to player's speed!)
@@ -662,6 +687,16 @@ object TrafficAI {
                 isRival = old.isRival
             )
         }
+
+        fun getSlot(idx: Int): TrafficCar? = if (idx in 0 until capacity) slots[idx] else null
+
+        fun setSlot(idx: Int, car: TrafficCar) {
+            if (idx in 0 until capacity) {
+                slots[idx] = car
+            }
+        }
+
+        fun flushSnapshot() = rebuildSnapshot()
 
         private fun rebuildSnapshot() {
             snapshot.clear()

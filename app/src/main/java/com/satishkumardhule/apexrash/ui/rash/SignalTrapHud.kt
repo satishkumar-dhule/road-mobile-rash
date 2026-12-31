@@ -89,11 +89,11 @@ import com.satishkumardhule.apexrash.ui.theme.TextPrimary
 import com.satishkumardhule.apexrash.ui.theme.TextSecondary
 import java.util.Locale
 
-private val HighwayGreen = Color(0xCC0D6E45)
+private val HighwayGreen = Color(0xEA0C6E44)
 private val HighwayGreenBright = Color(0xFF4ADE80)
 private val SignalAmber = Color(0xFFF59E0B)
-private val SleekGlassBg = Color(0x50080C14)
-private val SleekGlassHairline = Color(0x2EFFECD2)
+private val SleekGlassBg = Color(0xD8080D16)
+private val SleekGlassHairline = Color(0x4AFFECD2)
 
 /**
  * Overhead stylized green highway exit sign showing live distance countdown (450m -> 200m -> 50m).
@@ -292,8 +292,8 @@ internal fun TurnSignalPad(
         shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
         color = when {
             lit -> SignalAmber
-            active -> Color(0x9E784905)
-            else -> Color(0x6E101822)
+            active -> Color(0xCC784905)
+            else -> Color(0xCC101822)
         },
         border = BorderStroke(
             width = if (active) 2.dp else 1.3.dp,
@@ -387,8 +387,8 @@ fun SignalTrapDashboardGps(
         color = SleekGlassBg,
         border = BorderStroke(width = 0.9.dp, color = borderCol),
         modifier = modifier
-            .width(172.dp)
-            .height(108.dp)
+            .width(160.dp)
+            .height(94.dp)
             .testTag("signal_trap_gps")
     ) {
         Column(
@@ -411,7 +411,7 @@ fun SignalTrapDashboardGps(
                     },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 8.2.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.4.sp
                     ),
@@ -429,7 +429,7 @@ fun SignalTrapDashboardGps(
                 Text(
                     text = if (hdrDist > 0) "${hdrDist}M" else "L${state.currentLap}",
                     style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                        fontSize = 8.8.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = if (showExit && distM < 120) Color(0xFFE3F24A) else Color.White,
@@ -480,10 +480,10 @@ fun SignalTrapDashboardGps(
                     text = state.navInstruction,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 7.8.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.2.sp,
-                        lineHeight = 9.sp
+                        lineHeight = 10.5.sp
                     ),
                     color = navTextColor,
                     maxLines = 1,
@@ -572,7 +572,7 @@ fun PettyDriverReactionPip(
                         text = if (current.isBaited) "BAITED!" else "PETTY DRIVER",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = 8.sp,
+                            fontSize = 9.sp,
                             letterSpacing = 0.8.sp
                         ),
                         color = accent,
@@ -808,7 +808,7 @@ fun RacePositionBadge(
                 Text(
                     text = if (rankDelta > 0) "▲" else "▼",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.5.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Black
                     ),
                     color = deltaColor,
@@ -898,8 +898,8 @@ fun DashboardTachometerBar(
             // Gear badge
             Surface(
                 shape = CutCornerShape(topEnd = 4.dp, bottomStart = 4.dp),
-                color = if (isShiftFlashing) Color.White.copy(alpha = 0.85f) else Color(0x70000000),
-                border = BorderStroke(0.6.dp, if (isShiftFlashing) RashCyan else Color(0x35FFFFFF)),
+                color = if (isShiftFlashing) Color.White.copy(alpha = 0.92f) else Color(0xCC060A10),
+                border = BorderStroke(0.8.dp, if (isShiftFlashing) RashCyan else Color(0x55FFFFFF)),
                 modifier = Modifier.padding(bottom = 1.dp)
             ) {
                 Text(
@@ -920,7 +920,7 @@ fun DashboardTachometerBar(
                     text = if (rpm in 0.72f..0.91f) "★ LAUNCH ZONE ★" else "REV FOR BOOST",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 8.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.5.sp
                     ),
@@ -931,10 +931,10 @@ fun DashboardTachometerBar(
                     text = "${(rpm * 9200).toInt()} RPM",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 8.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = Color.White.copy(alpha = 0.55f)
+                    color = Color.White.copy(alpha = 0.85f)
                 )
             }
         }
@@ -1078,7 +1078,7 @@ fun HeatAndBustHudCluster(
                     text = if (state.heatLevel > 0) "HEAT ${state.heatLevel}" else "CLEAR",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 8.5.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 0.6.sp
                     ),
@@ -1129,7 +1129,7 @@ fun HeatAndBustHudCluster(
                         text = "STEALTH ${secLeft}S",
                         style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
                             fontFamily = DisplayFontFamily,
-                            fontSize = 8.5.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 0.6.sp
                         ),
@@ -1167,7 +1167,7 @@ fun HeatAndBustHudCluster(
                             text = if (state.bustedSlowMo) "BUSTED!" else "PULLING OVER!",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = DisplayFontFamily,
-                                fontSize = 8.5.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.7.sp
                             ),
@@ -1177,7 +1177,7 @@ fun HeatAndBustHudCluster(
                         Text(
                             text = "${(fill * 100f).toInt()}%",
                             style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                                fontSize = 8.5.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = strobeColor,
@@ -1309,7 +1309,7 @@ fun PriorityStatusSlot(
                                 text = if (state.bustedSlowMo) "BUSTED!" else "PULLING OVER!",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = DisplayFontFamily,
-                                    fontSize = 8.5.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Black,
                                     letterSpacing = 0.7.sp
                                 ),
@@ -1319,7 +1319,7 @@ fun PriorityStatusSlot(
                             Text(
                                 text = "${(fill * 100f).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
-                                    fontSize = 8.5.sp,
+                                    fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = strobe,
@@ -1368,7 +1368,7 @@ fun PriorityStatusSlot(
                             text = "STEALTH ${secLeft}S",
                             style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
                                 fontFamily = DisplayFontFamily,
-                                fontSize = 8.5.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.6.sp
                             ),
@@ -1406,7 +1406,7 @@ fun PriorityStatusSlot(
                             text = "HEAT ${state.heatLevel}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = DisplayFontFamily,
-                                fontSize = 8.5.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.6.sp
                             ),
@@ -1492,7 +1492,7 @@ fun VehicleIntegrityBar(
                 text = "${(pct * 100f).toInt()}%",
                 style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
                     fontFamily = DisplayFontFamily,
-                    fontSize = 8.5.sp,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 color = barColor,
@@ -1537,7 +1537,7 @@ fun ImpactShieldPill(
                     text = "SHIELD ${String.format(Locale.US, "%.1f", invulnSec)}S",
                     style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 8.5.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 0.6.sp
                     ),
@@ -1591,7 +1591,7 @@ fun RearPoliceAlertPill(
                     text = "REAR COP • ${distanceM}M",
                     style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 8.5.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 0.6.sp
                     ),
@@ -1643,7 +1643,7 @@ fun SlipstreamDraftPill(
                     text = label,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 8.2.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 0.6.sp
                     ),
@@ -1712,7 +1712,7 @@ private fun LegendChip(color: Color, label: String) {
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = DisplayFontFamily,
-                fontSize = 7.8.sp,
+                fontSize = 9.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.4.sp
             ),

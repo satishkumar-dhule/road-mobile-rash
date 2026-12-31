@@ -70,9 +70,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-private val LoopBg = Color(0xCC060C16)
+private val LoopBg = Color(0xEA060C16)
 private val LoopTrackTarmac = Color(0xFF1F2B3F)
-private val LoopTrackCenter = Color(0x55E2E8F0)
+private val LoopTrackCenter = Color(0x88E2E8F0)
 private val ExitGreen = Color(0xFF4ADE80)
 private val RivalMagenta = Color(0xFFFF3CAC)
 
@@ -476,15 +476,15 @@ fun ExpandedCircuitMapModal(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xA6030711))
+            .background(Color(0xDB030711))
             .clickable(onClick = onDismiss)
             .testTag("expanded_circuit_map_modal"),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = CutCornerShape(topEnd = 18.dp, bottomStart = 18.dp),
-            color = Color(0xEB0A1220),
-            border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.72f)),
+            color = Color(0xF50B1220),
+            border = BorderStroke(1.4.dp, accentColor.copy(alpha = 0.85f)),
             modifier = Modifier
                 .fillMaxWidth(0.86f)
                 .widthIn(max = 560.dp)

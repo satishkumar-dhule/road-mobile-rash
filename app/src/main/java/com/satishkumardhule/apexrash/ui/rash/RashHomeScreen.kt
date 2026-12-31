@@ -211,15 +211,17 @@ fun RashHomeScreen(
         ) {
             val isLandscapeSplit = maxWidth > maxHeight && maxWidth >= 560.dp
             val isVeryShort = maxHeight < 420.dp
+            val isUltraShort = maxHeight < 370.dp
             val isShort = maxHeight < 680.dp
             val isNarrow = maxWidth < 380.dp
             val hPad = when {
-                isNarrow -> 12.dp
-                isLandscapeSplit -> 20.dp
-                else -> 20.dp
+                isNarrow -> 10.dp
+                isLandscapeSplit -> if (isUltraShort) 14.dp else 18.dp
+                else -> 18.dp
             }
             val vPad = when {
-                isVeryShort -> 8.dp
+                isUltraShort -> 5.dp
+                isVeryShort -> 7.dp
                 isShort -> 10.dp
                 else -> 14.dp
             }
@@ -439,7 +441,11 @@ fun RashHomeScreen(
                         ) {
                             HomeWordmarkLockup(
                                 eyebrow = "SIGNAL TRAP • ${track.name.uppercase(Locale.US)}",
-                                titleSizeSp = if (isVeryShort) 48f else 58f,
+                                titleSizeSp = when {
+                                    isUltraShort -> 42f
+                                    isVeryShort -> 46f
+                                    else -> 58f
+                                },
                                 stackedOverlapDp = if (isVeryShort) -8 else -10
                             )
 
@@ -454,8 +460,8 @@ fun RashHomeScreen(
 
                         // Right Launch Deck
                         Column(
-                            modifier = Modifier.widthIn(min = 300.dp, max = 382.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (isVeryShort) 6.dp else 8.dp)
+                            modifier = Modifier.widthIn(min = 292.dp, max = 382.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (isUltraShort) 4.dp else if (isVeryShort) 6.dp else 8.dp)
                         ) {
                             HomeDifficultyBar(
                                 selectedDifficulty = state.difficulty,
@@ -470,7 +476,7 @@ fun RashHomeScreen(
                                 tone = RashTone.EMBER,
                                 leadingIcon = Icons.Rounded.Flag,
                                 trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
-                                height = if (isVeryShort) 50.dp else 54.dp,
+                                height = if (isUltraShort) 48.dp else if (isVeryShort) 50.dp else 54.dp,
                                 tag = "rash_race_button",
                                 pulseSheen = !state.calmMode,
                                 modifier = Modifier.fillMaxWidth()
@@ -807,10 +813,10 @@ private fun FramelessNavTab(
 ) {
     Column(
         modifier = modifier
-            .heightIn(min = 50.dp)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .let { if (tag != null) it.testTag(tag) else it }
-            .padding(horizontal = 3.dp, vertical = 5.dp),
+            .padding(horizontal = 3.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -830,8 +836,8 @@ private fun FramelessNavTab(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = BodyFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 8.5.sp,
-                letterSpacing = 0.6.sp
+                fontSize = 9.5.sp,
+                letterSpacing = 0.4.sp
             ),
             color = if (tint == TextPrimary) TextSecondary else tint,
             maxLines = 1,

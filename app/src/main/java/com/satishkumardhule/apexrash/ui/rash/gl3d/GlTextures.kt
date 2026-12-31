@@ -20,113 +20,283 @@ import kotlin.random.Random
  */
 object GlTextures {
 
+    enum class RoadSurfaceStyle {
+        ASPHALT,
+        DESERT_SAND,
+        SNOW_ICE,
+        DIRT_GRAVEL,
+        WET_NEON,
+        SALT_FLAT
+    }
+
+    /** Convenience wrapper for standard motorsport asphalt highway texture. */
+    fun createAsphaltTexture(): Int = createRoadTexture(RoadSurfaceStyle.ASPHALT)
+
     /**
-     * 1024x1024 repeating 4-lane asphalt highway texture featuring:
-     * - Aggregate mineral grain noise
-     * - Subtle darker twin tire-wear tracks down the center of each lane
-     * - Concrete outer shoulder strips with expansion seams
-     * - Solid crisp white outer shoulder lines
-     * - Dashed white lane dividers & double-yellow center divider
+     * 1024x1024 repeating 4-lane highway texture tailored per terrain style.
+     * Alpha channel encodes packed PBR roughness (high = matte dust/earth, low = glossy wet/icy tire tracks).
      */
-    fun createAsphaltTexture(): Int {
+    fun createRoadTexture(style: RoadSurfaceStyle): Int {
         val size = 1024
         val bmp = createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
-        // Rich motorsport dark-slate tarmac with matte high roughness alpha (236)
-        c.drawColor(Color.argb(236, 78, 86, 96))
+        data class Palette(
+            val base: Int,
+            val shoulder: Int,
+            val curbA: Int,
+            val curbB: Int,
+            val rutMid: Int,
+            val rutAlpha: Int,
+            val rutRgb: Triple<Int, Int, Int>,
+            val grainBright: Triple<Int, Int, Int>,
+            val grainDark: Triple<Int, Int, Int>,
+            val grainCount: Int,
+            val leftLine: Int,
+            val rightLine: Int,
+            val dashLine: Int,
+            val seamColor: Int,
+            val seed: Int
+        )
 
-        // Crisp concrete outer shoulder strips with subtle warm daylight tint
-        val shoulderW = size * 0.058f
-        p.color = Color.argb(248, 198, 192, 180)
+        val pal = when (style) {
+            RoadSurfaceStyle.ASPHALT -> Palette(
+                base = Color.argb(236, 78, 86, 96),
+                shoulder = Color.argb(248, 198, 192, 180),
+                curbA = Color.argb(220, 178, 56, 50),
+                curbB = Color.argb(240, 228, 222, 210),
+                rutMid = Color.argb(95, 44, 50, 60),
+                rutAlpha = 176,
+                rutRgb = Triple(56, 62, 72),
+                grainBright = Triple(178, 188, 198),
+                grainDark = Triple(34, 40, 48),
+                grainCount = 5200,
+                leftLine = Color.argb(254, 244, 188, 70),
+                rightLine = Color.argb(254, 246, 244, 238),
+                dashLine = Color.argb(250, 244, 242, 236),
+                seamColor = Color.argb(28, 20, 26, 34),
+                seed = 42
+            )
+            RoadSurfaceStyle.DESERT_SAND -> Palette(
+                base = Color.argb(248, 118, 96, 76),
+                shoulder = Color.argb(252, 216, 166, 108),
+                curbA = Color.argb(230, 192, 92, 46),
+                curbB = Color.argb(242, 238, 214, 172),
+                rutMid = Color.argb(88, 74, 54, 38),
+                rutAlpha = 224,
+                rutRgb = Triple(84, 66, 50),
+                grainBright = Triple(236, 196, 140),
+                grainDark = Triple(68, 46, 30),
+                grainCount = 7200,
+                leftLine = Color.argb(238, 248, 198, 96),
+                rightLine = Color.argb(228, 244, 228, 196),
+                dashLine = Color.argb(220, 248, 214, 142),
+                seamColor = Color.argb(38, 94, 62, 34),
+                seed = 137
+            )
+            RoadSurfaceStyle.SNOW_ICE -> Palette(
+                base = Color.argb(196, 112, 130, 148),
+                shoulder = Color.argb(246, 228, 238, 248),
+                curbA = Color.argb(232, 62, 158, 214),
+                curbB = Color.argb(248, 242, 248, 255),
+                rutMid = Color.argb(86, 62, 86, 112),
+                rutAlpha = 112,
+                rutRgb = Triple(92, 122, 150),
+                grainBright = Triple(240, 248, 255),
+                grainDark = Triple(64, 82, 102),
+                grainCount = 5800,
+                leftLine = Color.argb(250, 250, 168, 62),
+                rightLine = Color.argb(252, 242, 248, 255),
+                dashLine = Color.argb(242, 226, 240, 255),
+                seamColor = Color.argb(46, 196, 220, 242),
+                seed = 211
+            )
+            RoadSurfaceStyle.DIRT_GRAVEL -> Palette(
+                base = Color.argb(252, 126, 86, 62),
+                shoulder = Color.argb(254, 168, 112, 72),
+                curbA = Color.argb(218, 156, 72, 42),
+                curbB = Color.argb(226, 214, 184, 148),
+                rutMid = Color.argb(104, 72, 44, 28),
+                rutAlpha = 240,
+                rutRgb = Triple(86, 56, 38),
+                grainBright = Triple(212, 168, 124),
+                grainDark = Triple(56, 34, 20),
+                grainCount = 8600,
+                leftLine = Color.argb(200, 232, 206, 162),
+                rightLine = Color.argb(190, 226, 210, 184),
+                dashLine = Color.argb(176, 236, 218, 188),
+                seamColor = Color.argb(42, 58, 34, 20),
+                seed = 309
+            )
+            RoadSurfaceStyle.WET_NEON -> Palette(
+                base = Color.argb(164, 52, 60, 74),
+                shoulder = Color.argb(214, 112, 124, 142),
+                curbA = Color.argb(244, 214, 64, 96),
+                curbB = Color.argb(244, 186, 216, 238),
+                rutMid = Color.argb(108, 22, 28, 38),
+                rutAlpha = 92,
+                rutRgb = Triple(34, 44, 60),
+                grainBright = Triple(162, 186, 212),
+                grainDark = Triple(18, 24, 34),
+                grainCount = 4600,
+                leftLine = Color.argb(254, 92, 234, 250),
+                rightLine = Color.argb(254, 246, 248, 255),
+                dashLine = Color.argb(252, 232, 244, 255),
+                seamColor = Color.argb(44, 16, 22, 32),
+                seed = 419
+            )
+            RoadSurfaceStyle.SALT_FLAT -> Palette(
+                base = Color.argb(212, 198, 208, 216),
+                shoulder = Color.argb(244, 232, 240, 246),
+                curbA = Color.argb(232, 56, 178, 212),
+                curbB = Color.argb(248, 244, 248, 252),
+                rutMid = Color.argb(72, 134, 152, 166),
+                rutAlpha = 148,
+                rutRgb = Triple(152, 168, 180),
+                grainBright = Triple(252, 254, 255),
+                grainDark = Triple(132, 148, 162),
+                grainCount = 6000,
+                leftLine = Color.argb(252, 244, 174, 52),
+                rightLine = Color.argb(252, 56, 178, 212),
+                dashLine = Color.argb(238, 92, 118, 140),
+                seamColor = Color.argb(36, 134, 152, 168),
+                seed = 509
+            )
+        }
+
+        // Fill base road surface
+        c.drawColor(pal.base)
+
+        // Outer shoulder strips
+        val shoulderW = size * 0.062f
+        p.color = pal.shoulder
         c.drawRect(0f, 0f, shoulderW, size.toFloat(), p)
         c.drawRect(size - shoulderW, 0f, size.toFloat(), size.toFloat(), p)
 
-        // Subtle red/ivory motorsport rumble notches along the outer shoulder curb
+        // Alternating motorsport curb / berm rumble notches along shoulder edge
         var ry = 0f
         var stripeIdx = 0
         while (ry < size) {
-            p.color = if (stripeIdx % 2 == 0) Color.argb(210, 176, 58, 52) else Color.argb(235, 224, 218, 206)
-            c.drawRect(shoulderW - 14f, ry, shoulderW - 2f, ry + 32f, p)
-            c.drawRect(size - shoulderW + 2f, ry, size - shoulderW + 14f, ry + 32f, p)
+            p.color = if (stripeIdx % 2 == 0) pal.curbA else pal.curbB
+            c.drawRect(shoulderW - 16f, ry, shoulderW - 2f, ry + 32f, p)
+            c.drawRect(size - shoulderW + 2f, ry, size - shoulderW + 16f, ry + 32f, p)
             ry += 32f
             stripeIdx++
         }
 
-        // Asphalt playable span
         val roadLeft = shoulderW
         val roadRight = size - shoulderW
         val roadW = roadRight - roadLeft
         val laneW = roadW / 4f
+        val rng = Random(pal.seed)
 
-        // Darker twin tire-wear ruts per lane with LOWER alpha (172..196) so packed roughness glints softly in sun & brake lights!
+        // Terrain-specific shoulder drift intrusions (sand gusts / snow drifts / red dirt bleed)
+        if (style == RoadSurfaceStyle.DESERT_SAND || style == RoadSurfaceStyle.SNOW_ICE || style == RoadSurfaceStyle.DIRT_GRAVEL) {
+            val driftColor = when (style) {
+                RoadSurfaceStyle.DESERT_SAND -> Color.argb(120, 218, 172, 112)
+                RoadSurfaceStyle.SNOW_ICE -> Color.argb(148, 232, 242, 252)
+                else -> Color.argb(115, 168, 114, 74)
+            }
+            for (i in 0 until 26) {
+                val dy = rng.nextFloat() * size
+                val dh = 40f + rng.nextFloat() * 120f
+                val reach = 28f + rng.nextFloat() * 96f
+                p.shader = LinearGradient(
+                    roadLeft, dy, roadLeft + reach, dy,
+                    intArrayOf(driftColor, Color.TRANSPARENT),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                c.drawOval(RectF(roadLeft - 14f, dy, roadLeft + reach, dy + dh), p)
+                p.shader = LinearGradient(
+                    roadRight, dy, roadRight - reach, dy,
+                    intArrayOf(driftColor, Color.TRANSPARENT),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                c.drawOval(RectF(roadRight - reach, dy + 16f, roadRight + 14f, dy + 16f + dh), p)
+            }
+            p.shader = null
+        }
+
+        // Subtle twin tire-wear ruts per lane (packed roughness alpha written down center!)
         for (laneIdx in 0..3) {
             val laneCenter = roadLeft + laneW * (laneIdx + 0.5f)
             val rutOffset = laneW * 0.22f
             for (side in -1..1 step 2) {
                 val rx = laneCenter + side * rutOffset
-                val rw = laneW * 0.24f
+                val rw = laneW * 0.26f
                 p.shader = LinearGradient(
                     rx - rw * 0.5f, 0f, rx + rw * 0.5f, 0f,
-                    intArrayOf(
-                        Color.argb(0, 42, 48, 58),
-                        Color.argb(95, 44, 50, 60),
-                        Color.argb(0, 42, 48, 58)
-                    ),
+                    intArrayOf(Color.TRANSPARENT, pal.rutMid, Color.TRANSPARENT),
                     floatArrayOf(0f, 0.5f, 1f),
                     Shader.TileMode.CLAMP
                 )
                 c.drawRect(rx - rw * 0.5f, 0f, rx + rw * 0.5f, size.toFloat(), p)
                 p.shader = null
-                // Write slightly smoother packed roughness alpha down the polished tire rut centerline
-                p.color = Color.argb(176, 56, 62, 72)
+                p.color = Color.argb(pal.rutAlpha, pal.rutRgb.first, pal.rutRgb.second, pal.rutRgb.third)
                 p.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
                 c.drawRect(rx - rw * 0.24f, 0f, rx + rw * 0.24f, size.toFloat(), p)
                 p.xfermode = null
             }
         }
 
-        // Subtle beveled curb shadow & expansion joints across asphalt
-        p.color = Color.argb(72, 26, 32, 42)
-        c.drawRect(shoulderW, 0f, shoulderW + 8f, size.toFloat(), p)
-        c.drawRect(size - shoulderW - 8f, 0f, size - shoulderW, size.toFloat(), p)
-        p.color = Color.argb(26, 20, 26, 34)
-        for (jy in 0 until 4) {
-            val y = jy * (size / 4f)
-            c.drawRect(roadLeft, y, roadRight, y + 3f, p)
+        // Wet mirror-like puddle streaks on wet neon roads or subtle ice glazes on snow roads
+        if (style == RoadSurfaceStyle.WET_NEON || style == RoadSurfaceStyle.SNOW_ICE) {
+            val glazeAlpha = if (style == RoadSurfaceStyle.WET_NEON) 68 else 110
+            val glazeRgb = if (style == RoadSurfaceStyle.WET_NEON) Triple(38, 52, 72) else Triple(200, 224, 246)
+            for (i in 0 until 18) {
+                val px = roadLeft + rng.nextFloat() * roadW
+                val py = rng.nextFloat() * size
+                val pw = 24f + rng.nextFloat() * 76f
+                val ph = 84f + rng.nextFloat() * 210f
+                p.color = Color.argb(glazeAlpha, glazeRgb.first, glazeRgb.second, glazeRgb.third)
+                c.drawOval(RectF(px - pw * 0.5f, py, px + pw * 0.5f, py + ph), p)
+            }
         }
 
-        // Multi-scale mineral aggregate grain noise for authentic sunlit road texture
-        val rng = Random(42)
-        for (i in 0 until 5200) {
+        // Subtle beveled curb shadow & expansion joints / terrain ripples
+        p.color = Color.argb(66, 20, 24, 32)
+        c.drawRect(shoulderW, 0f, shoulderW + 8f, size.toFloat(), p)
+        c.drawRect(size - shoulderW - 8f, 0f, size - shoulderW, size.toFloat(), p)
+        p.color = pal.seamColor
+        val joints = if (style == RoadSurfaceStyle.DIRT_GRAVEL) 10 else 4
+        for (jy in 0 until joints) {
+            val y = jy * (size / joints.toFloat())
+            c.drawRect(roadLeft, y, roadRight, y + (if (style == RoadSurfaceStyle.DIRT_GRAVEL) 5f else 3f), p)
+        }
+
+        // Multi-scale mineral aggregate / sand / gravel / salt grain noise
+        for (i in 0 until pal.grainCount) {
             val gx = roadLeft + rng.nextFloat() * roadW
             val gy = rng.nextFloat() * size
             val bright = rng.nextFloat() > 0.48f
-            val alpha = 10 + rng.nextInt(22)
-            p.color = if (bright) Color.argb(alpha, 178, 188, 198) else Color.argb(alpha, 34, 40, 48)
-            val dot = 1.0f + rng.nextFloat() * 2.2f
+            val alpha = 12 + rng.nextInt(if (style == RoadSurfaceStyle.DIRT_GRAVEL) 44 else 24)
+            val rgb = if (bright) pal.grainBright else pal.grainDark
+            p.color = Color.argb(alpha, rgb.first, rgb.second, rgb.third)
+            val dot = if (style == RoadSurfaceStyle.DIRT_GRAVEL) (1.2f + rng.nextFloat() * 3.8f) else (1.0f + rng.nextFloat() * 2.2f)
             c.drawRect(gx, gy, gx + dot, gy + dot, p)
         }
-        // Fine dark tar micro-streaks for high-speed parallax cues
-        for (i in 0 until 180) {
+
+        // High-speed parallax streaks (tar / sand / gravel ruts)
+        for (i in 0 until 210) {
             val sx = roadLeft + rng.nextFloat() * roadW
             val sy = rng.nextFloat() * size
-            val sh = 18f + rng.nextFloat() * 54f
-            p.color = Color.argb(14 + rng.nextInt(14), 28, 34, 42)
-            c.drawRect(sx, sy, sx + 1.8f, sy + sh, p)
+            val sh = 20f + rng.nextFloat() * 64f
+            val rgb = pal.grainDark
+            p.color = Color.argb(18 + rng.nextInt(18), rgb.first, rgb.second, rgb.third)
+            c.drawRect(sx, sy, sx + 2.0f, sy + sh, p)
         }
 
-        // Solid warm amber-yellow left edge line (#F2BC46) — crisp matte paint
-        p.color = Color.argb(254, 244, 188, 70)
+        // Edge lines
+        p.color = pal.leftLine
         c.drawRect(roadLeft + 12f, 0f, roadLeft + 28f, size.toFloat(), p)
-
-        // Solid crisp warm-white right edge line (#F5F3EC) — crisp matte paint
-        p.color = Color.argb(254, 246, 244, 238)
+        p.color = pal.rightLine
         c.drawRect(roadRight - 28f, 0f, roadRight - 12f, size.toFloat(), p)
 
-        // Crisp dashed warm-white lane dividers across ALL 3 interior lane boundaries
-        p.color = Color.argb(250, 244, 242, 236)
+        // Dashed interior lane dividers
+        p.color = pal.dashLine
         for (laneIdx in 1..3) {
             val dx = roadLeft + laneW * laneIdx
             val phaseShift = if (laneIdx == 2) 52 else 0
@@ -203,6 +373,38 @@ object GlTextures {
         )
         p.shader = grad
         c.drawCircle(size * 0.5f, size * 0.5f, size * 0.5f, p)
+        return uploadTexture(bmp, repeat = false, mipmaps = false)
+    }
+
+    /** Multi-lobed soft cumulus puff sprite for billowing smoke, radiator steam & fire wisps. */
+    fun createSmokePuffTexture(): Int {
+        val size = 128
+        val bmp = createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        // Overlapping soft cloud lobes produce organic volumetric edges instead of flat spheres
+        val lobes = arrayOf(
+            floatArrayOf(0.50f, 0.50f, 0.42f, 210f),
+            floatArrayOf(0.36f, 0.46f, 0.30f, 165f),
+            floatArrayOf(0.64f, 0.48f, 0.29f, 160f),
+            floatArrayOf(0.48f, 0.34f, 0.28f, 150f),
+            floatArrayOf(0.54f, 0.64f, 0.26f, 135f),
+            floatArrayOf(0.39f, 0.60f, 0.22f, 120f),
+            floatArrayOf(0.62f, 0.36f, 0.22f, 120f)
+        )
+        for (l in lobes) {
+            val cx = l[0] * size
+            val cy = l[1] * size
+            val r = l[2] * size
+            val a = l[3].toInt()
+            p.shader = RadialGradient(
+                cx, cy, r,
+                intArrayOf(Color.argb(a, 255, 255, 255), Color.argb((a * 0.52f).toInt(), 242, 245, 250), Color.TRANSPARENT),
+                floatArrayOf(0.0f, 0.52f, 1.0f),
+                Shader.TileMode.CLAMP
+            )
+            c.drawCircle(cx, cy, r, p)
+        }
         return uploadTexture(bmp, repeat = false, mipmaps = false)
     }
 

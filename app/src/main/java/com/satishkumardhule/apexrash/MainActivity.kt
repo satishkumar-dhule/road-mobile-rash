@@ -166,7 +166,8 @@ class MainActivity : ComponentActivity() {
                                 onCalibrateTiltZero = vm::calibrateTiltZero,
                                 onToggleSignal = vm::toggleTurnSignal,
                                 onToggleMute = vm::toggleMuteAll,
-                                renderStateProvider = { vm.liveRenderState }
+                                renderStateProvider = vm::provideRenderState,
+                                directorCutAngleProvider = vm::provideDirectorCutAngle
                             )
                         }
                     }
@@ -220,7 +221,11 @@ class MainActivity : ComponentActivity() {
                         onResetControlDefaults = vm::resetControlDefaults,
                         onContinueEndless = vm::continueEndlessMode,
                         onRequestDoubleReward = { vm.requestRewardedAd(AdPlacement.DOUBLE_RACE_REWARD) },
-                        onDismissStoreDialog = vm::dismissStoreDialog
+                        onDismissStoreDialog = vm::dismissStoreDialog,
+                        replaySnapshotProvider = vm::replayHudSnapshot,
+                        onRestartReplay = vm::restartReplay,
+                        onToggleReplayPause = { vm.toggleReplayPause() },
+                        onCycleReplayAngle = { vm.cycleReplayAngle() }
                     )
                 }
             }

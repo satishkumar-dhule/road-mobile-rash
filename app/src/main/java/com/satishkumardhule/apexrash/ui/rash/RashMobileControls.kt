@@ -84,7 +84,7 @@ import kotlin.math.min
 // Noir Asphalt & Signal Volt control palette
 private val CtrlCarbonVoid = Color(0xFF090A0C)
 private val CtrlSurface = Color(0xFF111317)
-private val CtrlBorder = Color(0x2BFFFFFF)
+private val CtrlBorder = Color(0x45FFFFFF)
 private val CtrlEmber = Color(0xFFE3F24A)
 private val CtrlAmber = Color(0xFFE3F24A)
 private val CtrlGold = Color(0xFFF0F88A)
@@ -94,7 +94,7 @@ private val CtrlNitroInk = Color(0xFF071216)
 private val CtrlCrimson = Color(0xFFF53852)
 private val CtrlBrakeRose = Color(0xFFFF7A8C)
 private val CtrlBrakeBg = Color(0xFF290C11)
-private val CtrlMutedInk = Color(0xFF838996)
+private val CtrlMutedInk = Color(0xFFA3ACBC)
 
 private val NitroActiveFillBrush = Brush.horizontalGradient(
     listOf(CtrlNitroCyan, CtrlNitroSky, CtrlNitroCyan)
@@ -437,7 +437,7 @@ fun TiltSteerHudWidget(
             }
             Text(
                 text = "TAP ZERO",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.8.sp),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
                 color = CtrlMutedInk,
                 maxLines = 1
             )

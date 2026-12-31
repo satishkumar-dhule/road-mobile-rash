@@ -664,6 +664,151 @@ object GlMeshFactory {
         return mb.build()
     }
 
+    /** Tall frosted alpine spruce tree with heavy white snow-capped canopy tiers. */
+    fun buildSnowPineTree(): GlMesh {
+        val mb = MeshBuilder()
+        mb.addCone(0f, 0f, 0f, 0.46f, 0.24f, 2.5f, 10, floatArrayOf(0.26f, 0.20f, 0.16f), floatArrayOf(0.32f, 0.25f, 0.20f))
+        // Lower dark-evergreen pine boughs topped with thick glacier-white snow shelves
+        mb.addCone(0f, 1.6f, 0f, 2.65f, 1.25f, 1.25f, 12, floatArrayOf(0.14f, 0.28f, 0.30f), floatArrayOf(0.20f, 0.36f, 0.38f))
+        mb.addCone(0f, 2.55f, 0f, 2.35f, 1.05f, 0.95f, 12, floatArrayOf(0.84f, 0.91f, 0.97f), floatArrayOf(0.96f, 0.98f, 1.00f))
+        mb.addCone(0f, 3.25f, 0f, 1.98f, 0.85f, 1.15f, 12, floatArrayOf(0.16f, 0.32f, 0.34f), floatArrayOf(0.22f, 0.40f, 0.42f))
+        mb.addCone(0f, 4.10f, 0f, 1.75f, 0.68f, 0.92f, 12, floatArrayOf(0.86f, 0.93f, 0.98f), floatArrayOf(0.98f, 0.99f, 1.00f))
+        mb.addCone(0f, 4.78f, 0f, 1.38f, 0.35f, 1.05f, 12, floatArrayOf(0.18f, 0.34f, 0.38f), floatArrayOf(0.24f, 0.44f, 0.48f))
+        mb.addCone(0f, 5.55f, 0f, 1.18f, 0f, 2.10f, 12, floatArrayOf(0.88f, 0.94f, 0.99f), floatArrayOf(0.99f, 1.00f, 1.00f))
+        mb.computeSmoothNormals(creaseDeg = 55f)
+        return mb.build()
+    }
+
+    /** Tall curving Tropical Coconut Palm Tree with 7 sweeping frond leaves. */
+    fun buildPalmTree(): GlMesh {
+        val mb = MeshBuilder()
+        val barkA = floatArrayOf(0.46f, 0.33f, 0.21f)
+        val barkB = floatArrayOf(0.56f, 0.42f, 0.28f)
+        // Gently curved 5-segment leaning trunk
+        var cx = 0f
+        var cy = 0f
+        var r0 = 0.40f
+        for (i in 0 until 5) {
+            val segH = 1.65f
+            val r1 = (r0 - 0.045f).coerceAtLeast(0.18f)
+            mb.addCone(cx, cy, 0f, r0, r1, segH, 8, barkA, barkB)
+            cx += 0.24f + i * 0.08f
+            cy += segH - 0.08f
+            r0 = r1
+        }
+        // Dark coconut cluster at crown base
+        mb.addCone(cx, cy - 0.35f, 0f, 0.42f, 0.28f, 0.46f, 8, floatArrayOf(0.30f, 0.20f, 0.12f), floatArrayOf(0.38f, 0.26f, 0.14f))
+        // 7 fanning arched palm fronds radiating from crown
+        val fronds = 7
+        val leafDark = floatArrayOf(0.12f, 0.48f, 0.20f)
+        val leafBright = floatArrayOf(0.28f, 0.72f, 0.26f)
+        for (f in 0 until fronds) {
+            val a = (f.toFloat() / fronds) * (2.0 * PI).toFloat()
+            val cosA = cos(a)
+            val sinA = sin(a)
+            val perpX = -sinA * 0.56f
+            val perpZ = cosA * 0.56f
+            val midX = cx + cosA * 2.15f
+            val midZ = sinA * 2.15f
+            val midY = cy + 0.72f
+            val tipX = cx + cosA * 4.25f
+            val tipZ = sinA * 4.25f
+            val tipY = cy - 0.55f
+            // Upper inner frond arch (double-sided so visible from all angles)
+            mb.tri(cx, cy + 0.18f, 0f, midX + perpX, midY, midZ + perpZ, midX - perpX, midY, midZ - perpZ, leafBright[0], leafBright[1], leafBright[2])
+            mb.tri(cx, cy + 0.18f, 0f, midX - perpX, midY, midZ - perpZ, midX + perpX, midY, midZ + perpZ, leafDark[0], leafDark[1], leafDark[2])
+            // Drooping outer frond blade
+            mb.tri(midX + perpX, midY, midZ + perpZ, tipX, tipY, tipZ, midX - perpX, midY, midZ - perpZ, leafBright[0], leafBright[1], leafBright[2])
+            mb.tri(midX - perpX, midY, midZ - perpZ, tipX, tipY, tipZ, midX + perpX, midY, midZ + perpZ, leafDark[0], leafDark[1], leafDark[2])
+        }
+        mb.computeSmoothNormals(creaseDeg = 60f)
+        return mb.build()
+    }
+
+    /** Iconic Desert Saguaro Cactus with twin curved side arms. */
+    fun buildCactus(): GlMesh {
+        val mb = MeshBuilder()
+        val cDark = floatArrayOf(0.24f, 0.44f, 0.22f)
+        val cLit = floatArrayOf(0.36f, 0.58f, 0.28f)
+        // Main ribbed trunk
+        mb.addCone(0f, 0f, 0f, 0.46f, 0.40f, 4.8f, 8, cDark, cLit)
+        mb.addCone(0f, 4.8f, 0f, 0.40f, 0.08f, 0.42f, 8, cLit, cLit)
+        // Left arm curving outward & upward
+        mb.addBox(-0.78f, 2.25f, 0f, 0.95f, 0.50f, 0.50f, cDark[0], cDark[1], cDark[2])
+        mb.addCone(-1.12f, 2.25f, 0f, 0.28f, 0.25f, 1.95f, 8, cDark, cLit)
+        mb.addCone(-1.12f, 4.20f, 0f, 0.25f, 0.06f, 0.28f, 8, cLit, cLit)
+        // Right arm (slightly higher)
+        mb.addBox(0.76f, 2.85f, 0f, 0.92f, 0.48f, 0.48f, cDark[0], cDark[1], cDark[2])
+        mb.addCone(1.08f, 2.85f, 0f, 0.26f, 0.23f, 1.72f, 8, cDark, cLit)
+        mb.addCone(1.08f, 4.57f, 0f, 0.23f, 0.06f, 0.24f, 8, cLit, cLit)
+        mb.computeSmoothNormals(creaseDeg = 55f)
+        return mb.build()
+    }
+
+    /** Towering sleek metropolitan glass skyscraper with illuminated window bands & rooftop spire. */
+    fun buildSkyscraper(): GlMesh {
+        val mb = MeshBuilder()
+        val towerBase = floatArrayOf(0.18f, 0.22f, 0.30f)
+        val towerTop = floatArrayOf(0.28f, 0.34f, 0.44f)
+        val glassBand = floatArrayOf(0.62f, 0.88f, 1.00f)
+        val warmBand = floatArrayOf(1.00f, 0.82f, 0.44f)
+        // Main stepped high-rise core
+        mb.addBox(0f, 11.0f, 0f, 8.2f, 22.0f, 7.6f, towerBase[0], towerBase[1], towerBase[2])
+        mb.addBox(0f, 25.5f, 0f, 6.2f, 7.0f, 5.8f, towerTop[0], towerTop[1], towerTop[2])
+        mb.addBox(0f, 30.2f, 0f, 3.6f, 2.4f, 3.6f, 0.24f, 0.28f, 0.36f)
+        // Rooftop antenna beacon
+        mb.addCone(0f, 31.4f, 0f, 0.20f, 0.06f, 3.8f, 6, floatArrayOf(0.75f, 0.80f, 0.88f), floatArrayOf(1.0f, 0.35f, 0.45f))
+        // Crisp horizontal illuminated window stripes across all 4 facades
+        for (floor in 0..6) {
+            val fy = 3.2f + floor * 2.85f
+            val col = if (floor % 3 == 0) warmBand else glassBand
+            mb.addBox(0f, fy, 0f, 8.38f, 0.72f, 7.78f, col[0], col[1], col[2])
+        }
+        // Upper setback glowing crown band
+        mb.addBox(0f, 27.6f, 0f, 6.38f, 0.85f, 5.98f, glassBand[0], glassBand[1], glassBand[2])
+        return mb.build()
+    }
+
+    /** Sleek curved cantilevered highway LED streetlamp overhanging the shoulder. */
+    fun buildStreetLamp(): GlMesh {
+        val mb = MeshBuilder()
+        val pole = floatArrayOf(0.42f, 0.46f, 0.52f)
+        val glow = floatArrayOf(1.00f, 0.94f, 0.78f)
+        // Base flange + tall slender column
+        mb.addBox(0f, 0.25f, 0f, 0.55f, 0.50f, 0.55f, 0.32f, 0.36f, 0.40f)
+        mb.addCone(0f, 0.5f, 0f, 0.16f, 0.11f, 8.2f, 8, pole, pole)
+        // Sweeping cantilevered arm pointing toward +X (mirrored for right side via scale)
+        mb.addBox(1.45f, 8.65f, 0f, 3.0f, 0.16f, 0.18f, pole[0], pole[1], pole[2])
+        // Luminaire fixture & bright LED head
+        mb.addBox(2.75f, 8.55f, 0f, 0.78f, 0.14f, 0.36f, 0.22f, 0.26f, 0.30f)
+        mb.addBox(2.75f, 8.44f, 0f, 0.68f, 0.10f, 0.28f, glow[0], glow[1], glow[2])
+        return mb.build()
+    }
+
+    /** Layered flat-top red-rock desert sandstone mesa / canyon butte. */
+    fun buildDesertMesa(): GlMesh {
+        val mb = MeshBuilder()
+        val rDark = floatArrayOf(0.68f, 0.34f, 0.20f)
+        val rMid = floatArrayOf(0.84f, 0.48f, 0.28f)
+        val rTop = floatArrayOf(0.92f, 0.62f, 0.38f)
+        // Wide talus skirt
+        mb.addTaperedBox(6.8f, -6.4f, 6.4f, 0f, 4.9f, -4.6f, 4.6f, 5.2f, rDark[0], rDark[1], rDark[2])
+        // Stepped sheer canyon wall
+        mb.addTaperedBox(4.6f, -4.2f, 4.2f, 5.2f, 3.9f, -3.7f, 3.7f, 11.4f, rMid[0], rMid[1], rMid[2])
+        // Flat sandstone mesa cap
+        mb.addTaperedBox(4.2f, -3.9f, 3.9f, 11.4f, 3.6f, -3.4f, 3.4f, 13.0f, rTop[0], rTop[1], rTop[2])
+        return mb.build()
+    }
+
+    /** Sleek aerodynamic Salt Speedway distance marker pylon with glowing cyan fin. */
+    fun buildSpeedPylon(): GlMesh {
+        val mb = MeshBuilder()
+        mb.addTaperedBox(0.32f, -0.45f, 0.45f, 0f, 0.16f, -0.25f, 0.25f, 4.2f, 0.90f, 0.94f, 0.98f)
+        mb.addBox(0f, 3.2f, 0f, 0.42f, 0.95f, 0.56f, 0.14f, 0.86f, 1.00f)
+        mb.addBox(0f, 1.4f, 0f, 0.46f, 0.28f, 0.62f, 0.98f, 0.56f, 0.18f)
+        return mb.build()
+    }
+
     /** Multi-lobe stylized 3D roadside shrub cluster with smooth sunlit olive/sage canopy shading. */
     fun buildShrub(): GlMesh {
         val mb = MeshBuilder()
@@ -765,7 +910,68 @@ object GlMeshFactory {
     /** Flat debris chunk / cube for pooled side-swipe impact shards. */
     fun buildDebrisChunk(): GlMesh {
         val mb = MeshBuilder()
-        mb.addBox(0f, 0f, 0f, 0.26f, 0.14f, 0.34f, 0.96f, 0.96f, 0.96f)
+        mb.addBox(0f, 0f, 0f, 0.28f, 0.12f, 0.36f, 0.96f, 0.96f, 0.96f)
+        return mb.build()
+    }
+
+    /** Detaching rubber tire + metallic alloy rim spare part that spins & bounces across asphalt. */
+    fun buildSpareTire(): GlMesh {
+        val mb = MeshBuilder()
+        mb.addWheelX(
+            radius = 0.36f,
+            width = 0.26f,
+            segs = 14,
+            tireCol = floatArrayOf(0.09f, 0.10f, 0.12f),
+            rimCol = floatArrayOf(0.78f, 0.82f, 0.88f)
+        )
+        return mb.build()
+    }
+
+    /** Bent sheet-metal hood / bonnet panel (white vertex color tinted with wrecked car's paint). */
+    fun buildSpareHood(): GlMesh {
+        val mb = MeshBuilder()
+        // Slightly creased/bent two-wing hood panel + dark stamped underside frame
+        mb.addTaperedBox(0.58f, -0.44f, 0.0f, 0.02f, 0.54f, -0.42f, 0.0f, 0.08f, 0.98f, 0.98f, 0.99f)
+        mb.addTaperedBox(0.54f, 0.0f, 0.44f, -0.02f, 0.50f, 0.0f, 0.42f, 0.06f, 0.94f, 0.95f, 0.97f)
+        mb.addBox(0f, -0.03f, 0f, 0.96f, 0.04f, 0.72f, 0.18f, 0.19f, 0.22f)
+        mb.computeSmoothNormals(creaseDeg = 42f)
+        return mb.build()
+    }
+
+    /** Sculpted side door panel with window beltline frame & chrome handle. */
+    fun buildSpareDoor(): GlMesh {
+        val mb = MeshBuilder()
+        // Painted lower door skin
+        mb.addBox(0f, -0.10f, 0f, 0.11f, 0.50f, 0.96f, 0.98f, 0.98f, 0.99f)
+        // Upper window frame surround bars
+        mb.addBox(0f, 0.30f, -0.44f, 0.07f, 0.34f, 0.08f, 0.22f, 0.24f, 0.28f)
+        mb.addBox(0f, 0.30f, 0.44f, 0.07f, 0.34f, 0.08f, 0.22f, 0.24f, 0.28f)
+        mb.addBox(0f, 0.46f, 0f, 0.07f, 0.07f, 0.94f, 0.22f, 0.24f, 0.28f)
+        // Chrome door handle
+        mb.addBox(0.08f, 0.04f, 0.24f, 0.04f, 0.05f, 0.18f, 0.85f, 0.88f, 0.92f)
+        mb.computeSmoothNormals(creaseDeg = 45f)
+        return mb.build()
+    }
+
+    /** Twisted chrome/steel front or rear bumper beam with corner caps. */
+    fun buildSpareBumper(): GlMesh {
+        val mb = MeshBuilder()
+        mb.addBox(0f, 0f, 0f, 1.38f, 0.20f, 0.24f, 0.88f, 0.90f, 0.94f)
+        mb.addBox(-0.74f, 0.02f, 0.12f, 0.18f, 0.18f, 0.32f, 0.84f, 0.86f, 0.90f)
+        mb.addBox(0.74f, -0.02f, 0.10f, 0.18f, 0.18f, 0.30f, 0.84f, 0.86f, 0.90f)
+        mb.computeSmoothNormals(creaseDeg = 48f)
+        return mb.build()
+    }
+
+    /** Razor-sharp faceted windshield glass shard that glints dramatically in sunlight. */
+    fun buildSpareGlass(): GlMesh {
+        val mb = MeshBuilder()
+        val r = 0.72f; val g = 0.90f; val b = 1.00f
+        // Front & back faces of a jagged wedge shard
+        mb.tri(-0.26f, -0.10f, 0.02f, 0.28f, -0.04f, 0.02f, 0.04f, 0.24f, 0.02f, r, g, b)
+        mb.tri(0.28f, -0.04f, -0.02f, -0.26f, -0.10f, -0.02f, 0.04f, 0.24f, -0.02f, r * 0.88f, g * 0.92f, b)
+        mb.tri(-0.26f, -0.10f, 0.02f, 0.04f, 0.24f, 0.02f, -0.18f, 0.12f, -0.02f, r * 0.95f, g * 0.96f, b)
+        mb.computeSmoothNormals(creaseDeg = 35f)
         return mb.build()
     }
 
@@ -1001,7 +1207,7 @@ object GlMeshFactory {
                 x1, baseY, z1,
                 x1, y1, z1,
                 x0, y0, z0,
-                0.38f, 0.25f, 0.36f
+                0.80f, 0.80f, 0.82f
             )
         }
 
@@ -1023,7 +1229,7 @@ object GlMeshFactory {
                 x1, baseY, z1,
                 x1, h1 * valley1, z1,
                 x0, h0 * valley0, z0,
-                0.46f, 0.28f, 0.31f
+                0.60f, 0.60f, 0.62f
             )
         }
 

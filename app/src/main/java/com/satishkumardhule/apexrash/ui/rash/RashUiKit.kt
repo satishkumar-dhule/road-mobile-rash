@@ -321,7 +321,8 @@ internal fun StickyPrimaryCta(
     enabled: Boolean = true,
     height: Dp = 54.dp,
     tag: String? = null,
-    pulseSheen: Boolean = false
+    pulseSheen: Boolean = false,
+    fontSizeSp: Float = 18f
 ) {
     StickyPrimaryCtaInternal(
         text = text,
@@ -333,7 +334,7 @@ internal fun StickyPrimaryCta(
         subtitle = subtitle,
         enabled = enabled,
         height = height,
-        fontSizeSp = 18f,
+        fontSizeSp = fontSizeSp,
         tag = tag,
         pulseSheen = pulseSheen
     )
@@ -400,7 +401,7 @@ private fun StickyPrimaryCtaInternal(
             onClick = onClick,
             enabled = enabled,
             interactionSource = interactionSource,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = if (fontSizeSp <= 15f) 10.dp else 16.dp, vertical = 6.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = height.coerceAtLeast(48.dp))
@@ -481,9 +482,9 @@ private fun StickyPrimaryCtaInternal(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = contentCol,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(if (fontSizeSp <= 15f) 17.dp else 20.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(if (fontSizeSp <= 15f) 5.dp else 8.dp))
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -495,7 +496,7 @@ private fun StickyPrimaryCtaInternal(
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = DisplayFontFamily,
                         fontSize = fontSizeSp.sp,
-                        letterSpacing = 2.4.sp
+                        letterSpacing = if (fontSizeSp <= 15f) 1.0.sp else 2.4.sp
                     ),
                     color = contentCol,
                     maxLines = 1,

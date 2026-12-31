@@ -107,7 +107,7 @@ internal fun TrackCard(
                 showLockHint -> RashGold.copy(alpha = 0.85f)
                 isSelected && record.unlocked -> track.accent.copy(alpha = 0.92f)
                 record.unlocked -> RashBorder
-                else -> Color(0x1EFFFFFF)
+                else -> Color(0x38FFFFFF)
             }
         ),
         modifier = Modifier
@@ -391,7 +391,7 @@ internal fun HeatFlameRow(
             Icon(
                 imageVector = Icons.Rounded.Whatshot,
                 contentDescription = null,
-                tint = if (i <= activeCount) flameColor else Color(0x3394A3B8),
+                tint = if (i <= activeCount) flameColor else Color(0x6694A3B8),
                 modifier = Modifier.size(iconSize.dp)
             )
         }

@@ -38,7 +38,8 @@ object PoliceAI {
             playerLateralVel: Float,
             onTakedown: (PoliceUnit) -> Unit,
             onPlayerImpact: (PoliceUnit, Int, Float, Float) -> Unit,
-            onEvadedAll: () -> Unit
+            onEvadedAll: () -> Unit,
+            isSpawnClear: (x: Float, z: Float, halfW: Float, halfL: Float) -> Boolean = { _, _, _, _ -> true }
         ): Pair<Boolean, Float> {
             val targetCount = heatLevel.coerceIn(0, capacity)
             respawnCooldown = (respawnCooldown - dt).coerceAtLeast(0f)
@@ -52,31 +53,49 @@ object PoliceAI {
                 }
             }
 
-            // Spawn backup cruisers far enough out so GPS telegraphs them fairly before engagement
+            // Spawn backup cruisers strictly in clear open lanes so they never materialize inside other cars
             if (targetCount > 0 && activePursuers < targetCount && respawnCooldown <= 0f) {
                 for (i in 0 until capacity) {
                     val cur = slots[i]
                     if (cur == null || cur.state == PolicePursuitState.EVADED) {
                         val lanes = GameConstants.LANE_CENTERS_NORM
-                        val spawnLane = when (i % 3) {
-                            0 -> lanes[0]
-                            1 -> lanes[3]
-                            else -> lanes[2]
+                        var spawnLaneIdx = when (i % 3) {
+                            0 -> 0
+                            1 -> 3
+                            else -> 2
                         }
                         val spawnFromBehind = (i % 2 == 0)
-                        val spawnDz = if (spawnFromBehind) -(48f + i * 12f) else (105f + i * 20f)
-                        slots[i] = PoliceUnit(
-                            id = nextId++,
-                            x = spawnLane,
-                            z = playerZ + spawnDz,
-                            speed = if (spawnFromBehind) (playerSpeedMph + 24f).coerceAtLeast(64f) else (playerSpeedMph * 0.80f).coerceAtLeast(42f),
-                            hp = 100f,
-                            maxHp = 100f,
-                            state = PolicePursuitState.INTERCEPT,
-                            boxSide = if (i % 2 == 0) -1 else 1,
-                            flankTimer = 0.5f
-                        )
-                        respawnCooldown = 2.1f
+                        var spawnDz = if (spawnFromBehind) -(48f + i * 16f) else (108f + i * 24f)
+                        var spawnLane = lanes[spawnLaneIdx]
+                        var foundClear = false
+                        for (attempt in 0..7) {
+                            val candZ = playerZ + spawnDz
+                            if (isSpawnClear(spawnLane, candZ, GameConstants.COP_COL_HALF_W_NORM, GameConstants.COP_COL_HALF_LEN_M)) {
+                                foundClear = true
+                                break
+                            }
+                            spawnLaneIdx = (spawnLaneIdx + 1) % lanes.size
+                            spawnLane = lanes[spawnLaneIdx]
+                            spawnDz += if (spawnFromBehind) -14f else 18f
+                        }
+                        if (foundClear) {
+                            slots[i] = PoliceUnit(
+                                id = nextId++,
+                                x = spawnLane,
+                                z = playerZ + spawnDz,
+                                speed = if (spawnFromBehind) (playerSpeedMph + 24f).coerceAtLeast(64f) else (playerSpeedMph * 0.80f).coerceAtLeast(42f),
+                                hp = 100f,
+                                maxHp = 100f,
+                                state = PolicePursuitState.INTERCEPT,
+                                boxSide = when (i % 3) {
+                                    0 -> -1
+                                    1 -> 1
+                                    else -> 0
+                                },
+                                flankTimer = 0.5f
+                            )
+                            respawnCooldown = 2.1f
+                        }
                         break
                     }
                 }
@@ -141,31 +160,34 @@ object PoliceAI {
                             continue
                         }
 
-                        val isLeadBoxer = (i == 0 && targetCount >= 2)
+                        val isLeadBoxer = (u.boxSide == 0) || (i == 0 && targetCount == 2)
                         val nextState = if (abs(dz) <= 18f) {
                             PolicePursuitState.FLANK_AND_BOX
                         } else {
                             PolicePursuitState.INTERCEPT
                         }
 
+                        // Unique staggered pursuit slot per cruiser so units never stack onto the same flank spot
                         val desiredDz = when {
-                            nextState == PolicePursuitState.INTERCEPT -> 4.5f
-                            isLeadBoxer -> 5.8f // pulls ahead to brake/box player
-                            else -> if (u.boxSide > 0) 2.2f else -2.2f
+                            nextState == PolicePursuitState.INTERCEPT -> 6.5f + i * 7.5f
+                            u.boxSide == 0 -> 8.2f // lead blocker directly ahead
+                            u.boxSide > 0 -> 1.8f  // right wing
+                            else -> -2.2f          // left wing staggered behind right
                         }
 
                         val desiredX = when (nextState) {
                             PolicePursuitState.INTERCEPT -> {
-                                (playerX + u.boxSide * 0.46f).coerceIn(
+                                val off = if (u.boxSide == 0) 0f else u.boxSide * 0.44f
+                                (playerX + off).coerceIn(
                                     GameConstants.PLAYER_MIN_X,
                                     GameConstants.PLAYER_MAX_X
                                 )
                             }
                             PolicePursuitState.FLANK_AND_BOX -> {
-                                if (isLeadBoxer && dz > 3.5f) {
+                                if (u.boxSide == 0) {
                                     playerX.coerceIn(GameConstants.PLAYER_MIN_X, GameConstants.PLAYER_MAX_X)
                                 } else {
-                                    (playerX + u.boxSide * 0.36f).coerceIn(
+                                    (playerX + u.boxSide * 0.42f).coerceIn(
                                         GameConstants.PLAYER_MIN_X,
                                         GameConstants.PLAYER_MAX_X
                                     )
@@ -202,8 +224,8 @@ object PoliceAI {
                         val newDz = nextZ - playerZ
                         val minDz = if (oldDz < newDz) oldDz else newDz
                         val maxDz = if (oldDz > newDz) oldDz else newDz
-                        val combinedHalfLen = GameConstants.PLAYER_COL_HALF_LEN_M + 2.35f
-                        val combinedHalfW = GameConstants.PLAYER_COL_HALF_W_NORM + 0.138f
+                        val combinedHalfLen = GameConstants.PLAYER_COL_HALF_LEN_M + GameConstants.COP_COL_HALF_LEN_M
+                        val combinedHalfW = GameConstants.PLAYER_COL_HALF_W_NORM + GameConstants.COP_COL_HALF_W_NORM
                         val newDx = abs(nextX - playerX)
                         val canCollide = u.flankTimer <= 0f || playerNitro
                         if (canCollide && maxDz >= -combinedHalfLen && minDz <= combinedHalfLen && newDx < combinedHalfW) {
@@ -270,6 +292,16 @@ object PoliceAI {
             rebuildSnapshot()
             return anyWithinCapture to closestDistM
         }
+
+        fun getSlot(idx: Int): PoliceUnit? = if (idx in 0 until capacity) slots[idx] else null
+
+        fun setSlot(idx: Int, unit: PoliceUnit) {
+            if (idx in 0 until capacity) {
+                slots[idx] = unit
+            }
+        }
+
+        fun flushSnapshot() = rebuildSnapshot()
 
         private fun rebuildSnapshot() {
             snapshot.clear()

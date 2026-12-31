@@ -33,8 +33,8 @@ import com.satishkumardhule.apexrash.ui.theme.DisplayFontFamily
 import com.satishkumardhule.apexrash.ui.theme.RashAmber
 import com.satishkumardhule.apexrash.ui.theme.RashCrimson
 
-private val HudGlassSurface = Color(0x660A0F1A)
-private val HudGlassBorder = Color(0x38FFE8C8)
+private val HudGlassSurface = Color(0xD6090F1A)
+private val HudGlassBorder = Color(0x52FFE8C8)
 
 /**
  * Crisp temporary HUD pill alerting the driver whenever an adjacent Petty Blocker locks in.

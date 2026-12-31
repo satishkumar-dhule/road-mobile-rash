@@ -17,6 +17,7 @@ import com.satishkumardhule.apexrash.rash.RashWeather
 import com.satishkumardhule.apexrash.rash.RoadHazardKind
 import com.satishkumardhule.apexrash.rash.RouteBranch
 import com.satishkumardhule.apexrash.rash.SignalDirection
+import com.satishkumardhule.apexrash.rash.TerrainArchetype
 import com.satishkumardhule.apexrash.rash.TrafficKind
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -48,6 +49,11 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     @Volatile
     var renderStateProvider: (() -> RashUiState)? = null
 
+    @Volatile
+    var directorCutAngleProvider: (() -> com.satishkumardhule.apexrash.rash.DirectorCutAngle?)? = null
+
+    private var lastDirectorAngle: com.satishkumardhule.apexrash.rash.DirectorCutAngle? = null
+
     // Shader programs
     private var depthProg = 0
     private var depthInstProg = 0
@@ -62,9 +68,16 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var shadowsReady = false
 
     // Textures
-    private var asphaltTex = 0
+    private var roadTexAsphalt = 0
+    private var roadTexDesert = 0
+    private var roadTexSnow = 0
+    private var roadTexDirt = 0
+    private var roadTexWetNeon = 0
+    private var roadTexSalt = 0
+    private var activeRoadTex = 0
     private var contactShadowTex = 0
     private var bloomTex = 0
+    private var smokePuffTex = 0
     private var exitSignTex = 0
     private var finishBannerTex = 0
     private var skyEnvTex = 0
@@ -96,6 +109,11 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private lateinit var exhaustFlame: GlMesh
     private lateinit var blockerArrow: GlMesh
     private lateinit var debrisChunk: GlMesh
+    private lateinit var spareTire: GlMesh
+    private lateinit var spareHood: GlMesh
+    private lateinit var spareDoor: GlMesh
+    private lateinit var spareBumper: GlMesh
+    private lateinit var spareGlass: GlMesh
     private lateinit var puffSphere: GlMesh
     private lateinit var horizonRidges: GlMesh
     private lateinit var gtWing: GlMesh
@@ -111,8 +129,15 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private lateinit var forkGoreIsland: GlMesh
     private lateinit var delineatorPost: GlMesh
     private lateinit var grassTuft: GlMesh
+    private lateinit var snowPineTree: GlMesh
+    private lateinit var palmTree: GlMesh
+    private lateinit var cactusMesh: GlMesh
+    private lateinit var skyscraperMesh: GlMesh
+    private lateinit var streetLampMesh: GlMesh
+    private lateinit var desertMesaMesh: GlMesh
+    private lateinit var speedPylonMesh: GlMesh
 
-    // Zero-allocation GPU instancing batches (trees, shrubs, concrete Jersey barriers, delineators, tufts)
+    // Zero-allocation GPU instancing batches (archetype landmarks, trees, shrubs, barriers, delineators, tufts)
     private lateinit var barrierBatch: InstancedBatch
     private lateinit var barrierShadowBatch: InstancedBatch
     private lateinit var pineBatch: InstancedBatch
@@ -120,6 +145,13 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private lateinit var shrubBatch: InstancedBatch
     private lateinit var delineatorBatch: InstancedBatch
     private lateinit var tuftBatch: InstancedBatch
+    private lateinit var snowPineBatch: InstancedBatch
+    private lateinit var palmBatch: InstancedBatch
+    private lateinit var cactusBatch: InstancedBatch
+    private lateinit var skyscraperBatch: InstancedBatch
+    private lateinit var streetLampBatch: InstancedBatch
+    private lateinit var mesaBatch: InstancedBatch
+    private lateinit var pylonBatch: InstancedBatch
 
     // Fullscreen sky quad VAO
     private var skyVao = 0
@@ -218,28 +250,64 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     // Pooled stylized 3D particles (zero GC during gameplay!)
     private class PuffParticle {
         var active = false
+        var kind = KIND_SMOKE
         var x = 0f; var y = 0f; var z = 0f
         var vx = 0f; var vy = 0f; var vz = 0f
+        var rot = 0f; var vRot = 0f
         var age = 0f; var life = 1f
         var size = 0.5f
+        var growRate = 1.6f
+        var maxAlpha = 0.72f
         var r = 0.9f; var g = 0.9f; var b = 0.9f
     }
 
     private class DebrisParticle {
         var active = false
+        var partKind = PART_SCRAP
         var x = 0f; var y = 0f; var z = 0f
         var vx = 0f; var vy = 0f; var vz = 0f
-        var rx = 0f; var ry = 0f; var vr = 4f
-        var age = 0f; var life = 1.2f
+        var rx = 0f; var ry = 0f; var rz = 0f
+        var vrx = 4f; var vry = 4f; var vrz = 3f
+        var scale = 1f
+        var restitution = 0.40f
+        var sparkCd = 0f
+        var age = 0f; var life = 2.4f
         var r = 0.9f; var g = 0.2f; var b = 0.2f
     }
 
-    private val puffPool = Array(96) { PuffParticle() }
-    private val debrisPool = Array(28) { DebrisParticle() }
+    private class LensShatter {
+        var active = false
+        var partKind = PART_GLASS
+        var is3dHero = false
+        var x = 0f; var y = 0f; var z = -1.2f
+        var vx = 0f; var vy = 0f; var vz = 0f
+        var rx = 0f; var ry = 0f; var rz = 0f
+        var vrx = 2f; var vry = 3f; var vrz = 4f
+        var scale = 1f
+        var age = 0f; var life = 1.15f
+        var maxAlpha = 0.9f
+        var r = 0.9f; var g = 0.9f; var b = 0.95f
+    }
+
+    private val puffPool = Array(180) { PuffParticle() }
+    private val debrisPool = Array(96) { DebrisParticle() }
+    private val lensPool = Array(18) { LensShatter() }
     private var puffCursor = 0
     private var debrisCursor = 0
+    private var lensCursor = 0
     private var activePuffCount = 0
     private var activeDebrisCount = 0
+    private var activeLensCount = 0
+
+    // Hollywood wreck director camera beat state
+    private var wreckCamTimer = 0f
+    private var wreckCamDuration = 1.15f
+    private var wreckCamFocusX = 0f
+    private var wreckCamFocusY = 0.9f
+    private var wreckCamFocusZ = 0f
+    private var wreckCamSide = 1f
+    private var wreckSlowMoBeat = 0f
+    private var wreckFlashAlpha = 0f
     private var rngState = 0x9E3779B9.toInt()
 
     private fun nextRand01(): Float {
@@ -267,6 +335,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var uPbrAlpha = 0
     private var uPbrTime = 0
     private var uPbrWetRoad = 0
+    private var uPbrDamage = 0
 
     // Instanced PBR program uniforms
     private var uPbrInstViewProj = 0; private var uPbrInstLightVP = 0
@@ -296,7 +365,19 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var biomeHillTint = floatArrayOf(1.0f, 1.0f, 1.0f)
     private var biomeRidgeTint = floatArrayOf(1.0f, 1.0f, 1.0f)
     private var biomeFoliageTint = floatArrayOf(1.02f, 0.94f, 0.78f)
+    private var biomeBarrierTint = floatArrayOf(1.0f, 1.0f, 1.0f)
     private var biomeNightMix = 0f
+    private var activeArchetype = TerrainArchetype.CITY_NEON
+    private var biomeWeather = RashWeather.CLEAR
+    private var activeSurfaceStyle = GlTextures.RoadSurfaceStyle.ASPHALT
+    private var biomeRoadRough = 0.74f
+    private var biomeRoadGloss = 0.16f
+    private var biomeRoadCcRough = 0.48f
+    private var biomeRoadEnv = 0.22f
+    private var biomeTreeScaleMult = 1.0f
+    private var biomeTreeDensityKeep = 100 // 0..100 % chance per slot
+    private var biomeShrubDensityKeep = 66 // 0..100 % chance per slot
+    private var biomeShowFarTrees = true
 
     private var uDepthLightMVP = 0
     private var uDepthInstLightVP = 0
@@ -322,10 +403,18 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         initShadowFbo()
         initQuads()
 
-        // Build procedural mipmapped textures
-        asphaltTex = GlTextures.createAsphaltTexture()
+        // Build procedural mipmapped textures (6 distinct terrain road surfaces cached once!)
+        roadTexAsphalt = GlTextures.createRoadTexture(GlTextures.RoadSurfaceStyle.ASPHALT)
+        roadTexDesert = GlTextures.createRoadTexture(GlTextures.RoadSurfaceStyle.DESERT_SAND)
+        roadTexSnow = GlTextures.createRoadTexture(GlTextures.RoadSurfaceStyle.SNOW_ICE)
+        roadTexDirt = GlTextures.createRoadTexture(GlTextures.RoadSurfaceStyle.DIRT_GRAVEL)
+        roadTexWetNeon = GlTextures.createRoadTexture(GlTextures.RoadSurfaceStyle.WET_NEON)
+        roadTexSalt = GlTextures.createRoadTexture(GlTextures.RoadSurfaceStyle.SALT_FLAT)
+        activeRoadTex = roadTexAsphalt
+        cachedBiomeTrackIdx = -1
         contactShadowTex = GlTextures.createContactShadowTexture()
         bloomTex = GlTextures.createBloomGlowTexture()
+        smokePuffTex = GlTextures.createSmokePuffTexture()
         skyEnvTex = GlTextures.createSkyEnvMapTexture()
         exitSignTex = GlTextures.createOrUpdateExitSignTexture(0, "47", "MIDTOWN RAMP", 300, true)
         finishBannerTex = GlTextures.createFinishBannerTexture()
@@ -353,6 +442,11 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         exhaustFlame = GlMeshFactory.buildExhaustFlameCone()
         blockerArrow = GlMeshFactory.buildBlockerArrow()
         debrisChunk = GlMeshFactory.buildDebrisChunk()
+        spareTire = GlMeshFactory.buildSpareTire()
+        spareHood = GlMeshFactory.buildSpareHood()
+        spareDoor = GlMeshFactory.buildSpareDoor()
+        spareBumper = GlMeshFactory.buildSpareBumper()
+        spareGlass = GlMeshFactory.buildSpareGlass()
         puffSphere = GlMeshFactory.buildPuffSphere()
         horizonRidges = GlMeshFactory.buildHorizonRidges()
         gtWing = GlMeshFactory.buildGtWing()
@@ -368,6 +462,13 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         forkGoreIsland = GlMeshFactory.buildForkGoreIsland()
         delineatorPost = GlMeshFactory.buildDelineatorPost()
         grassTuft = GlMeshFactory.buildGrassTuft()
+        snowPineTree = GlMeshFactory.buildSnowPineTree()
+        palmTree = GlMeshFactory.buildPalmTree()
+        cactusMesh = GlMeshFactory.buildCactus()
+        skyscraperMesh = GlMeshFactory.buildSkyscraper()
+        streetLampMesh = GlMeshFactory.buildStreetLamp()
+        desertMesaMesh = GlMeshFactory.buildDesertMesa()
+        speedPylonMesh = GlMeshFactory.buildSpeedPylon()
 
         barrierBatch = InstancedBatch(barrier, 80)
         barrierShadowBatch = InstancedBatch(barrier, 28)
@@ -376,6 +477,13 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         shrubBatch = InstancedBatch(shrub, 48)
         delineatorBatch = InstancedBatch(delineatorPost, 64)
         tuftBatch = InstancedBatch(grassTuft, 96)
+        snowPineBatch = InstancedBatch(snowPineTree, 96)
+        palmBatch = InstancedBatch(palmTree, 72)
+        cactusBatch = InstancedBatch(cactusMesh, 64)
+        skyscraperBatch = InstancedBatch(skyscraperMesh, 40)
+        streetLampBatch = InstancedBatch(streetLampMesh, 36)
+        mesaBatch = InstancedBatch(desertMesaMesh, 28)
+        pylonBatch = InstancedBatch(speedPylonMesh, 40)
 
         roadMesh = DynamicGlMesh(roadSlices * 24)
         hillsMesh = DynamicGlMesh(roadSlices * 12)
@@ -425,12 +533,21 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             roadMesh = roadMesh,
             hillsMesh = hillsMesh,
             goreMesh = goreMesh,
-            chevronMesh = chevronMesh
+            chevronMesh = chevronMesh,
+            hillHeightScale = activeArchetype.hillHeightScale
         )
 
-        // Update pooled particles & per-car physics/spin-outs
-        updateTrafficAnimStates(state, dt)
-        updateParticles(dt, speedMps)
+        // Brief Hollywood visual time-dilation beat right as a close wreck shatters mid-air
+        if (wreckSlowMoBeat > 0f) {
+            wreckSlowMoBeat = (wreckSlowMoBeat - dt).coerceAtLeast(0f)
+        }
+        val fxDt = if (wreckSlowMoBeat > 0f) dt * 0.42f else dt
+        wreckFlashAlpha = (wreckFlashAlpha - dt * 1.45f).coerceAtLeast(0f)
+
+        // Update pooled particles, shattering spares, lens debris & per-car physics/spin-outs
+        updateTrafficAnimStates(state, fxDt)
+        updateParticles(fxDt, speedMps)
+        updateLensShatters(dt)
 
         // 1) SHADOW DEPTH PASS (PCF soft shadows from warm afternoon directional sun; skipped in BATTERY saver mode)
         val allowShadows = state.graphicsQuality != com.satishkumardhule.apexrash.rash.RashGraphicsQuality.BATTERY
@@ -451,6 +568,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
 
         // Draw contact AO shadows, additive bloom light sprites, & stylized smoke puffs
         renderEffectsAndParticles(state)
+
+        // 3) Hollywood lens-skim 3D car spares, glass shards & shockwave impact flash
+        renderLensDebrisOverlay(state)
     }
 
     private fun cacheUniforms() {
@@ -485,6 +605,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         uPbrAlpha = GLES30.glGetUniformLocation(pbrProg, "uAlpha")
         uPbrTime = GLES30.glGetUniformLocation(pbrProg, "uTime")
         uPbrWetRoad = GLES30.glGetUniformLocation(pbrProg, "uWetRoad")
+        uPbrDamage = GLES30.glGetUniformLocation(pbrProg, "uDamage")
 
         uPbrInstViewProj = GLES30.glGetUniformLocation(pbrInstProg, "uViewProj")
         uPbrInstLightVP = GLES30.glGetUniformLocation(pbrInstProg, "uLightVP")
@@ -630,11 +751,12 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val accel = (state.playerSpeed - playerPrevSpeed) / dt.coerceAtLeast(0.01f)
         playerPrevSpeed = state.playerSpeed
         val physicsPitch = state.pitch * 0.052f
+        val slopePitchBias = (state.roadSlope * 0.20f).coerceIn(-0.075f, 0.075f)
         val targetPitch = when {
-            state.playerY > 0.15f -> (state.playerVy * 0.022f).coerceIn(-0.085f, 0.095f)
-            state.isBraking -> (physicsPitch - 0.028f).coerceIn(-0.085f, 0.04f)
-            state.isNitroActive -> (physicsPitch + 0.026f).coerceIn(-0.04f, 0.085f)
-            else -> (physicsPitch + accel * 0.0008f).coerceIn(-0.068f, 0.068f)
+            state.playerY > 0.12f -> (kotlin.math.atan2(state.playerVy, speedMps.coerceAtLeast(12f)) * 0.65f).coerceIn(-0.18f, 0.22f)
+            state.isBraking -> (physicsPitch + slopePitchBias - 0.028f).coerceIn(-0.12f, 0.06f)
+            state.isNitroActive -> (physicsPitch + slopePitchBias + 0.026f).coerceIn(-0.06f, 0.12f)
+            else -> (physicsPitch + slopePitchBias + accel * 0.0008f).coerceIn(-0.10f, 0.10f)
         }
         playerPitch += (targetPitch - playerPitch) * (dt * 11f).coerceAtMost(1f)
         val targetSquat = state.suspOffset.coerceIn(-0.09f, 0.09f) +
@@ -680,18 +802,79 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
 
         val isEndFinish = state.overlay is com.satishkumardhule.apexrash.rash.RashOverlay.RaceFinish
         val isEndFail = state.overlay is com.satishkumardhule.apexrash.rash.RashOverlay.RaceFail
+        val dirCutAngle = if (isEndFinish || isEndFail) directorCutAngleProvider?.invoke() else null
+        var snapCameraCut = false
 
-        // 1) Cinematic 3D camera showcase when wrecked, busted, or race completed
-        if (state.wreckSlowMo || (isEndFail && state.playerHp <= 0)) {
-            targetCamX = playerWorldX + sin(elapsedSec * 1.15f) * 4.9f
-            targetCamY = 2.40f + pAirY * 0.65f + cos(elapsedSec * 0.85f) * 0.35f
-            targetCamZ = 6.2f + cos(elapsedSec * 1.15f) * 2.1f
-            targetFov = 52f
+        // 1) Multi-angle 3D Director's Cut replay camera rigs when race ends by ANY way
+        if (dirCutAngle != null) {
+            if (dirCutAngle != lastDirectorAngle) {
+                lastDirectorAngle = dirCutAngle
+                snapCameraCut = true
+            }
+            val sideSign = if (state.playerX >= 0f) -1f else 1f
+            when (dirCutAngle) {
+                com.satishkumardhule.apexrash.rash.DirectorCutAngle.LOW_HERO -> {
+                    // Road-hugging rear-3/4 hero tracking shot looking slightly up at the car
+                    targetCamX = playerWorldX + sideSign * (2.65f + sin(elapsedSec * 0.65f) * 0.55f) - driftRad * 1.4f
+                    targetCamY = 1.25f + pAirY * 0.45f + sin(elapsedSec * 0.9f) * 0.12f
+                    targetCamZ = 6.45f + speedNorm * 0.65f
+                    targetFov = 54f
+                    lookX = playerWorldX + sideSign * 0.25f
+                    lookY = 0.85f + pAirY * 0.65f
+                    lookZ = -3.8f
+                    targetBank = sideSign * 0.055f - driftRad * 0.045f
+                }
+                com.satishkumardhule.apexrash.rash.DirectorCutAngle.DRONE_ORBIT -> {
+                    // Sweeping high drone crane framing track landmarks, rivals & pursuit lights
+                    val sweep = elapsedSec * 0.58f
+                    targetCamX = playerWorldX + sin(sweep) * 9.8f
+                    targetCamY = 5.65f + cos(sweep * 0.7f) * 0.95f + pAirY * 0.4f
+                    targetCamZ = 5.2f + cos(sweep) * 7.6f
+                    targetFov = 48f
+                    lookX = playerWorldX * 0.92f
+                    lookY = 0.95f + pAirY * 0.55f
+                    lookZ = -2.2f
+                    targetBank = -sin(sweep) * 0.032f
+                }
+                com.satishkumardhule.apexrash.rash.DirectorCutAngle.IMPACT_QUARTER -> {
+                    // Tight aggressive dutch-angle quarter action cam close to tires/fenders
+                    val driftPush = if (abs(driftRad) > 0.05f) driftRad * 2.1f else sideSign * 0.4f
+                    targetCamX = playerWorldX - sideSign * 3.15f + driftPush * 0.35f
+                    targetCamY = 1.32f + pAirY * 0.55f + cos(elapsedSec * 1.4f) * 0.14f
+                    targetCamZ = (if (isEndFail) -3.95f else 4.35f) + sin(elapsedSec * 0.8f) * 0.55f
+                    targetFov = 60f
+                    lookX = playerWorldX
+                    lookY = 0.82f + pAirY * 0.65f
+                    lookZ = if (isEndFail) 0.5f else -1.8f
+                    targetBank = sideSign * 0.085f
+                }
+                com.satishkumardhule.apexrash.rash.DirectorCutAngle.CLIMAX_ORBIT -> {
+                    // Smooth low heroic orbit around the final wreck, interceptors, or victory finish
+                    val ang = elapsedSec * 0.72f
+                    targetCamX = playerWorldX + sin(ang) * 5.85f
+                    targetCamY = 2.30f + pAirY * 0.5f + cos(ang * 0.75f) * 0.28f
+                    targetCamZ = 1.8f + cos(ang) * 5.45f
+                    targetFov = 45f
+                    lookX = playerWorldX
+                    lookY = 0.88f + pAirY * 0.6f
+                    lookZ = -0.6f
+                    targetBank = sin(ang * 0.85f) * 0.035f
+                }
+            }
+        } else if (state.wreckSlowMo || (isEndFail && state.playerHp <= 0)) {
+            lastDirectorAngle = null
+            // Dramatic low-angle Hollywood wreck orbit framing airborne spare parts & towering soot plume
+            val ang = elapsedSec * 1.38f
+            targetCamX = playerWorldX + sin(ang) * 4.45f
+            targetCamY = 1.65f + pAirY * 0.65f + cos(elapsedSec * 1.05f) * 0.42f
+            targetCamZ = 5.4f + cos(ang) * 2.4f
+            targetFov = 58f + sin(elapsedSec * 2.2f) * 4.5f
             lookX = playerWorldX
-            lookY = 0.85f + pAirY * 0.7f
+            lookY = 0.92f + pAirY * 0.7f
             lookZ = 0f
-            targetBank = sin(elapsedSec * 0.95f) * 0.05f
+            targetBank = sin(elapsedSec * 1.45f) * 0.11f
         } else if (state.bustedSlowMo || isEndFail) {
+            lastDirectorAngle = null
             targetCamX = playerWorldX + 3.8f + sin(elapsedSec * 0.75f) * 1.2f
             targetCamY = 3.10f + cos(elapsedSec * 0.55f) * 0.35f
             targetCamZ = 7.4f
@@ -701,6 +884,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             lookZ = -2.0f
             targetBank = 0.02f
         } else if (isEndFinish) {
+            lastDirectorAngle = null
             targetCamX = playerWorldX + sin(elapsedSec * 0.75f) * 4.4f
             targetCamY = 2.75f + cos(elapsedSec * 0.55f) * 0.30f
             targetCamZ = 6.6f + cos(elapsedSec * 0.75f) * 1.8f
@@ -711,6 +895,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             targetBank = sin(elapsedSec * 0.65f) * 0.035f
         // 2) Establishing 3/4 Crane Reveal sweeping down onto the starting grid during 3-2-1 countdown
         } else if (state.countdownTimer > 0.05f) {
+            lastDirectorAngle = null
             val revealT = (state.countdownTimer / 1.8f).coerceIn(0f, 1f)
             val ease = revealT * revealT * (3f - 2f * revealT)
             targetCamX = playerWorldX * 0.84f + ease * 2.85f
@@ -787,14 +972,46 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             }
         }
 
-        val camDamp = if (state.countdownTimer > 0.05f) 4.2f else 7.6f
-        camX += (targetCamX - camX) * (dt * camDamp).coerceAtMost(1f)
-        camFov += (targetFov - camFov) * (dt * 6.5f).coerceAtMost(1f)
-        camY += (targetCamY - camY) * (dt * 6.0f).coerceAtMost(1f)
-        camZ += (targetCamZ - camZ) * (dt * 6.2f).coerceAtMost(1f)
-        smoothLookX += (lookX - smoothLookX) * (dt * 8.5f).coerceAtMost(1f)
-        smoothLookY += (lookY - smoothLookY) * (dt * 7.5f).coerceAtMost(1f)
-        smoothLookZ += (lookZ - smoothLookZ) * (dt * 7.0f).coerceAtMost(1f)
+        // Hollywood director camera beat on nearby car wrecks: crash-zoom FOV + dutch tilt + rack pull!
+        var dirBeatLookX = lookX
+        var dirBeatLookY = lookY
+        var dirBeatLookZ = lookZ
+        var dirBeatFov = targetFov
+        var dirBeatBank = targetBank
+        if (wreckCamTimer > 0f && dirCutAngle == null) {
+            wreckCamTimer = (wreckCamTimer - dt).coerceAtLeast(0f)
+            val wFrac = (wreckCamTimer / wreckCamDuration.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+            val wEase = wFrac * wFrac
+            val rackPull = (wEase * 0.34f).coerceIn(0f, 0.34f)
+            dirBeatLookX = lookX + (wreckCamFocusX - lookX) * rackPull
+            dirBeatLookY = lookY + (wreckCamFocusY - lookY) * (rackPull * 0.7f)
+            dirBeatLookZ = lookZ + (wreckCamFocusZ - lookZ) * (rackPull * 0.55f)
+            // Dramatic crash-zoom snap in then spring release
+            val zoomWave = if (wFrac > 0.72f) -8.5f * ((wFrac - 0.72f) / 0.28f) else 4.2f * wEase
+            dirBeatFov += zoomWave
+            dirBeatBank += wreckCamSide * 0.13f * wEase
+        }
+
+        val archTargetFov = (dirBeatFov + activeArchetype.fovOffsetDeg).coerceIn(32f, 96f)
+        if (snapCameraCut) {
+            camX = targetCamX
+            camY = targetCamY
+            camZ = targetCamZ
+            camFov = archTargetFov
+            smoothLookX = dirBeatLookX
+            smoothLookY = dirBeatLookY
+            smoothLookZ = dirBeatLookZ
+            camRollRad = dirBeatBank
+        } else {
+            val camDamp = if (state.countdownTimer > 0.05f) 4.2f else if (dirCutAngle != null || wreckCamTimer > 0f) 10.5f else 7.6f
+            camX += (targetCamX - camX) * (dt * camDamp).coerceAtMost(1f)
+            camFov += (archTargetFov - camFov) * (dt * (if (wreckCamTimer > 0f) 11.5f else 6.5f)).coerceAtMost(1f)
+            camY += (targetCamY - camY) * (dt * 6.0f).coerceAtMost(1f)
+            camZ += (targetCamZ - camZ) * (dt * 6.2f).coerceAtMost(1f)
+            smoothLookX += (dirBeatLookX - smoothLookX) * (dt * 9.5f).coerceAtMost(1f)
+            smoothLookY += (dirBeatLookY - smoothLookY) * (dt * 8.0f).coerceAtMost(1f)
+            smoothLookZ += (dirBeatLookZ - smoothLookZ) * (dt * 7.5f).coerceAtMost(1f)
+        }
 
         // Emit pooled white-gray tire smoke plumes + warm charge embers from BOTH rear tires during braking or drifting!
         brakeSmokeCooldown = (brakeSmokeCooldown - dt).coerceAtLeast(0f)
@@ -813,8 +1030,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             val rlz = 0.78f * sinY + 1.24f * cosY
             val rrx = playerWorldX + (0.78f * cosY + 1.24f * sinY)
             val rrz = -0.78f * sinY + 1.24f * cosY
-            spawnSmokePuff(rlx, 0.14f, rlz, puffSize, 0.93f, 0.94f, 0.97f)
-            spawnSmokePuff(rrx, 0.14f, rrz, puffSize, 0.93f, 0.94f, 0.97f)
+            spawnSmokePuff(rlx, 0.14f, rlz, puffSize, activeArchetype.sprayR, activeArchetype.sprayG, activeArchetype.sprayB)
+            spawnSmokePuff(rrx, 0.14f, rrz, puffSize, activeArchetype.sprayR, activeArchetype.sprayG, activeArchetype.sprayB)
             // Warm glowing drift sparks when drift burst charge is nearly full
             if (state.isDrifting && state.driftCharge > 0.55f && driftSparkCooldown <= 0f) {
                 driftSparkCooldown = 0.05f
@@ -825,45 +1042,37 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             }
         }
 
-        // Progressive damage smoke & spark emissions (< 60% light gray, < 30% thick dark + sparks, WRECKED fire plumes)
+        // Gradual multi-stage engine damage steam, oil smoke, soot, sparks & fire plumes!
         val hpFrac = (state.playerHp.toFloat() / state.playerMaxHp.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val pDamage = if (state.wreckSlowMo) 1f else (1f - hpFrac).coerceIn(0f, 1f)
         damageSmokeCooldown = (damageSmokeCooldown - dt).coerceAtLeast(0f)
         if (state.wreckSlowMo) {
             if (!wasPlayerWrecked) {
                 wasPlayerWrecked = true
                 spawnImpactBurst(playerWorldX, 0.75f, 0f, 1f, Color(0xFFE63946))
             }
-            if (damageSmokeCooldown <= 0f) {
-                damageSmokeCooldown = 0.045f
-                spawnSmokePuff(playerWorldX, 0.92f, -0.6f, 0.65f, 0.22f, 0.22f, 0.25f)
-                spawnSmokePuff(playerWorldX, 0.85f, -0.4f, 0.42f, 1.0f, 0.48f, 0.12f)
-            }
         } else {
             wasPlayerWrecked = false
-            if (hpFrac < GameConstants.DAMAGE_SMOKE_HEAVY_PCT && damageSmokeCooldown <= 0f) {
-                damageSmokeCooldown = 0.055f
-                spawnSmokePuff(playerWorldX - 0.28f, 0.90f, -1.35f, 0.46f, 0.25f, 0.26f, 0.30f)
-                if ((frameCounter % 3) == 0) {
-                    spawnSmokePuff(playerWorldX + 0.22f, 0.88f, -1.35f, 0.24f, 1.0f, 0.62f, 0.14f)
-                }
-            } else if (hpFrac < GameConstants.DAMAGE_SMOKE_LIGHT_PCT && damageSmokeCooldown <= 0f) {
-                damageSmokeCooldown = 0.11f
-                spawnSmokePuff(playerWorldX, 0.92f, -1.35f, 0.34f, 0.78f, 0.80f, 0.84f)
-            }
+        }
+        if (pDamage >= 0.22f && damageSmokeCooldown <= 0f) {
+            val pYawRad = state.playerYawDeg * DEG_TO_RAD + sampleRoadYaw(0f) * 0.22f
+            val hoodX = playerWorldX - sin(pYawRad) * 1.32f
+            val hoodZ = -cos(pYawRad) * 1.32f
+            damageSmokeCooldown = emitVehicleDamageEffects(hoodX, 0.88f + pAirY, hoodZ, pDamage, isPlayer = true)
         }
 
-        // Dynamic banking into turns (varies authentically per camera rig!)
-        camRollRad += (targetBank - camRollRad) * (dt * 6.5f).coerceAtMost(1f)
+        // Dynamic banking into turns + director wreck dutch-tilt kick
+        camRollRad += (dirBeatBank - camRollRad) * (dt * (if (wreckCamTimer > 0f) 10.5f else 6.5f)).coerceAtMost(1f)
 
-        // Micro-screen shake on near misses or ramming impacts
+        // Micro-screen shake on near misses or ramming impacts (+ punchy whip shake on close wrecks)
         if (state.shakeAmp > prevShakeAmp + 0.015f) {
-            microShake = (microShake + state.shakeAmp * 1.4f).coerceAtMost(0.45f)
+            microShake = (microShake + state.shakeAmp * 1.4f).coerceAtMost(0.55f)
         }
         prevShakeAmp = state.shakeAmp
         microShake = (microShake - dt * 2.2f).coerceAtLeast(0f)
 
-        val shakeX = if (microShake > 0.002f) sin(elapsedSec * 52f) * microShake * 0.28f else 0f
-        val shakeY = if (microShake > 0.002f) cos(elapsedSec * 67f) * microShake * 0.18f else 0f
+        val shakeX = if (microShake > 0.002f) sin(elapsedSec * 58f) * microShake * 0.34f else 0f
+        val shakeY = if (microShake > 0.002f) cos(elapsedSec * 73f) * microShake * 0.24f else 0f
 
         val aspect = width.toFloat() / height.toFloat().coerceAtLeast(1f)
         GlMath.perspective(projMat, camFov, aspect, 0.26f, 340f)
@@ -1034,21 +1243,24 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             anim.steerYaw += (targetSteerYaw - anim.steerYaw) * (dt * 10f).coerceAtMost(1f)
 
             val isWrecked = car.aiState == PettyAiState.WRECKED
+            val tDamage = if (isWrecked) 1f else (1f - car.stability).coerceIn(0f, 1f)
             if (!isWrecked) {
                 anim.wasWrecked = false
                 // Mirror elastic non-lethal bump yaw wobble from TrafficAI physics
                 anim.spinAngle = car.spinAngle
                 anim.spinOffsetX = 0f
                 anim.spinVelX = 0f
-                if (car.hitCooldown > 0.24f) {
-                    anim.smokeCooldown -= dt
-                    if (anim.smokeCooldown <= 0f) {
-                        anim.smokeCooldown = 0.07f
-                        val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH
-                        val wy = sampleRoadY(dz) + 0.65f
-                        val pushDir = if (car.x >= state.playerX) 1f else -1f
-                        spawnSmokePuff(wx - pushDir * 0.85f, wy, -dz, 0.28f, 1.0f, 0.84f, 0.30f)
-                    }
+                anim.smokeCooldown -= dt
+                if (tDamage >= 0.22f && anim.smokeCooldown <= 0f && dz in -10f..145f) {
+                    val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH
+                    val wy = sampleRoadY(dz) + 0.80f
+                    anim.smokeCooldown = emitVehicleDamageEffects(wx, wy, -dz - 1.0f, tDamage, isPlayer = false)
+                } else if (car.hitCooldown > 0.24f && anim.smokeCooldown <= 0f) {
+                    anim.smokeCooldown = 0.06f
+                    val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH
+                    val wy = sampleRoadY(dz) + 0.65f
+                    val pushDir = if (car.x >= state.playerX) 1f else -1f
+                    spawnParticle(wx - pushDir * 0.85f, wy, -dz, 0.20f, 1.0f, 0.82f, 0.28f, KIND_SPARK, 0.38f, 0.95f)
                 }
             } else {
                 if (!anim.wasWrecked) {
@@ -1061,14 +1273,13 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     spawnImpactBurst(wx, wy, wz, pushDir, car.color)
                 }
                 anim.spinAngle = if (abs(car.spinAngle) > 0.01f) car.spinAngle else (anim.spinAngle + 5.6f * dt)
-                anim.spinOffsetX += anim.spinVelX * dt
-                anim.spinVelX *= (1f - 2.2f * dt).coerceAtLeast(0.2f)
+                anim.spinOffsetX = 0f
+                anim.spinVelX = 0f
                 anim.smokeCooldown -= dt
-                if (anim.smokeCooldown <= 0f) {
-                    anim.smokeCooldown = 0.055f
+                if (anim.smokeCooldown <= 0f && dz in -10f..150f) {
                     val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH + anim.spinOffsetX
-                    val wy = sampleRoadY(dz) + 0.72f
-                    spawnSmokePuff(wx, wy, -dz, 0.60f, 0.86f, 0.88f, 0.92f)
+                    val wy = sampleRoadY(dz) + 0.84f
+                    anim.smokeCooldown = emitVehicleDamageEffects(wx, wy, -dz, 1.0f, isPlayer = false)
                 }
             }
         }
@@ -1089,9 +1300,16 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             anim.steerYaw += (targetSteerYaw - anim.steerYaw) * (dt * 10f).coerceAtMost(1f)
 
             val isWrecked = cop.state == PolicePursuitState.WRECKED
+            val copDamage = if (isWrecked) 1f else (1f - (cop.hp / cop.maxHp.coerceAtLeast(1f))).coerceIn(0f, 1f)
             if (!isWrecked) {
                 anim.wasWrecked = false
                 anim.spinAngle = 0f
+                anim.smokeCooldown -= dt
+                if (copDamage >= 0.22f && anim.smokeCooldown <= 0f && dz in -14f..145f) {
+                    val wx = sampleRoadX(dz) + cop.x * GameConstants.ROAD_HALF_WIDTH
+                    val wy = sampleRoadY(dz) + 0.80f
+                    anim.smokeCooldown = emitVehicleDamageEffects(wx, wy, -dz - 1.0f, copDamage, isPlayer = false)
+                }
             } else {
                 if (!anim.wasWrecked) {
                     anim.wasWrecked = true
@@ -1102,11 +1320,10 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 }
                 anim.spinAngle = Math.toRadians(cop.spinAngle.toDouble()).toFloat()
                 anim.smokeCooldown -= dt
-                if (anim.smokeCooldown <= 0f) {
-                    anim.smokeCooldown = 0.055f
+                if (anim.smokeCooldown <= 0f && dz in -14f..150f) {
                     val wx = sampleRoadX(dz) + cop.x * GameConstants.ROAD_HALF_WIDTH
-                    val wy = sampleRoadY(dz) + 0.72f
-                    spawnSmokePuff(wx, wy, -dz, 0.56f, 0.28f, 0.30f, 0.34f)
+                    val wy = sampleRoadY(dz) + 0.84f
+                    anim.smokeCooldown = emitVehicleDamageEffects(wx, wy, -dz, 1.0f, isPlayer = false)
                 }
             }
         }
@@ -1126,78 +1343,340 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             anim.bodyRoll += ((-vx * 0.09f).coerceIn(-0.10f, 0.10f) - anim.bodyRoll) * (dt * 8f).coerceAtMost(1f)
             val targetSteerYaw = (-vx * 0.26f).coerceIn(-MAX_LANE_STEER_RAD, MAX_LANE_STEER_RAD)
             anim.steerYaw += (targetSteerYaw - anim.steerYaw) * (dt * 10f).coerceAtMost(1f)
+            val rDamage = if (r.wrecked) 1f else (1f - (r.hp.toFloat() / r.maxHp.coerceAtLeast(1).toFloat())).coerceIn(0f, 1f)
             if (!r.wrecked) {
                 anim.wasWrecked = false
                 anim.spinAngle = 0f
+                anim.smokeCooldown -= dt
+                if (rDamage >= 0.22f && anim.smokeCooldown <= 0f && dz in -14f..145f) {
+                    val wx = sampleRoadX(dz) + r.x * GameConstants.ROAD_HALF_WIDTH
+                    val wy = sampleRoadY(dz) + 0.80f
+                    anim.smokeCooldown = emitVehicleDamageEffects(wx, wy, -dz - 1.0f, rDamage, isPlayer = false)
+                }
             } else {
+                if (!anim.wasWrecked) {
+                    anim.wasWrecked = true
+                    val pushDir = if (r.x >= state.playerX) 1f else -1f
+                    val wx = sampleRoadX(dz) + r.x * GameConstants.ROAD_HALF_WIDTH
+                    val wy = sampleRoadY(dz) + 0.8f
+                    spawnImpactBurst(wx, wy, -dz, pushDir, r.bikeColor)
+                }
                 anim.spinAngle = r.wreckSpin
                 anim.smokeCooldown -= dt
-                if (anim.smokeCooldown <= 0f) {
-                    anim.smokeCooldown = 0.06f
+                if (anim.smokeCooldown <= 0f && dz in -14f..150f) {
                     val wx = sampleRoadX(dz) + r.x * GameConstants.ROAD_HALF_WIDTH
-                    val wy = sampleRoadY(dz) + 0.72f
-                    spawnSmokePuff(wx, wy, -dz, 0.52f, 0.85f, 0.86f, 0.90f)
+                    val wy = sampleRoadY(dz) + 0.84f
+                    anim.smokeCooldown = emitVehicleDamageEffects(wx, wy, -dz, 1.0f, isPlayer = false)
                 }
             }
         }
     }
 
+    private fun emitVehicleDamageEffects(
+        x: Float, y: Float, z: Float, damage: Float, isPlayer: Boolean
+    ): Float {
+        return when {
+            damage >= 0.95f -> {
+                // Stage 4: Burning wreck — towering black soot column + raging fire + bouncing sparks
+                spawnParticle(x, y + 0.14f, z, 0.82f, 0.14f, 0.13f, 0.13f, KIND_SMOKE, 1.55f, 0.76f)
+                spawnParticle(x + (nextRand01() - 0.5f) * 0.5f, y + 0.08f, z, 0.56f, 1.0f, 0.44f, 0.08f, KIND_FIRE, 0.50f, 0.92f)
+                if (nextRand01() < 0.72f) {
+                    spawnParticle(x, y + 0.10f, z, 0.22f, 1.0f, 0.86f, 0.28f, KIND_SPARK, 0.55f, 1.0f)
+                }
+                if (isPlayer) 0.045f else 0.070f
+            }
+            damage >= 0.72f -> {
+                // Stage 3: Critical engine damage — thick dark oil smoke, embers & flickering flame licks
+                spawnParticle(x, y + 0.08f, z, 0.68f, 0.22f, 0.22f, 0.24f, KIND_SMOKE, 1.25f, 0.68f)
+                if (nextRand01() < 0.55f) {
+                    spawnParticle(x, y + 0.02f, z, 0.36f, 1.0f, 0.52f, 0.10f, KIND_FIRE, 0.34f, 0.84f)
+                }
+                if (nextRand01() < 0.42f) {
+                    spawnParticle(x, y + 0.05f, z, 0.18f, 1.0f, 0.78f, 0.24f, KIND_SPARK, 0.42f, 0.96f)
+                }
+                if (isPlayer) 0.055f else 0.095f
+            }
+            damage >= 0.45f -> {
+                // Stage 2: Heavy oil smoke + light gray exhaust billowing across roof
+                val gray = 0.64f - (damage - 0.45f) * 0.9f
+                spawnParticle(x, y + 0.06f, z, 0.54f, gray, gray + 0.01f, gray + 0.03f, KIND_SMOKE, 1.10f, 0.56f)
+                if (nextRand01() < 0.22f) {
+                    spawnParticle(x, y + 0.02f, z, 0.14f, 1.0f, 0.74f, 0.22f, KIND_SPARK, 0.30f, 0.88f)
+                }
+                if (isPlayer) 0.075f else 0.130f
+            }
+            else -> {
+                // Stage 1: Venting white radiator steam wisps from dented hood
+                spawnParticle(x, y + 0.04f, z, 0.38f, 0.92f, 0.95f, 0.99f, KIND_STEAM, 0.62f, 0.44f)
+                if (isPlayer) 0.115f else 0.185f
+            }
+        }
+    }
+
     private fun spawnSmokePuff(x: Float, y: Float, z: Float, size: Float, r: Float, g: Float, b: Float) {
+        spawnParticle(x, y, z, size, r, g, b, KIND_SMOKE, 0.95f, 0.56f)
+    }
+
+    private fun spawnParticle(
+        x: Float, y: Float, z: Float, size: Float,
+        r: Float, g: Float, b: Float,
+        kind: Int, lifeSec: Float, maxAlpha: Float
+    ) {
         val p = puffPool[puffCursor % puffPool.size]
         puffCursor++
         if (!p.active) activePuffCount++
         p.active = true
-        p.x = x + (nextRand01() - 0.5f) * 0.6f
-        p.y = y + nextRand01() * 0.3f
-        p.z = z + (nextRand01() - 0.5f) * 0.6f
-        p.vx = (nextRand01() - 0.5f) * 1.4f
-        p.vy = 1.6f + nextRand01() * 2.1f
-        p.vz = (nextRand01() - 0.5f) * 1.2f
+        p.kind = kind
+        p.x = x + (nextRand01() - 0.5f) * (if (kind == KIND_SPARK) 0.42f else 0.52f)
+        p.y = y + nextRand01() * 0.20f
+        p.z = z + (nextRand01() - 0.5f) * 0.48f
+        when (kind) {
+            KIND_SPARK -> {
+                p.vx = (nextRand01() - 0.5f) * 5.8f
+                p.vy = 2.4f + nextRand01() * 4.4f
+                p.vz = (nextRand01() - 0.5f) * 4.2f
+                p.growRate = -0.18f
+            }
+            KIND_FIRE -> {
+                p.vx = (nextRand01() - 0.5f) * 1.1f
+                p.vy = 2.1f + nextRand01() * 2.2f
+                p.vz = (nextRand01() - 0.5f) * 0.9f
+                p.growRate = 0.65f
+            }
+            KIND_STEAM -> {
+                p.vx = (nextRand01() - 0.5f) * 1.5f
+                p.vy = 2.3f + nextRand01() * 1.8f
+                p.vz = (nextRand01() - 0.5f) * 1.1f
+                p.growRate = 2.1f
+            }
+            else -> {
+                p.vx = (nextRand01() - 0.5f) * 1.6f
+                p.vy = 1.5f + nextRand01() * 2.1f
+                p.vz = (nextRand01() - 0.5f) * 1.2f
+                p.growRate = 2.4f
+            }
+        }
+        p.rot = nextRand01() * 6.283185f
+        p.vRot = (nextRand01() - 0.5f) * (if (kind == KIND_FIRE) 3.4f else 1.8f)
         p.age = 0f
-        p.life = 0.65f + nextRand01() * 0.55f
+        p.life = lifeSec * (0.82f + nextRand01() * 0.36f)
         p.size = size
+        p.maxAlpha = maxAlpha
         p.r = r; p.g = g; p.b = b
     }
 
     private fun spawnImpactBurst(x: Float, y: Float, z: Float, dir: Float, carColor: Color) {
-        // High-energy white-hot spark core, golden fire tongues & billowing smoke puffs
-        for (i in 0 until 20) {
-            val isCore = i < 4
-            val isFire = i in 4..9
-            val isSpark = i in 10..14
-            spawnSmokePuff(
-                x + (nextRand01() - 0.5f) * 0.4f,
-                y + (if (isCore || isFire || isSpark) 0.14f else 0.38f),
-                z + (nextRand01() - 0.5f) * 0.4f,
-                size = if (isCore) 0.38f else if (isSpark) 0.22f else if (isFire) 0.52f else 0.74f,
-                r = if (isCore || isFire || isSpark) 1.0f else 0.84f,
-                g = if (isCore) 0.96f else if (isSpark) 0.78f else if (isFire) 0.44f else 0.86f,
-                b = if (isCore) 0.72f else if (isSpark) 0.22f else if (isFire) 0.08f else 0.90f
-            )
+        // Multi-layered Hollywood eruption: white-hot sparks + expanding fireballs + dense soot cloud
+        for (i in 0 until 34) {
+            when {
+                i < 11 -> spawnParticle(x, y + 0.16f, z, 0.28f, 1.0f, 0.92f, 0.38f, KIND_SPARK, 0.72f, 1.0f)
+                i < 22 -> spawnParticle(x, y + 0.22f, z, 0.78f, 1.0f, 0.48f, 0.08f, KIND_FIRE, 0.68f, 0.98f)
+                else -> spawnParticle(x, y + 0.36f, z, 1.05f, 0.24f, 0.23f, 0.25f, KIND_SMOKE, 1.75f, 0.76f)
+            }
         }
-        // Tumbling 3D debris chunks matching the car's metallic paint & chrome
-        for (i in 0 until 12) {
+
+        // Direction vector from wreck toward the camera so hero spares rocket dramatically past the lens!
+        val toCamX = camX - x
+        val toCamY = (camY + 0.35f) - y
+        val toCamZ = camZ - z
+        val toCamDist = kotlin.math.sqrt(toCamX * toCamX + toCamY * toCamY + toCamZ * toCamZ).coerceAtLeast(0.5f)
+        val nCamX = toCamX / toCamDist
+        val nCamY = toCamY / toCamDist
+        val nCamZ = toCamZ / toCamDist
+
+        // 28 sculpted 3D car spare parts shattering in full 360° random directions!
+        for (i in 0 until 28) {
             val d = debrisPool[debrisCursor % debrisPool.size]
             debrisCursor++
             if (!d.active) activeDebrisCount++
             d.active = true
-            d.x = x; d.y = y; d.z = z
-            d.vx = dir * (2.8f + nextRand01() * 7.2f) + (nextRand01() - 0.5f) * 3.6f
-            d.vy = 3.5f + nextRand01() * 5.2f
-            d.vz = (nextRand01() - 0.5f) * 7.0f
-            d.rx = nextRand01() * 6f
-            d.ry = nextRand01() * 6f
-            d.vr = 7f + nextRand01() * 10f
-            d.age = 0f
-            d.life = 1.1f + nextRand01() * 0.65f
-            if (i % 3 == 0) {
-                d.r = 1.0f; d.g = 0.80f; d.b = 0.28f
-            } else if (i % 3 == 1) {
-                d.r = carColor.red; d.g = carColor.green; d.b = carColor.blue
+            d.x = x + (nextRand01() - 0.5f) * 1.15f
+            d.y = y + 0.25f + nextRand01() * 0.65f
+            d.z = z + (nextRand01() - 0.5f) * 1.6f
+
+            val partKind = when (i) {
+                0, 1 -> PART_TIRE
+                2 -> PART_HOOD
+                3, 4 -> PART_DOOR
+                5 -> PART_BUMPER
+                in 6..12 -> PART_GLASS
+                else -> PART_SCRAP
+            }
+            d.partKind = partKind
+
+            if (i in 0..2 || i == 6) {
+                // Hero spares blasted directly toward the camera viewport for cinematic depth!
+                val speedToCam = 13.5f + nextRand01() * 9.5f
+                d.vx = nCamX * speedToCam + (nextRand01() - 0.5f) * 4.2f
+                d.vy = (nCamY * speedToCam + 2.8f + nextRand01() * 3.8f).coerceAtLeast(2.4f)
+                d.vz = nCamZ * speedToCam + (nextRand01() - 0.5f) * 3.5f
             } else {
-                d.r = 0.86f; d.g = 0.89f; d.b = 0.94f
+                // Full 360-degree random spherical explosion scatter
+                val azimuth = nextRand01() * (2.0 * PI).toFloat()
+                val speedH = 4.2f + nextRand01() * 11.8f
+                d.vx = cos(azimuth) * speedH + dir * (1.2f + nextRand01() * 2.5f)
+                d.vy = 4.0f + nextRand01() * 8.4f
+                d.vz = sin(azimuth) * speedH
+            }
+
+            d.rx = nextRand01() * 6.28f
+            d.ry = nextRand01() * 6.28f
+            d.rz = nextRand01() * 6.28f
+            val spinScale = when (partKind) {
+                PART_GLASS -> 18f
+                PART_TIRE -> 12f
+                PART_HOOD, PART_DOOR, PART_BUMPER -> 7.5f
+                else -> 14f
+            }
+            d.vrx = (nextRand01() - 0.5f) * 2f * spinScale
+            d.vry = (nextRand01() - 0.5f) * 2f * spinScale
+            d.vrz = (nextRand01() - 0.5f) * 2f * spinScale
+            d.scale = when (partKind) {
+                PART_TIRE -> 0.92f + nextRand01() * 0.34f
+                PART_HOOD -> 0.95f + nextRand01() * 0.25f
+                PART_DOOR -> 0.92f + nextRand01() * 0.25f
+                PART_BUMPER -> 0.92f + nextRand01() * 0.28f
+                PART_GLASS -> 0.72f + nextRand01() * 0.95f
+                else -> 0.78f + nextRand01() * 0.85f
+            }
+            d.restitution = when (partKind) {
+                PART_TIRE -> 0.64f
+                PART_GLASS -> 0.16f
+                else -> 0.38f
+            }
+            d.sparkCd = 0f
+            d.age = 0f
+            d.life = 2.4f + nextRand01() * 1.4f
+            when (partKind) {
+                PART_TIRE -> { d.r = 1f; d.g = 1f; d.b = 1f }
+                PART_GLASS -> { d.r = 0.78f; d.g = 0.94f; d.b = 1.0f }
+                PART_BUMPER -> { d.r = 0.86f; d.g = 0.88f; d.b = 0.92f }
+                PART_HOOD, PART_DOOR -> { d.r = carColor.red; d.g = carColor.green; d.b = carColor.blue }
+                else -> {
+                    when (i % 3) {
+                        0 -> { d.r = carColor.red; d.g = carColor.green; d.b = carColor.blue }
+                        1 -> { d.r = 0.24f; d.g = 0.25f; d.b = 0.28f }
+                        else -> { d.r = 1.0f; d.g = 0.62f; d.b = 0.18f }
+                    }
+                }
             }
         }
+
+        // Trigger Hollywood director camera drama & screen-covering lens debris when wreck happens nearby!
+        val distToCam = toCamDist
+        if (distToCam < 44f) {
+            triggerWreckDirectorBeat(x, y, z, dir, distToCam, carColor)
+        }
+    }
+
+    private fun triggerWreckDirectorBeat(x: Float, y: Float, z: Float, dir: Float, distToCam: Float, carColor: Color) {
+        val proximity = (1f - (distToCam / 44f)).coerceIn(0.32f, 1f)
+        wreckCamDuration = 0.85f + proximity * 0.45f
+        wreckCamTimer = wreckCamDuration
+        wreckCamFocusX = x
+        wreckCamFocusY = y + 0.4f
+        wreckCamFocusZ = z
+        wreckCamSide = if (x >= camX) -1f else 1f
+        wreckSlowMoBeat = (0.16f + proximity * 0.14f).coerceAtMost(0.30f)
+        wreckFlashAlpha = (wreckFlashAlpha + 0.48f * proximity).coerceAtMost(0.75f)
+        microShake = (microShake + 0.34f * proximity).coerceAtMost(0.62f)
+
+        // 2-3 dramatic 3D hero car spares (tire / bent hood / door) that fly across & briefly cover the screen (0.85-1.35s)!
+        val heroCount = if (proximity > 0.62f) 3 else 2
+        for (h in 0 until heroCount) {
+            val l = lensPool[lensCursor % lensPool.size]
+            lensCursor++
+            if (!l.active) activeLensCount++
+            l.active = true
+            l.is3dHero = true
+            l.partKind = when (h % 3) {
+                0 -> PART_HOOD
+                1 -> PART_TIRE
+                else -> PART_DOOR
+            }
+            val startSide = if (h % 2 == 0) -dir else dir
+            l.x = startSide * (0.28f + nextRand01() * 0.24f)
+            l.y = -0.05f + nextRand01() * 0.24f
+            l.z = -1.55f - h * 0.22f
+            l.vx = -startSide * (0.24f + nextRand01() * 0.36f)
+            l.vy = 0.22f + nextRand01() * 0.30f
+            l.vz = 0.28f + nextRand01() * 0.22f // glides briefly near lens then whips past!
+            l.rx = nextRand01() * 6.28f
+            l.ry = nextRand01() * 6.28f
+            l.rz = nextRand01() * 6.28f
+            l.vrx = (nextRand01() - 0.5f) * 5.2f
+            l.vry = (nextRand01() - 0.5f) * 6.0f
+            l.vrz = (nextRand01() - 0.5f) * 4.8f
+            l.scale = when (l.partKind) {
+                PART_TIRE -> 0.58f + proximity * 0.26f
+                PART_HOOD -> 0.62f + proximity * 0.28f
+                else -> 0.56f + proximity * 0.24f
+            }
+            l.age = 0f
+            l.life = 0.90f + nextRand01() * 0.45f
+            l.maxAlpha = 1f
+            if (l.partKind == PART_TIRE) {
+                l.r = 1f; l.g = 1f; l.b = 1f
+            } else {
+                l.r = carColor.red; l.g = carColor.green; l.b = carColor.blue
+            }
+        }
+
+        // 8-12 gleaming windshield glass shards / soot flecks spraying across the camera lens & sliding down!
+        val shardCount = if (proximity > 0.62f) 10 else 6
+        for (s in 0 until shardCount) {
+            val l = lensPool[lensCursor % lensPool.size]
+            lensCursor++
+            if (!l.active) activeLensCount++
+            l.active = true
+            l.is3dHero = false
+            l.partKind = if (s % 3 == 0) PART_SCRAP else PART_GLASS
+            l.x = (nextRand01() - 0.5f) * 1.72f
+            l.y = (nextRand01() - 0.42f) * 1.45f
+            l.z = -1.0f
+            l.vx = (nextRand01() - 0.5f) * 0.55f
+            l.vy = -(0.12f + nextRand01() * 0.34f)
+            l.vz = 0f
+            l.rx = 0f; l.ry = 0f; l.rz = nextRand01() * 6.28f
+            l.vrx = 0f; l.vry = 0f; l.vrz = (nextRand01() - 0.5f) * 4.5f
+            l.scale = if (l.partKind == PART_GLASS) (0.14f + nextRand01() * 0.22f) else (0.28f + nextRand01() * 0.34f)
+            l.age = 0f
+            l.life = 0.85f + nextRand01() * 0.55f
+            l.maxAlpha = if (l.partKind == PART_GLASS) (0.48f + nextRand01() * 0.34f) else (0.26f + nextRand01() * 0.28f)
+            if (l.partKind == PART_GLASS) {
+                l.r = 0.86f; l.g = 0.96f; l.b = 1.0f
+            } else {
+                l.r = 0.16f; l.g = 0.14f; l.b = 0.12f
+            }
+        }
+    }
+
+    private fun updateLensShatters(dt: Float) {
+        if (activeLensCount == 0) return
+        var remaining = 0
+        for (l in lensPool) {
+            if (!l.active) continue
+            l.age += dt
+            if (l.age >= l.life) { l.active = false; continue }
+            if (l.is3dHero) {
+                // Hero car spare arcs right across the viewport and drops offscreen under gravity!
+                l.vy -= 1.35f * dt
+                l.x += l.vx * dt
+                l.y += l.vy * dt
+                l.z += l.vz * dt
+                l.rx += l.vrx * dt
+                l.ry += l.vry * dt
+                l.rz += l.vrz * dt
+            } else {
+                // Glass shards & oil/soot splatters briefly stick/slide down the lens
+                l.vy -= 0.42f * dt
+                l.x += l.vx * dt * 0.55f
+                l.y += l.vy * dt
+                l.rz += l.vrz * dt * 0.45f
+            }
+            remaining++
+        }
+        activeLensCount = remaining
     }
 
     private fun updateParticles(dt: Float, speedMps: Float) {
@@ -1209,10 +1688,36 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 if (!p.active) continue
                 p.age += dt
                 if (p.age >= p.life) { p.active = false; continue }
-                p.x += p.vx * dt
-                p.y += p.vy * dt
-                p.z += p.vz * dt + driftZ
-                p.size += dt * 1.1f
+                val t = p.age / p.life
+                when (p.kind) {
+                    KIND_SPARK -> {
+                        p.vy -= 9.81f * dt
+                        p.x += p.vx * dt
+                        p.y += p.vy * dt
+                        if (p.y <= 0.05f && p.vy < 0f) {
+                            p.y = 0.05f
+                            p.vy = -p.vy * 0.45f
+                            p.vx *= 0.78f
+                        }
+                        p.z += p.vz * dt + driftZ * 0.55f
+                    }
+                    KIND_FIRE -> {
+                        p.vy += 1.6f * dt
+                        p.x += (p.vx + sin(elapsedSec * 9f + p.rot) * 0.8f) * dt
+                        p.y += p.vy * dt
+                        p.z += p.vz * dt + driftZ * 0.45f
+                    }
+                    else -> {
+                        // Thermal buoyancy + gentle curl swirl turbulence for billowing plumes
+                        p.vy += 1.15f * dt
+                        val swirl = sin(elapsedSec * 3.1f + p.rot + t * 2.5f) * 1.1f
+                        p.x += (p.vx + swirl) * dt
+                        p.y += p.vy * dt
+                        p.z += p.vz * dt + driftZ * (0.48f + t * 0.25f)
+                    }
+                }
+                p.rot += p.vRot * dt
+                p.size = (p.size + dt * p.growRate).coerceAtLeast(0.08f)
                 remaining++
             }
             activePuffCount = remaining
@@ -1223,13 +1728,30 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 if (!d.active) continue
                 d.age += dt
                 if (d.age >= d.life) { d.active = false; continue }
-                d.vy -= 13.5f * dt
+                d.sparkCd = (d.sparkCd - dt).coerceAtLeast(0f)
+                d.vy -= 9.81f * dt
                 d.x += d.vx * dt
-                d.y = (d.y + d.vy * dt).coerceAtLeast(0.08f)
-                if (d.y <= 0.09f && d.vy < 0f) d.vy = -d.vy * 0.42f
-                d.z += d.vz * dt + driftZ * 0.7f
-                d.rx += d.vr * dt
-                d.ry += d.vr * 0.8f * dt
+                val floorY = if (d.partKind == PART_TIRE) 0.34f * d.scale else 0.09f
+                d.y += d.vy * dt
+                if (d.y <= floorY && d.vy < 0f) {
+                    val impactVy = -d.vy
+                    d.y = floorY
+                    d.vy = impactVy * d.restitution
+                    d.vx *= 0.80f
+                    d.vz *= 0.85f
+                    d.vrx *= 0.84f
+                    d.vry *= 0.82f
+                    d.vrz *= 0.84f
+                    // Metallic spares throw sparks every time they slam onto the asphalt!
+                    if (impactVy > 2.2f && d.partKind != PART_TIRE && d.sparkCd <= 0f) {
+                        d.sparkCd = 0.14f
+                        spawnParticle(d.x, floorY + 0.04f, d.z, 0.18f, 1.0f, 0.84f, 0.28f, KIND_SPARK, 0.36f, 0.95f)
+                    }
+                }
+                d.z += d.vz * dt + driftZ * 0.65f
+                d.rx += d.vrx * dt
+                d.ry += d.vry * dt
+                d.rz += d.vrz * dt
                 remaining++
             }
             activeDebrisCount = remaining
@@ -1404,6 +1926,26 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
     }
 
+    private fun resolveSurfaceStyle(track: com.satishkumardhule.apexrash.rash.RashTrack): GlTextures.RoadSurfaceStyle {
+        val label = track.surfaceLabel.uppercase()
+        val name = track.name.uppercase()
+        val b = track.biome
+        return when {
+            label.contains("SALT") || name.contains("SALT") -> GlTextures.RoadSurfaceStyle.SALT_FLAT
+            b.weather == RashWeather.SNOW || label.contains("SNOW") || label.contains("ICE") || label.contains("GLACIER") || label.contains("FROST") -> GlTextures.RoadSurfaceStyle.SNOW_ICE
+            track.dirtAmount >= 0.60f || label.contains("DIRT") || label.contains("GRAVEL") || label.contains("CLAY") || label.contains("MUD") || label.contains("LATERITE") || label.contains("COBBLE") || label.contains("ASH") || label.contains("POTHOLE") -> {
+                if (b.isNight && b.wetAsphalt && track.dirtAmount < 0.50f) GlTextures.RoadSurfaceStyle.WET_NEON
+                else GlTextures.RoadSurfaceStyle.DIRT_GRAVEL
+            }
+            b.weather == RashWeather.DUST || track.isDesert || label.contains("SAND") || label.contains("DESERT") || label.contains("DUST") -> GlTextures.RoadSurfaceStyle.DESERT_SAND
+            b.wetAsphalt || b.weather == RashWeather.RAIN || label.contains("WET") || label.contains("NEON") || label.contains("RAIN") || label.contains("MONSOON") -> GlTextures.RoadSurfaceStyle.WET_NEON
+            else -> GlTextures.RoadSurfaceStyle.ASPHALT
+        }
+    }
+
+    private fun liftChannel(v: Float, boost: Float, floor: Float, ceil: Float): Float =
+        (v * boost + floor).coerceIn(floor, ceil)
+
     private fun syncTrackBiome(trackIndex: Int) {
         if (cachedBiomeTrackIdx == trackIndex) return
         cachedBiomeTrackIdx = trackIndex
@@ -1412,69 +1954,187 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         biomeIsNight = b.isNight
         biomeIsWet = b.wetAsphalt || b.weather == RashWeather.RAIN
         biomeNightMix = if (b.isNight) 1f else 0f
+        biomeWeather = b.weather
+        activeArchetype = TerrainArchetype.forTrack(track)
 
-        biomeSkyTop[0] = b.skyTop.red; biomeSkyTop[1] = b.skyTop.green; biomeSkyTop[2] = b.skyTop.blue
-        biomeSkyHorizon[0] = b.skyHorizon.red; biomeSkyHorizon[1] = b.skyHorizon.green; biomeSkyHorizon[2] = b.skyHorizon.blue
-        biomeSunColor[0] = b.sunColor.red; biomeSunColor[1] = b.sunColor.green; biomeSunColor[2] = b.sunColor.blue
-        biomeFogColor[0] = b.fogTint.red; biomeFogColor[1] = b.fogTint.green; biomeFogColor[2] = b.fogTint.blue
-
-        if (b.isNight) {
-            biomeSunColor[0] = 0.42f + b.sunColor.red * 0.35f
-            biomeSunColor[1] = 0.48f + b.sunColor.green * 0.32f
-            biomeSunColor[2] = 0.72f + b.sunColor.blue * 0.28f
-            biomeSkyAmb[0] = 0.22f + b.skyMid.red * 0.45f
-            biomeSkyAmb[1] = 0.24f + b.skyMid.green * 0.45f
-            biomeSkyAmb[2] = 0.40f + b.skyMid.blue * 0.50f
-            biomeGroundAmb[0] = 0.14f; biomeGroundAmb[1] = 0.14f; biomeGroundAmb[2] = 0.22f
-            biomeFogDensity = 0.0046f
-            sunDir[0] = -0.35f; sunDir[1] = 0.55f; sunDir[2] = -0.75f
-            biomeFoliageTint[0] = 0.42f; biomeFoliageTint[1] = 0.52f; biomeFoliageTint[2] = 0.68f
-        } else if (b.weather == RashWeather.SNOW) {
-            biomeSunColor[0] = 0.94f; biomeSunColor[1] = 0.97f; biomeSunColor[2] = 1.0f
-            biomeSkyAmb[0] = 0.54f; biomeSkyAmb[1] = 0.66f; biomeSkyAmb[2] = 0.86f
-            biomeGroundAmb[0] = 0.44f; biomeGroundAmb[1] = 0.50f; biomeGroundAmb[2] = 0.60f
-            biomeFogDensity = 0.0042f
-            sunDir[0] = -0.58f; sunDir[1] = 0.42f; sunDir[2] = -0.69f
-            biomeFoliageTint[0] = 0.82f; biomeFoliageTint[1] = 0.96f; biomeFoliageTint[2] = 1.08f
-        } else if (b.weather == RashWeather.DUST) {
-            biomeSunColor[0] = 1.0f; biomeSunColor[1] = 0.62f; biomeSunColor[2] = 0.28f
-            biomeSkyAmb[0] = 0.52f; biomeSkyAmb[1] = 0.36f; biomeSkyAmb[2] = 0.32f
-            biomeGroundAmb[0] = 0.34f; biomeGroundAmb[1] = 0.20f; biomeGroundAmb[2] = 0.14f
-            biomeFogDensity = 0.0045f
-            sunDir[0] = -0.72f; sunDir[1] = 0.26f; sunDir[2] = -0.64f
-            biomeFoliageTint[0] = 1.15f; biomeFoliageTint[1] = 0.82f; biomeFoliageTint[2] = 0.55f
-        } else if (b.weather == RashWeather.RAIN) {
-            biomeSunColor[0] = 0.72f; biomeSunColor[1] = 0.80f; biomeSunColor[2] = 0.92f
-            biomeSkyAmb[0] = 0.36f; biomeSkyAmb[1] = 0.42f; biomeSkyAmb[2] = 0.52f
-            biomeGroundAmb[0] = 0.18f; biomeGroundAmb[1] = 0.20f; biomeGroundAmb[2] = 0.24f
-            biomeFogDensity = 0.0048f
-            sunDir[0] = -0.46f; sunDir[1] = 0.48f; sunDir[2] = -0.74f
-            biomeFoliageTint[0] = 0.68f; biomeFoliageTint[1] = 0.86f; biomeFoliageTint[2] = 0.82f
-        } else {
-            // Cinematic golden-hour Pacific coastal lighting: deeper sky blue, warm apricot horizon, long dramatic cast shadows
-            biomeSkyTop[0] = 0.22f; biomeSkyTop[1] = 0.48f; biomeSkyTop[2] = 0.80f
-            biomeSkyHorizon[0] = 0.96f; biomeSkyHorizon[1] = 0.82f; biomeSkyHorizon[2] = 0.66f
-            biomeSunColor[0] = 1.0f; biomeSunColor[1] = 0.88f; biomeSunColor[2] = 0.70f
-            biomeSkyAmb[0] = 0.38f; biomeSkyAmb[1] = 0.52f; biomeSkyAmb[2] = 0.78f
-            biomeGroundAmb[0] = 0.30f; biomeGroundAmb[1] = 0.32f; biomeGroundAmb[2] = 0.30f
-            biomeFogColor[0] = 0.84f; biomeFogColor[1] = 0.82f; biomeFogColor[2] = 0.80f
-            biomeFogDensity = 0.0020f
-            sunDir[0] = -0.76f; sunDir[1] = 0.36f; sunDir[2] = -0.54f
-            biomeFoliageTint[0] = 0.90f; biomeFoliageTint[1] = 0.96f; biomeFoliageTint[2] = 0.64f
+        activeSurfaceStyle = resolveSurfaceStyle(track)
+        activeRoadTex = when (activeSurfaceStyle) {
+            GlTextures.RoadSurfaceStyle.ASPHALT -> roadTexAsphalt
+            GlTextures.RoadSurfaceStyle.DESERT_SAND -> roadTexDesert
+            GlTextures.RoadSurfaceStyle.SNOW_ICE -> roadTexSnow
+            GlTextures.RoadSurfaceStyle.DIRT_GRAVEL -> roadTexDirt
+            GlTextures.RoadSurfaceStyle.WET_NEON -> roadTexWetNeon
+            GlTextures.RoadSurfaceStyle.SALT_FLAT -> roadTexSalt
         }
 
-        // Compute normalized tint multipliers so existing vertex colors shift smoothly into each track's biome
-        val isCleanDay = !b.isNight && b.weather != RashWeather.SNOW && b.weather != RashWeather.DUST && b.weather != RashWeather.RAIN
-        if (isCleanDay) {
-            biomeHillTint[0] = 1.04f; biomeHillTint[1] = 0.98f; biomeHillTint[2] = 0.84f
-            biomeRidgeTint[0] = 0.62f; biomeRidgeTint[1] = 0.70f; biomeRidgeTint[2] = 0.86f
+        // Honor EVERY track's real biome sky, horizon, sun & fog colors with cinematic lift
+        val skyLift = if (b.isNight) 1.15f else 1.28f
+        val horLift = if (b.isNight) 1.18f else 1.08f
+        biomeSkyTop[0] = (b.skyTop.red * skyLift + if (b.isNight) 0.02f else 0.06f).coerceIn(0.03f, 0.96f)
+        biomeSkyTop[1] = (b.skyTop.green * skyLift + if (b.isNight) 0.02f else 0.08f).coerceIn(0.04f, 0.96f)
+        biomeSkyTop[2] = (b.skyTop.blue * skyLift + if (b.isNight) 0.06f else 0.12f).coerceIn(0.06f, 1.00f)
+
+        biomeSkyHorizon[0] = (b.skyHorizon.red * horLift).coerceIn(0.14f, 1.00f)
+        biomeSkyHorizon[1] = (b.skyHorizon.green * horLift).coerceIn(0.10f, 1.00f)
+        biomeSkyHorizon[2] = (b.skyHorizon.blue * horLift).coerceIn(0.12f, 1.00f)
+
+        biomeFogColor[0] = (b.fogTint.red * 0.52f + biomeSkyHorizon[0] * 0.48f).coerceIn(0.10f, 0.98f)
+        biomeFogColor[1] = (b.fogTint.green * 0.52f + biomeSkyHorizon[1] * 0.48f).coerceIn(0.08f, 0.98f)
+        biomeFogColor[2] = (b.fogTint.blue * 0.52f + biomeSkyHorizon[2] * 0.48f).coerceIn(0.10f, 0.98f)
+
+        // Subtle per-track sun azimuth & elevation variation for distinct shadow drama on every circuit
+        val azPhase = ((trackIndex * 37) % 100) / 100f
+        val sunSide = if ((trackIndex % 3) == 1) 0.58f else -0.68f
+        val sunX = sunSide + (azPhase - 0.5f) * 0.24f
+        val sunY = when {
+            b.isNight -> 0.54f
+            b.weather == RashWeather.DUST -> 0.28f + azPhase * 0.12f
+            b.weather == RashWeather.SNOW -> 0.42f + azPhase * 0.12f
+            else -> 0.34f + azPhase * 0.20f
+        }
+        val sunZ = -0.62f + (azPhase - 0.5f) * 0.14f
+        val sunLen = kotlin.math.sqrt(sunX * sunX + sunY * sunY + sunZ * sunZ).coerceAtLeast(0.001f)
+        sunDir[0] = sunX / sunLen; sunDir[1] = sunY / sunLen; sunDir[2] = sunZ / sunLen
+
+        if (b.isNight) {
+            biomeSunColor[0] = (0.36f + b.sunColor.red * 0.42f).coerceIn(0.32f, 0.96f)
+            biomeSunColor[1] = (0.40f + b.sunColor.green * 0.36f).coerceIn(0.34f, 0.90f)
+            biomeSunColor[2] = (0.62f + b.sunColor.blue * 0.32f).coerceIn(0.55f, 1.00f)
+            biomeSkyAmb[0] = (0.20f + b.skyMid.red * 0.50f).coerceIn(0.18f, 0.62f)
+            biomeSkyAmb[1] = (0.22f + b.skyMid.green * 0.48f).coerceIn(0.20f, 0.62f)
+            biomeSkyAmb[2] = (0.36f + b.skyMid.blue * 0.54f).coerceIn(0.32f, 0.78f)
+            biomeGroundAmb[0] = 0.14f; biomeGroundAmb[1] = 0.14f; biomeGroundAmb[2] = 0.22f
+            biomeFogDensity = 0.0044f
+        } else if (b.weather == RashWeather.SNOW) {
+            biomeSunColor[0] = (0.86f + b.sunColor.red * 0.14f).coerceIn(0.84f, 1.00f)
+            biomeSunColor[1] = (0.90f + b.sunColor.green * 0.10f).coerceIn(0.88f, 1.00f)
+            biomeSunColor[2] = 1.00f
+            biomeSkyAmb[0] = 0.50f; biomeSkyAmb[1] = 0.62f; biomeSkyAmb[2] = 0.84f
+            biomeGroundAmb[0] = 0.42f; biomeGroundAmb[1] = 0.48f; biomeGroundAmb[2] = 0.58f
+            biomeFogDensity = 0.0038f
+        } else if (b.weather == RashWeather.DUST) {
+            biomeSunColor[0] = 1.00f
+            biomeSunColor[1] = (0.66f + b.sunColor.green * 0.22f).coerceIn(0.62f, 0.90f)
+            biomeSunColor[2] = (0.32f + b.sunColor.blue * 0.20f).coerceIn(0.26f, 0.58f)
+            biomeSkyAmb[0] = 0.54f; biomeSkyAmb[1] = 0.38f; biomeSkyAmb[2] = 0.30f
+            biomeGroundAmb[0] = 0.34f; biomeGroundAmb[1] = 0.22f; biomeGroundAmb[2] = 0.14f
+            biomeFogDensity = 0.0042f
+        } else if (b.weather == RashWeather.RAIN) {
+            biomeSunColor[0] = (0.68f + b.sunColor.red * 0.22f).coerceIn(0.66f, 0.94f)
+            biomeSunColor[1] = (0.76f + b.sunColor.green * 0.18f).coerceIn(0.74f, 0.96f)
+            biomeSunColor[2] = (0.86f + b.sunColor.blue * 0.14f).coerceIn(0.82f, 1.00f)
+            biomeSkyAmb[0] = (0.34f + b.skyMid.red * 0.28f).coerceIn(0.32f, 0.58f)
+            biomeSkyAmb[1] = (0.40f + b.skyMid.green * 0.28f).coerceIn(0.38f, 0.62f)
+            biomeSkyAmb[2] = (0.48f + b.skyMid.blue * 0.28f).coerceIn(0.46f, 0.72f)
+            biomeGroundAmb[0] = 0.18f; biomeGroundAmb[1] = 0.21f; biomeGroundAmb[2] = 0.24f
+            biomeFogDensity = 0.0045f
         } else {
-            biomeHillTint[0] = (0.58f + b.groundA.red * 1.15f).coerceIn(0.28f, 1.45f)
-            biomeHillTint[1] = (0.56f + b.groundA.green * 1.15f).coerceIn(0.28f, 1.45f)
-            biomeHillTint[2] = (0.56f + b.groundA.blue * 1.15f).coerceIn(0.28f, 1.45f)
-            biomeRidgeTint[0] = (0.48f + b.mountainFar.red * 1.35f).coerceIn(0.24f, 1.45f)
-            biomeRidgeTint[1] = (0.48f + b.mountainFar.green * 1.35f).coerceIn(0.24f, 1.45f)
-            biomeRidgeTint[2] = (0.52f + b.mountainFar.blue * 1.35f).coerceIn(0.24f, 1.45f)
+            biomeSunColor[0] = (0.88f + b.sunColor.red * 0.12f).coerceIn(0.85f, 1.00f)
+            biomeSunColor[1] = (0.76f + b.sunColor.green * 0.22f).coerceIn(0.72f, 0.98f)
+            biomeSunColor[2] = (0.58f + b.sunColor.blue * 0.28f).coerceIn(0.52f, 0.94f)
+            biomeSkyAmb[0] = (0.30f + b.skyMid.red * 0.42f).coerceIn(0.28f, 0.64f)
+            biomeSkyAmb[1] = (0.38f + b.skyMid.green * 0.42f).coerceIn(0.34f, 0.72f)
+            biomeSkyAmb[2] = (0.50f + b.skyMid.blue * 0.46f).coerceIn(0.48f, 0.88f)
+            biomeGroundAmb[0] = (0.18f + b.groundA.red * 0.30f).coerceIn(0.18f, 0.44f)
+            biomeGroundAmb[1] = (0.18f + b.groundA.green * 0.30f).coerceIn(0.18f, 0.44f)
+            biomeGroundAmb[2] = (0.18f + b.groundA.blue * 0.28f).coerceIn(0.18f, 0.44f)
+            biomeFogDensity = 0.0022f
+        }
+
+        // Pure terrain hillside & mountain ridge colors (meshes now use neutral luminance vertices!)
+        val hillBoost = if (b.isNight) 1.05f else 1.38f
+        val hillFloor = if (b.isNight) 0.14f else 0.18f
+        when (activeSurfaceStyle) {
+            GlTextures.RoadSurfaceStyle.SNOW_ICE -> {
+                biomeHillTint[0] = liftChannel(b.groundA.red * 0.45f + 0.48f, 1.0f, 0.56f, 0.94f)
+                biomeHillTint[1] = liftChannel(b.groundA.green * 0.45f + 0.52f, 1.0f, 0.60f, 0.96f)
+                biomeHillTint[2] = liftChannel(b.groundA.blue * 0.45f + 0.58f, 1.0f, 0.66f, 1.00f)
+                biomeRidgeTint[0] = liftChannel(b.mountainFar.red * 0.55f + 0.36f, 1.0f, 0.42f, 0.88f)
+                biomeRidgeTint[1] = liftChannel(b.mountainFar.green * 0.55f + 0.40f, 1.0f, 0.48f, 0.92f)
+                biomeRidgeTint[2] = liftChannel(b.mountainFar.blue * 0.55f + 0.48f, 1.0f, 0.56f, 0.98f)
+            }
+            GlTextures.RoadSurfaceStyle.SALT_FLAT -> {
+                biomeHillTint[0] = 0.84f; biomeHillTint[1] = 0.88f; biomeHillTint[2] = 0.92f
+                biomeRidgeTint[0] = 0.62f; biomeRidgeTint[1] = 0.70f; biomeRidgeTint[2] = 0.78f
+            }
+            GlTextures.RoadSurfaceStyle.DESERT_SAND -> {
+                biomeHillTint[0] = liftChannel(b.groundA.red, 1.28f, 0.54f, 0.96f)
+                biomeHillTint[1] = liftChannel(b.groundA.green, 1.22f, 0.34f, 0.76f)
+                biomeHillTint[2] = liftChannel(b.groundA.blue, 1.15f, 0.18f, 0.52f)
+                biomeRidgeTint[0] = liftChannel(b.mountainFar.red, 1.38f, 0.38f, 0.88f)
+                biomeRidgeTint[1] = liftChannel(b.mountainFar.green, 1.24f, 0.22f, 0.62f)
+                biomeRidgeTint[2] = liftChannel(b.mountainFar.blue, 1.16f, 0.16f, 0.48f)
+            }
+            else -> {
+                biomeHillTint[0] = liftChannel(b.groundA.red, hillBoost, hillFloor, 0.92f)
+                biomeHillTint[1] = liftChannel(b.groundA.green, hillBoost, hillFloor, 0.92f)
+                biomeHillTint[2] = liftChannel(b.groundA.blue, hillBoost, hillFloor, 0.92f)
+                biomeRidgeTint[0] = liftChannel(b.mountainFar.red, if (b.isNight) 1.25f else 1.42f, 0.16f, 0.86f)
+                biomeRidgeTint[1] = liftChannel(b.mountainFar.green, if (b.isNight) 1.25f else 1.42f, 0.16f, 0.86f)
+                biomeRidgeTint[2] = liftChannel(b.mountainFar.blue, if (b.isNight) 1.35f else 1.48f, 0.20f, 0.92f)
+            }
+        }
+
+        // Per-terrain road PBR finish, barrier tint & foliage personality (density, scale, tint)
+        when (activeSurfaceStyle) {
+            GlTextures.RoadSurfaceStyle.WET_NEON -> {
+                biomeRoadRough = 0.18f; biomeRoadGloss = 0.72f; biomeRoadCcRough = 0.08f; biomeRoadEnv = 0.68f
+                biomeTreeScaleMult = 1.02f; biomeTreeDensityKeep = 82; biomeShrubDensityKeep = 64; biomeShowFarTrees = true
+                biomeBarrierTint[0] = 0.78f; biomeBarrierTint[1] = 0.84f; biomeBarrierTint[2] = 0.96f
+                biomeFoliageTint[0] = if (b.isNight) 0.44f else 0.64f
+                biomeFoliageTint[1] = if (b.isNight) 0.62f else 0.94f
+                biomeFoliageTint[2] = if (b.isNight) 0.74f else 0.78f
+            }
+            GlTextures.RoadSurfaceStyle.SNOW_ICE -> {
+                biomeRoadRough = 0.30f; biomeRoadGloss = 0.54f; biomeRoadCcRough = 0.16f; biomeRoadEnv = 0.48f
+                biomeTreeScaleMult = 1.12f; biomeTreeDensityKeep = 78; biomeShrubDensityKeep = 40; biomeShowFarTrees = true
+                biomeBarrierTint[0] = 0.92f; biomeBarrierTint[1] = 0.96f; biomeBarrierTint[2] = 1.04f
+                biomeFoliageTint[0] = 0.86f; biomeFoliageTint[1] = 0.98f; biomeFoliageTint[2] = 1.12f
+            }
+            GlTextures.RoadSurfaceStyle.SALT_FLAT -> {
+                biomeRoadRough = 0.40f; biomeRoadGloss = 0.40f; biomeRoadCcRough = 0.24f; biomeRoadEnv = 0.38f
+                biomeTreeScaleMult = 0.50f; biomeTreeDensityKeep = 18; biomeShrubDensityKeep = 22; biomeShowFarTrees = false
+                biomeBarrierTint[0] = 0.96f; biomeBarrierTint[1] = 0.98f; biomeBarrierTint[2] = 1.02f
+                biomeFoliageTint[0] = 0.94f; biomeFoliageTint[1] = 0.96f; biomeFoliageTint[2] = 0.86f
+            }
+            GlTextures.RoadSurfaceStyle.DESERT_SAND -> {
+                biomeRoadRough = 0.86f; biomeRoadGloss = 0.07f; biomeRoadCcRough = 0.80f; biomeRoadEnv = 0.08f
+                biomeTreeScaleMult = 0.64f; biomeTreeDensityKeep = 34; biomeShrubDensityKeep = 48; biomeShowFarTrees = false
+                biomeBarrierTint[0] = 1.08f; biomeBarrierTint[1] = 0.90f; biomeBarrierTint[2] = 0.72f
+                biomeFoliageTint[0] = 1.18f; biomeFoliageTint[1] = 0.88f; biomeFoliageTint[2] = 0.50f
+            }
+            GlTextures.RoadSurfaceStyle.DIRT_GRAVEL -> {
+                val lushJungle = track.isTropical || b.weather == RashWeather.RAIN
+                biomeRoadRough = 0.92f; biomeRoadGloss = 0.04f; biomeRoadCcRough = 0.92f; biomeRoadEnv = 0.05f
+                biomeTreeScaleMult = if (lushJungle) 1.18f else 0.78f
+                biomeTreeDensityKeep = if (lushJungle) 94 else 52
+                biomeShrubDensityKeep = if (lushJungle) 82 else 56
+                biomeShowFarTrees = lushJungle
+                biomeBarrierTint[0] = if (lushJungle) 0.88f else 1.02f
+                biomeBarrierTint[1] = if (lushJungle) 0.86f else 0.84f
+                biomeBarrierTint[2] = if (lushJungle) 0.74f else 0.68f
+                if (lushJungle) {
+                    biomeFoliageTint[0] = 0.72f; biomeFoliageTint[1] = 1.06f; biomeFoliageTint[2] = 0.58f
+                } else {
+                    biomeFoliageTint[0] = 1.12f; biomeFoliageTint[1] = 0.90f; biomeFoliageTint[2] = 0.54f
+                }
+            }
+            GlTextures.RoadSurfaceStyle.ASPHALT -> {
+                biomeRoadRough = if (biomeIsNight) 0.52f else 0.72f
+                biomeRoadGloss = if (biomeIsNight) 0.42f else 0.18f
+                biomeRoadCcRough = if (biomeIsNight) 0.24f else 0.46f
+                biomeRoadEnv = if (biomeIsNight) 0.44f else 0.24f
+                biomeTreeScaleMult = if (track.isTropical) 1.16f else 1.0f
+                biomeTreeDensityKeep = if (track.isUrban) 60 else 92
+                biomeShrubDensityKeep = if (track.isUrban) 48 else 72
+                biomeShowFarTrees = !track.isUrban
+                biomeBarrierTint[0] = if (b.isNight) 0.74f else 1.0f
+                biomeBarrierTint[1] = if (b.isNight) 0.78f else 0.98f
+                biomeBarrierTint[2] = if (b.isNight) 0.88f else 0.96f
+                biomeFoliageTint[0] = if (b.isNight) 0.48f else if (track.isTropical) 0.76f else 0.92f
+                biomeFoliageTint[1] = if (b.isNight) 0.60f else if (track.isTropical) 1.08f else 0.98f
+                biomeFoliageTint[2] = if (b.isNight) 0.72f else if (track.isTropical) 0.62f else 0.66f
+            }
         }
     }
 
@@ -1533,14 +2193,12 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform1i(uPbrEnvMap, 2)
         GLES30.glUniform1i(uPbrAlbedoTex, 0)
 
-        // 1) Curved Asphalt Highway Ribbon + 5th Exit Deceleration Lane (packed tire-rut roughness catches warm sun glints!)
+        // 1) Curved Terrain Highway Ribbon + 5th Exit Deceleration Lane (activeRoadTex + packed PBR roughness!)
         GlMath.identity(modelMat)
-        val roadGloss = if (biomeIsWet) 0.64f else if (biomeIsNight) 0.42f else 0.16f
-        val roadEnv = if (biomeIsWet) 0.62f else if (biomeIsNight) 0.44f else 0.22f
-        setMaterial(useTint = false, metalness = 0.02f, roughness = if (biomeIsWet) 0.22f else 0.74f, clearcoat = roadGloss, ccRough = if (biomeIsWet) 0.10f else 0.48f, env = roadEnv, useTex = true)
+        setMaterial(useTint = false, metalness = 0.02f, roughness = biomeRoadRough, clearcoat = biomeRoadGloss, ccRough = biomeRoadCcRough, env = biomeRoadEnv, useTex = true)
         GLES30.glUniform1f(uPbrUsePackedRough, 1f)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, asphaltTex)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, activeRoadTex)
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
         roadMesh.draw()
         GLES30.glUniform1f(uPbrUsePackedRough, 0f)
@@ -1576,73 +2234,230 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val barrierOffset = state.playerZ % barrierSpacing
         barrierBatch.reset()
         var bz = -barrierOffset + 6f
-        while (bz < 210f) {
-            val rx = sampleRoadX(bz)
-            val ry = sampleRoadY(bz)
-            val yaw = sampleRoadYaw(bz)
-            val extraExit = RoadGeometry.exitExtraWidthAt(ex, state.playerZ, bz)
-            val extraFork = RoadGeometry.forkSplitOffsetAt(activeFork, state.playerZ, bz)
-            // Left-side barrier wall only — right side stays clean open grassy shoulder with white delineator posts!
-            val side = -1
-            val bx = if (side == exitBarrierSide && extraExit > 0.05f) {
-                if (extraExit >= 1.35f) rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraExit + extraFork) else null
-            } else {
-                rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraFork)
+        val showBarriers = !activeArchetype.openShoulders
+        if (showBarriers) {
+            while (bz < 210f) {
+                val rx = sampleRoadX(bz)
+                val ry = sampleRoadY(bz)
+                val yaw = sampleRoadYaw(bz)
+                val extraExit = RoadGeometry.exitExtraWidthAt(ex, state.playerZ, bz)
+                val extraFork = RoadGeometry.forkSplitOffsetAt(activeFork, state.playerZ, bz)
+                val side = -1
+                val bx = if (side == exitBarrierSide && extraExit > 0.05f) {
+                    if (extraExit >= 1.35f) rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraExit + extraFork) else null
+                } else {
+                    rx + side * (GameConstants.BARRIER_CENTER_OFFSET + extraFork)
+                }
+                if (bx != null) {
+                    barrierBatch.push(bx, ry, -bz, 1f, yaw, biomeBarrierTint[0], biomeBarrierTint[1], biomeBarrierTint[2])
+                }
+                bz += barrierSpacing
             }
-            if (bx != null) {
-                barrierBatch.push(bx, ry, -bz, 1f, yaw, 1f, 1f, 1f)
-            }
-            bz += barrierSpacing
         }
 
+        // Populate UNIQUE 3D Biome Landmarks per TerrainArchetype!
         val treeSpacing = 12f
         val firstTreeIdx = ((state.playerZ - 8f) / treeSpacing).toInt()
         pineBatch.reset()
-        for (k in 0..19) {
-            val treeIdx = firstTreeIdx + k
-            val worldZ = treeIdx * treeSpacing
-            val dz = worldZ - state.playerZ
-            if (dz < -10f || dz > 238f) continue
-            val rx = sampleRoadX(dz)
-            val ry = sampleRoadY(dz)
-            for (side in -1..1 step 2) {
-                val baseHash = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
-                for (layer in 0..2) {
-                    val lh = (baseHash + layer * 48611) and 0xFFFF
-                    if (layer == 2 && ((lh % 3 == 0) || dz > 190f)) continue
-                    val layerBase = GameConstants.BARRIER_CENTER_OFFSET + 4.8f + layer * 10.5f
-                    val lateral = layerBase + (lh % 90) * 0.10f
-                    val tz = dz + ((lh % 17) - 8) * 0.45f
-                    if (tz < -10f || tz > 240f) continue
-                    val scale = (0.78f + (lh % 55) * 0.011f) * (1.0f + layer * 0.16f)
-                    val rot = (lh % 360) * DEG_TO_RAD
-                    val gShift = 0.84f + (lh % 24) * 0.010f
-                    val treeY = ry + (lateral - GameConstants.ROAD_HALF_WIDTH) * 0.085f
-                    // Biome-matched foliage tint
-                    pineBatch.push(rx + side * lateral, treeY, -tz, scale, rot, gShift * biomeFoliageTint[0], gShift * biomeFoliageTint[1], gShift * biomeFoliageTint[2])
+        snowPineBatch.reset()
+        palmBatch.reset()
+        cactusBatch.reset()
+        skyscraperBatch.reset()
+        streetLampBatch.reset()
+        mesaBatch.reset()
+        pylonBatch.reset()
+        shrubBatch.reset()
+
+        when (activeArchetype) {
+            TerrainArchetype.CITY_NEON -> {
+                // Sleek glass skyscraper corridor flanking both sides + cantilevered LED streetlamps!
+                val bldgSpacing = 22f
+                val firstBldg = ((state.playerZ - 12f) / bldgSpacing).toInt()
+                for (k in 0..10) {
+                    val bIdx = firstBldg + k
+                    val dz = bIdx * bldgSpacing - state.playerZ
+                    if (dz < -18f || dz > 245f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    for (side in -1..1 step 2) {
+                        val bh = ((bIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                        val lat = GameConstants.BARRIER_CENTER_OFFSET + 10.8f + (bh % 65) * 0.14f
+                        val scale = 0.78f + (bh % 62) * 0.015f
+                        val tintR = if (biomeIsNight) 0.74f + (bh % 30) * 0.010f else 0.90f + (bh % 20) * 0.008f
+                        val tintG = if (biomeIsNight) 0.78f + ((bh / 3) % 28) * 0.010f else 0.92f + ((bh / 3) % 18) * 0.008f
+                        val tintB = if (biomeIsNight) 0.92f + ((bh / 5) % 20) * 0.010f else 0.98f
+                        skyscraperBatch.push(rx + side * lat, ry - 0.8f, -dz, scale, if (side > 0) PI.toFloat() else 0f, tintR, tintG, tintB)
+                    }
+                }
+                val lampSpacing = 18f
+                val firstLamp = ((state.playerZ - 8f) / lampSpacing).toInt()
+                for (k in 0..12) {
+                    val lIdx = firstLamp + k
+                    val dz = lIdx * lampSpacing - state.playerZ
+                    if (dz < -10f || dz > 225f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    val side = if (lIdx % 2 == 0) -1 else 1
+                    val lat = GameConstants.BARRIER_CENTER_OFFSET + 0.65f
+                    val yaw = if (side > 0) PI.toFloat() else 0f
+                    streetLampBatch.push(rx + side * lat, ry, -dz, 1.0f, yaw, 1f, 1f, 1f)
+                }
+            }
+            TerrainArchetype.DESERT_CANYON -> {
+                // Iconic flat-top red-rock sandstone mesas + tall saguaro cacti!
+                val mesaSpacing = 32f
+                val firstMesa = ((state.playerZ - 16f) / mesaSpacing).toInt()
+                for (k in 0..7) {
+                    val mIdx = firstMesa + k
+                    val dz = mIdx * mesaSpacing - state.playerZ
+                    if (dz < -20f || dz > 250f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    for (side in -1..1 step 2) {
+                        val mh = ((mIdx * 73856093) xor (side * 83492791)) and 0x7FFFFFFF
+                        if ((mh % 10) < 3) continue
+                        val lat = GameConstants.BARRIER_CENTER_OFFSET + 16.5f + (mh % 120) * 0.14f
+                        val scale = 0.95f + (mh % 85) * 0.015f
+                        val rot = (mh % 360) * DEG_TO_RAD
+                        mesaBatch.push(rx + side * lat, ry - 0.6f, -dz, scale, rot, biomeHillTint[0] * 1.15f, biomeHillTint[1] * 0.98f, biomeHillTint[2] * 0.85f)
+                    }
+                }
+                for (k in 0..17) {
+                    val cIdx = firstTreeIdx + k
+                    val dz = cIdx * treeSpacing - state.playerZ
+                    if (dz < -10f || dz > 225f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    for (side in -1..1 step 2) {
+                        val ch = ((cIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                        if ((ch % 100) >= 58) continue
+                        val lat = GameConstants.BARRIER_CENTER_OFFSET + 3.8f + (ch % 110) * 0.14f
+                        val cz = dz + ((ch % 13) - 6) * 0.6f
+                        if (cz !in -10f..225f) continue
+                        val scale = 0.72f + (ch % 52) * 0.012f
+                        cactusBatch.push(rx + side * lat, ry + (lat - GameConstants.ROAD_HALF_WIDTH) * 0.08f, -cz, scale, (ch % 360) * DEG_TO_RAD, 0.96f, 1.02f, 0.82f)
+                    }
+                }
+            }
+            TerrainArchetype.ALPINE_SNOW -> {
+                // Tall snow-laden alpine spruce forest!
+                for (k in 0..19) {
+                    val treeIdx = firstTreeIdx + k
+                    val dz = treeIdx * treeSpacing - state.playerZ
+                    if (dz < -10f || dz > 238f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    for (side in -1..1 step 2) {
+                        val baseHash = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                        for (layer in 0..1) {
+                            val lh = (baseHash + layer * 48611) and 0xFFFF
+                            if ((lh % 100) >= 82) continue
+                            val lateral = GameConstants.BARRIER_CENTER_OFFSET + 4.8f + layer * 10.5f + (lh % 85) * 0.10f
+                            val tz = dz + ((lh % 17) - 8) * 0.45f
+                            if (tz < -10f || tz > 240f) continue
+                            val scale = (0.85f + (lh % 55) * 0.011f) * (1.0f + layer * 0.18f)
+                            val treeY = ry + (lateral - GameConstants.ROAD_HALF_WIDTH) * 0.10f
+                            snowPineBatch.push(rx + side * lateral, treeY, -tz, scale, (lh % 360) * DEG_TO_RAD, 0.96f, 0.99f, 1.04f)
+                        }
+                    }
+                }
+            }
+            TerrainArchetype.TROPICAL_JUNGLE -> {
+                // Lush towering curving Coconut Palm Tree corridors + dense jungle shrubs!
+                for (k in 0..19) {
+                    val pIdx = firstTreeIdx + k
+                    val dz = pIdx * treeSpacing - state.playerZ
+                    if (dz < -10f || dz > 238f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    for (side in -1..1 step 2) {
+                        val ph = ((pIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                        if ((ph % 100) >= 88) continue
+                        val lat = GameConstants.BARRIER_CENTER_OFFSET + 4.2f + (ph % 85) * 0.12f
+                        val pz = dz + ((ph % 11) - 5) * 0.55f
+                        if (pz !in -10f..238f) continue
+                        val scale = 0.88f + (ph % 45) * 0.012f
+                        val yaw = (if (side > 0) PI.toFloat() else 0f) + ((ph % 40) - 20) * 0.015f
+                        val py = ry + (lat - GameConstants.ROAD_HALF_WIDTH) * 0.07f
+                        palmBatch.push(rx + side * lat, py, -pz, scale, yaw, 0.92f * biomeFoliageTint[0].coerceAtLeast(0.7f), 1.05f, 0.88f)
+                    }
+                }
+            }
+            TerrainArchetype.RALLY_DIRT -> {
+                // Rugged rock mesas + scattered rugged pines & scrub!
+                val mesaSpacing = 28f
+                val firstMesa = ((state.playerZ - 14f) / mesaSpacing).toInt()
+                for (k in 0..8) {
+                    val mIdx = firstMesa + k
+                    val dz = mIdx * mesaSpacing - state.playerZ
+                    if (dz < -18f || dz > 240f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    for (side in -1..1 step 2) {
+                        val mh = ((mIdx * 73856093) xor (side * 451237)) and 0x7FFFFFFF
+                        if ((mh % 10) < 4) continue
+                        val lat = GameConstants.BARRIER_CENTER_OFFSET + 14.0f + (mh % 110) * 0.12f
+                        val scale = 0.72f + (mh % 68) * 0.012f
+                        mesaBatch.push(rx + side * lat, ry - 0.5f, -dz, scale, (mh % 360) * DEG_TO_RAD, biomeHillTint[0] * 1.05f, biomeHillTint[1] * 0.96f, biomeHillTint[2] * 0.86f)
+                    }
+                }
+                for (k in 0..19) {
+                    val treeIdx = firstTreeIdx + k
+                    val dz = treeIdx * treeSpacing - state.playerZ
+                    if (dz < -10f || dz > 230f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    for (side in -1..1 step 2) {
+                        val lh = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                        if ((lh % 100) >= 44) continue
+                        val lateral = GameConstants.BARRIER_CENTER_OFFSET + 5.0f + (lh % 90) * 0.12f
+                        val tz = dz + ((lh % 15) - 7) * 0.5f
+                        if (tz !in -10f..230f) continue
+                        val scale = 0.68f + (lh % 40) * 0.011f
+                        pineBatch.push(rx + side * lateral, ry + (lateral - GameConstants.ROAD_HALF_WIDTH) * 0.08f, -tz, scale, (lh % 360) * DEG_TO_RAD, biomeFoliageTint[0], biomeFoliageTint[1], biomeFoliageTint[2])
+                    }
+                }
+            }
+            TerrainArchetype.SALT_SPEEDWAY -> {
+                // Infinite wide-open crystal pan lined solely with sleek aerodynamic glowing speed pylons!
+                val pySpacing = 24f
+                val firstPy = ((state.playerZ - 12f) / pySpacing).toInt()
+                for (k in 0..10) {
+                    val pIdx = firstPy + k
+                    val dz = pIdx * pySpacing - state.playerZ
+                    if (dz < -12f || dz > 245f) continue
+                    val rx = sampleRoadX(dz)
+                    val ry = sampleRoadY(dz)
+                    val yaw = sampleRoadYaw(dz)
+                    for (side in -1..1 step 2) {
+                        val lat = GameConstants.ROAD_HALF_WIDTH + GameConstants.SHOULDER_WIDTH + 3.2f
+                        pylonBatch.push(rx + side * lat, ry, -dz, 1.0f, yaw, 1f, 1f, 1f)
+                    }
                 }
             }
         }
 
-        shrubBatch.reset()
-        for (k in 0..17) {
-            val treeIdx = firstTreeIdx + k
-            val dz = treeIdx * treeSpacing - state.playerZ
-            if (dz < -10f || dz > 215f) continue
-            val rx = sampleRoadX(dz)
-            val ry = sampleRoadY(dz)
-            for (side in -1..1 step 2) {
-                val baseHash = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
-                val sh = (baseHash + 1299709) and 0xFFFF
-                if (sh % 3 == 0) continue
-                val sLat = GameConstants.BARRIER_CENTER_OFFSET + 2.6f + (sh % 75) * 0.11f
-                val sZ = dz + ((sh % 13) - 6) * 0.55f
-                if (sZ !in -10f..215f) continue
-                val sScale = 0.72f + (sh % 40) * 0.012f
-                val sRot = (sh % 360) * DEG_TO_RAD
-                val sTint = 0.86f + (sh % 22) * 0.010f
-                val sY = ry + (sLat - GameConstants.ROAD_HALF_WIDTH) * 0.082f
-                shrubBatch.push(rx + side * sLat, sY, -sZ, sScale, sRot, sTint * biomeFoliageTint[0], sTint * biomeFoliageTint[1], sTint * biomeFoliageTint[2])
+        // Roadside shrubs (skip in urban neon & salt flats for crisp clean silhouettes!)
+        if (activeArchetype != TerrainArchetype.CITY_NEON && activeArchetype != TerrainArchetype.SALT_SPEEDWAY) {
+            for (k in 0..17) {
+                val treeIdx = firstTreeIdx + k
+                val dz = treeIdx * treeSpacing - state.playerZ
+                if (dz < -10f || dz > 215f) continue
+                val rx = sampleRoadX(dz)
+                val ry = sampleRoadY(dz)
+                for (side in -1..1 step 2) {
+                    val baseHash = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                    val sh = (baseHash + 1299709) and 0xFFFF
+                    if ((sh % 100) >= biomeShrubDensityKeep) continue
+                    val sLat = GameConstants.BARRIER_CENTER_OFFSET + 2.6f + (sh % 75) * 0.11f
+                    val sZ = dz + ((sh % 13) - 6) * 0.55f
+                    if (sZ !in -10f..215f) continue
+                    val sScale = (0.72f + (sh % 40) * 0.012f) * (0.72f + biomeTreeScaleMult * 0.28f)
+                    val sRot = (sh % 360) * DEG_TO_RAD
+                    val sTint = 0.86f + (sh % 22) * 0.010f
+                    val sY = ry + (sLat - GameConstants.ROAD_HALF_WIDTH) * 0.082f
+                    shrubBatch.push(rx + side * sLat, sY, -sZ, sScale, sRot, sTint * biomeFoliageTint[0], sTint * biomeFoliageTint[1], sTint * biomeFoliageTint[2])
+                }
             }
         }
 
@@ -1661,17 +2476,19 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             val extraExit = RoadGeometry.exitExtraWidthAt(ex, state.playerZ, dz)
             val extraFork = RoadGeometry.forkSplitOffsetAt(activeFork, state.playerZ, dz)
             val postRightX = rx + GameConstants.ROAD_HALF_WIDTH + GameConstants.SHOULDER_WIDTH + 0.55f + (if (exitBarrierSide > 0) extraExit else 0f) + extraFork
-            if (exitBarrierSide <= 0 || extraExit < 0.2f) {
+            if (!activeArchetype.openShoulders && (exitBarrierSide <= 0 || extraExit < 0.2f)) {
                 delineatorBatch.push(postRightX, ry, -dz, 1.0f, pYaw, 1f, 1f, 1f)
             }
-            for (tSide in -1..1 step 2) {
-                val th = ((pIdx * 2654435761L).toInt() xor (tSide * 97)) and 0x7FFF
-                val tLat = GameConstants.BARRIER_CENTER_OFFSET + 1.8f + (th % 95) * 0.14f
-                val tZ = dz + ((th % 11) - 5) * 0.9f
-                if (tZ in -8f..170f) {
-                    val tY = ry + (tLat - GameConstants.ROAD_HALF_WIDTH) * 0.055f
-                    val tScale = 0.72f + (th % 40) * 0.014f
-                    tuftBatch.push(rx + tSide * tLat, tY, -tZ, tScale, (th % 360) * DEG_TO_RAD, biomeFoliageTint[0], biomeFoliageTint[1], biomeFoliageTint[2])
+            if (activeArchetype != TerrainArchetype.CITY_NEON && activeArchetype != TerrainArchetype.SALT_SPEEDWAY) {
+                for (tSide in -1..1 step 2) {
+                    val th = ((pIdx * 2654435761L).toInt() xor (tSide * 97)) and 0x7FFF
+                    val tLat = GameConstants.BARRIER_CENTER_OFFSET + 1.8f + (th % 95) * 0.14f
+                    val tZ = dz + ((th % 11) - 5) * 0.9f
+                    if (tZ in -8f..170f) {
+                        val tY = ry + (tLat - GameConstants.ROAD_HALF_WIDTH) * 0.055f
+                        val tScale = 0.72f + (th % 40) * 0.014f
+                        tuftBatch.push(rx + tSide * tLat, tY, -tZ, tScale, (th % 360) * DEG_TO_RAD, biomeFoliageTint[0], biomeFoliageTint[1], biomeFoliageTint[2])
+                    }
                 }
             }
         }
@@ -1698,7 +2515,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform1f(uPbrInstTime, elapsedSec)
             GLES30.glUniform1f(uPbrInstWetRoad, if (biomeIsWet) 1f else 0f)
 
-            // Barriers
+            // Barriers & delineators
             GLES30.glUniform1f(uPbrInstMetalness, 0.02f)
             GLES30.glUniform1f(uPbrInstRoughness, 0.84f)
             GLES30.glUniform1f(uPbrInstClearcoat, 0f)
@@ -1707,24 +2524,45 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform1f(uPbrInstAmbientBoost, 1.0f)
             barrierBatch.uploadAndDraw()
 
-            // Crisp roadside delineator bollard posts
             GLES30.glUniform1f(uPbrInstRoughness, 0.68f)
             GLES30.glUniform1f(uPbrInstAmbientBoost, 1.05f)
             delineatorBatch.uploadAndDraw()
 
-            // Sparse sage-olive grass tufts
+            // Archetype-specific landmark draw calls (zero unused draw calls!)
             GLES30.glUniform1f(uPbrInstRoughness, 0.92f)
             GLES30.glUniform1f(uPbrInstEnvStrength, 0f)
             GLES30.glUniform1f(uPbrInstAmbientBoost, 1.25f)
             tuftBatch.uploadAndDraw()
 
-            // Clean sunlit evergreen pine forest
-            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.55f)
+            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.50f)
             pineBatch.uploadAndDraw()
-
-            // Roadside Shrub Clusters
-            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.40f)
+            snowPineBatch.uploadAndDraw()
+            palmBatch.uploadAndDraw()
+            cactusBatch.uploadAndDraw()
             shrubBatch.uploadAndDraw()
+
+            GLES30.glUniform1f(uPbrInstRoughness, 0.88f)
+            GLES30.glUniform1f(uPbrInstAmbientBoost, 1.18f)
+            mesaBatch.uploadAndDraw()
+
+            // City skyscrapers with sleek glass reflection sheen & subtle ambient glow at night
+            GLES30.glUniform1f(uPbrInstMetalness, 0.35f)
+            GLES30.glUniform1f(uPbrInstRoughness, 0.32f)
+            GLES30.glUniform1f(uPbrInstEnvStrength, 0.38f)
+            GLES30.glUniform1f(uPbrInstAmbientBoost, if (biomeIsNight) 1.85f else 1.25f)
+            if (biomeIsNight) {
+                GLES30.glUniform3f(uPbrInstEmissive, 0.06f, 0.09f, 0.14f)
+            }
+            skyscraperBatch.uploadAndDraw()
+
+            // Glowing cantilevered highway streetlamps
+            GLES30.glUniform3f(uPbrInstEmissive, if (biomeIsNight) 0.28f else 0.06f, if (biomeIsNight) 0.24f else 0.06f, if (biomeIsNight) 0.16f else 0.04f)
+            streetLampBatch.uploadAndDraw()
+
+            // Salt Speedway aerodynamic pylons
+            GLES30.glUniform3f(uPbrInstEmissive, 0.06f, 0.34f, 0.44f)
+            pylonBatch.uploadAndDraw()
+            GLES30.glUniform3f(uPbrInstEmissive, 0f, 0f, 0f)
 
             // Restore standard PBR program for vehicles, gantries, pickups & particles
             GLES30.glUseProgram(pbrProg)
@@ -1998,6 +2836,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             val leftSig = car.blinkerDir == SignalDirection.LEFT && blinkOn
             val rightSig = car.blinkerDir == SignalDirection.RIGHT && blinkOn
             val pettyHazard = isPetty && blinkOn
+            val tDamage = if (isWrecked) 1f else (1f - car.stability).coerceIn(0f, 1f)
             val mesh = meshForKind(car.kind)
             drawSculptedVehicle(
                 mesh = mesh,
@@ -2006,7 +2845,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 isBraking = isBraking,
                 signalLeft = leftSig || pettyHazard,
                 signalRight = rightSig || pettyHazard,
-                headlightsOn = car.oncoming || engFlashOn || biomeIsNight || biomeIsWet
+                headlightsOn = car.oncoming || engFlashOn || biomeIsNight || biomeIsWet,
+                damage = tDamage
             )
             if (car.kind == TrafficKind.TAXI) {
                 drawTaxiMedallion(wx, wy, -dz, yaw, anim.bodyRoll, isLit = !isWrecked)
@@ -2044,6 +2884,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             val wx = sampleRoadX(dz) + cop.x * GameConstants.ROAD_HALF_WIDTH
             val wy = sampleRoadY(dz)
             val yaw = computeTrafficCarYawRad(sampleRoadYaw(dz), anim.steerYaw, false, isWrecked, anim.spinAngle)
+            val copDmg = if (isWrecked) 1f else (1f - (cop.hp / cop.maxHp.coerceAtLeast(1f))).coerceIn(0f, 1f)
             drawPoliceInterceptor(
                 x = wx,
                 y = wy,
@@ -2053,7 +2894,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 wheelRot = anim.wheelRot,
                 isBraking = cop.state == PolicePursuitState.FLANK_AND_BOX,
                 redHot = lightbarRedPhase && !isWrecked,
-                blueHot = !lightbarRedPhase && !isWrecked
+                blueHot = !lightbarRedPhase && !isWrecked,
+                damage = copDmg
             )
         }
 
@@ -2074,6 +2916,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 1 -> meshForKind(TrafficKind.SPORTS)
                 else -> meshForKind(TrafficKind.MUSCLE)
             }
+            val rDmg = if (r.wrecked) 1f else (1f - (r.hp.toFloat() / r.maxHp.coerceAtLeast(1).toFloat())).coerceIn(0f, 1f)
             drawSculptedVehicle(
                 mesh = rMesh,
                 x = wx,
@@ -2090,7 +2933,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 isBraking = false,
                 signalLeft = false,
                 signalRight = false,
-                headlightsOn = biomeIsNight || biomeIsWet
+                headlightsOn = biomeIsNight || biomeIsWet,
+                damage = rDmg
             )
         }
 
@@ -2112,6 +2956,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         val pSigR = state.signalTrap.activeSignal == SignalDirection.RIGHT && pBlink
         val pLights = state.isNitroActive || biomeIsNight || biomeIsWet
         val hidePlayerBody = state.cameraView == RashCameraView.HOOD || state.cameraView == RashCameraView.HELMET
+        val pDmg = if (state.wreckSlowMo) 1f else (1f - hpFrac).coerceIn(0f, 1f)
         if (!hidePlayerBody) {
             if (playerBike.isPoliceLivery) {
                 drawPoliceInterceptor(
@@ -2124,7 +2969,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     isBraking = pBraking,
                     redHot = lightbarRedPhase && !state.wreckSlowMo,
                     blueHot = !lightbarRedPhase && !state.wreckSlowMo,
-                    pitch = playerPitch
+                    pitch = playerPitch,
+                    damage = pDmg
                 )
             } else {
                 drawSculptedVehicle(
@@ -2143,7 +2989,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     isBraking = pBraking,
                     signalLeft = pSigL,
                     signalRight = pSigR,
-                    headlightsOn = pLights
+                    headlightsOn = pLights,
+                    damage = pDmg
                 )
                 if (playerBike.isTaxiLivery) {
                     drawTaxiMedallion(pxWorld, pCarY, 0f, playerYaw, playerRoll, isLit = !state.wreckSlowMo)
@@ -2166,32 +3013,50 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             }
         }
 
-        // 8) Stylized 3D Volumetric Smoke Puffs & Tumbling Debris Chunks (skipped when pools are empty)
-        if (activePuffCount > 0) {
-            setMaterial(useTint = true, metalness = 0.1f, roughness = 0.85f, clearcoat = 0f, ccRough = 0.9f, env = 0f, useTex = false)
-            for (p in puffPool) {
-                if (!p.active) continue
-                val t = (p.age / p.life).coerceIn(0f, 1f)
-                val s = p.size * (1f - t * 0.35f)
-                GlMath.identity(modelMat)
-                GlMath.translate(modelMat, p.x, p.y, p.z)
-                GlMath.scale(modelMat, s, s * 0.86f, s)
-                GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
-                GLES30.glUniform3f(uPbrTint, p.r, p.g, p.b)
-                puffSphere.draw()
-            }
-        }
+        // 8) Sculpted 3D Shattering Car Spare Parts (tires, hoods, doors, bumpers, glass shards & scrap)
+        GLES30.glUniform1f(uPbrDamage, 0f)
         if (activeDebrisCount > 0) {
-            setMaterial(useTint = true, metalness = 0.3f, roughness = 0.4f, clearcoat = 0.6f, ccRough = 0.25f, env = 0.3f, useTex = false)
             for (d in debrisPool) {
                 if (!d.active) continue
                 GlMath.identity(modelMat)
                 GlMath.translate(modelMat, d.x, d.y, d.z)
                 GlMath.rotateX(modelMat, d.rx)
                 GlMath.rotateY(modelMat, d.ry)
+                GlMath.rotateZ(modelMat, d.rz)
+                GlMath.scale(modelMat, d.scale, d.scale, d.scale)
                 GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
-                GLES30.glUniform3f(uPbrTint, d.r, d.g, d.b)
-                debrisChunk.draw()
+                when (d.partKind) {
+                    PART_TIRE -> {
+                        setMaterial(useTint = false, metalness = 0.25f, roughness = 0.65f, clearcoat = 0.15f, ccRough = 0.45f, env = 0.22f, useTex = false)
+                        spareTire.draw()
+                    }
+                    PART_GLASS -> {
+                        setMaterial(useTint = false, metalness = 0.15f, roughness = 0.08f, clearcoat = 1.0f, ccRough = 0.06f, env = 0.85f, useTex = false)
+                        GLES30.glUniform3f(uPbrEmissive, 0.22f, 0.30f, 0.38f)
+                        spareGlass.draw()
+                        GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
+                    }
+                    PART_HOOD -> {
+                        setMaterial(useTint = true, metalness = 0.42f, roughness = 0.30f, clearcoat = 0.85f, ccRough = 0.18f, env = 0.45f, useTex = false)
+                        GLES30.glUniform3f(uPbrTint, d.r, d.g, d.b)
+                        spareHood.draw()
+                    }
+                    PART_DOOR -> {
+                        setMaterial(useTint = true, metalness = 0.40f, roughness = 0.32f, clearcoat = 0.82f, ccRough = 0.20f, env = 0.42f, useTex = false)
+                        GLES30.glUniform3f(uPbrTint, d.r, d.g, d.b)
+                        spareDoor.draw()
+                    }
+                    PART_BUMPER -> {
+                        setMaterial(useTint = true, metalness = 0.72f, roughness = 0.26f, clearcoat = 0.65f, ccRough = 0.22f, env = 0.55f, useTex = false)
+                        GLES30.glUniform3f(uPbrTint, d.r, d.g, d.b)
+                        spareBumper.draw()
+                    }
+                    else -> {
+                        setMaterial(useTint = true, metalness = 0.38f, roughness = 0.46f, clearcoat = 0.45f, ccRough = 0.28f, env = 0.28f, useTex = false)
+                        GLES30.glUniform3f(uPbrTint, d.r, d.g, d.b)
+                        debrisChunk.draw()
+                    }
+                }
             }
         }
     }
@@ -2254,14 +3119,16 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         x: Float, y: Float, z: Float, yaw: Float, roll: Float, pitch: Float, squat: Float, wheelRot: Float,
         r: Float, g: Float, b: Float,
         isBraking: Boolean, signalLeft: Boolean, signalRight: Boolean, headlightsOn: Boolean,
-        drawTwoToneRoof: Boolean = true
+        drawTwoToneRoof: Boolean = true,
+        damage: Float = 0f
     ) {
         drawSculptedVehicle(
             mesh = sedan,
             x = x, y = y, z = z, yaw = yaw, roll = roll, pitch = pitch, squat = squat, wheelRot = wheelRot,
             r = r, g = g, b = b,
             isBraking = isBraking, signalLeft = signalLeft, signalRight = signalRight, headlightsOn = headlightsOn,
-            drawTwoToneRoof = drawTwoToneRoof
+            drawTwoToneRoof = drawTwoToneRoof,
+            damage = damage
         )
     }
 
@@ -2270,11 +3137,25 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         x: Float, y: Float, z: Float, yaw: Float, roll: Float, pitch: Float, squat: Float, wheelRot: Float,
         r: Float, g: Float, b: Float,
         isBraking: Boolean, signalLeft: Boolean, signalRight: Boolean, headlightsOn: Boolean,
-        drawTwoToneRoof: Boolean = true
+        drawTwoToneRoof: Boolean = true,
+        damage: Float = 0f
     ) {
-        buildSedanModelMatrix(x, y + squat, z, yaw, roll, pitch)
+        val d = damage.coerceIn(0f, 1f)
+        // Gradual blown-strut sag, engine shudder, nose droop & chassis crunch across 0 -> 1 damage
+        val strutList = if (d > 0.18f) ((d - 0.18f) * 0.085f) else 0f
+        val engineShudder = if (d > 0.48f && d < 0.98f) sin(elapsedSec * 48f + x * 3f) * 0.012f * d else 0f
+        val noseDroop = if (d > 0.30f) -(d - 0.30f) * 0.055f else 0f
+        val crushDrop = -d * 0.045f
+        buildSedanModelMatrix(x, y + squat + crushDrop + engineShudder, z, yaw, roll + strutList, pitch + noseDroop)
+        if (d > 0.16f) {
+            // Subtle progressive hood/roof crumple deformation
+            val sY = 1f - d * 0.11f
+            val sZ = 1f - d * 0.08f
+            GlMath.scale(modelMat, 1f + d * 0.025f, sY, sZ)
+        }
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
         GLES30.glUniform1f(uPbrAlpha, 1f)
+        GLES30.glUniform1f(uPbrDamage, d)
 
         // Glossy metallic automotive lacquer paint with crisp clearcoat horizon reflections
         setMaterial(useTint = true, metalness = 0.24f, roughness = 0.22f, clearcoat = 0.90f, ccRough = 0.09f, env = 0.48f, useTex = false)
@@ -2312,27 +3193,34 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glUniform1f(uPbrUseTex, 0f)
         }
 
+        // Progressive electrical flicker on damaged headlights & taillights!
+        val lightDead = d >= 0.96f
+        val lightFlicker = d > 0.56f && (((frameCounter / 3) + (x * 7f).toInt()) % 4 == 0)
+        val effBrake = isBraking && !lightDead && !lightFlicker
+        val effHead = headlightsOn && !lightDead && !lightFlicker
+        val headGain = if (effHead) (3.8f * (1f - d * 0.45f)) else (0.70f * (1f - d * 0.8f))
+
         // High-contrast glowing ruby taillights / brake lights
-        val brakeGlow = if (isBraking) 7.4f else 0.95f
+        val brakeGlow = if (effBrake) 7.4f else if (lightDead) 0.08f else 0.95f * (1f - d * 0.55f)
         setMaterial(useTint = false, metalness = 0.14f, roughness = 0.12f, clearcoat = 0.85f, ccRough = 0.08f, env = 0.24f, useTex = false)
-        GLES30.glUniform3f(uPbrEmissive, brakeGlow, if (isBraking) 0.26f else 0.06f, 0.05f)
+        GLES30.glUniform3f(uPbrEmissive, brakeGlow, if (effBrake) 0.26f else 0.06f, 0.05f)
         mesh.tailLeft.draw()
         mesh.tailRight.draw()
 
         // Recessed Amber Turn Signal Lenses (top stacked rear corners + front amber markers)
         val sigPulse = 6.2f + 1.45f * sin(elapsedSec * 18f)
-        GLES30.glUniform3f(uPbrEmissive, if (signalLeft) sigPulse else 0.20f, if (signalLeft) sigPulse * 0.48f else 0.11f, 0.02f)
+        GLES30.glUniform3f(uPbrEmissive, if (signalLeft && !lightDead) sigPulse else 0.20f, if (signalLeft && !lightDead) sigPulse * 0.48f else 0.11f, 0.02f)
         mesh.signalLeft.draw()
-        GLES30.glUniform3f(uPbrEmissive, if (signalRight) sigPulse else 0.20f, if (signalRight) sigPulse * 0.48f else 0.11f, 0.02f)
+        GLES30.glUniform3f(uPbrEmissive, if (signalRight && !lightDead) sigPulse else 0.20f, if (signalRight && !lightDead) sigPulse * 0.48f else 0.11f, 0.02f)
         mesh.signalRight.draw()
 
         // Dual Front Headlights
-        GLES30.glUniform3f(uPbrEmissive, if (headlightsOn) 3.8f else 0.70f, if (headlightsOn) 3.4f else 0.62f, if (headlightsOn) 2.5f else 0.46f)
+        GLES30.glUniform3f(uPbrEmissive, headGain, headGain * 0.89f, headGain * 0.66f)
         mesh.headlights.draw()
         GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
 
         // Deep tinted automotive glass with crisp Fresnel sky reflection
-        setMaterial(useTint = false, metalness = 0.14f, roughness = 0.08f, clearcoat = 0.82f, ccRough = 0.06f, env = 0.52f, useTex = false)
+        setMaterial(useTint = false, metalness = 0.14f, roughness = (0.08f + d * 0.55f), clearcoat = (0.82f * (1f - d * 0.7f)), ccRough = 0.06f, env = (0.52f * (1f - d * 0.65f)), useTex = false)
         if (mesh.interior != null) {
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -2346,26 +3234,31 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             mesh.glass.draw()
         }
 
-        // 4 Rotating 3D Wheels (plus dual rear tandem axle for Heavy Box Trucks!) with zero array allocations
+        // 4 Rotating 3D Wheels (progressive bent camber / collapsed suspension when badly damaged!)
         setMaterial(useTint = false, metalness = 0.22f, roughness = 0.56f, clearcoat = 0f, ccRough = 0.6f, env = 0.18f, useTex = false)
         val wx = mesh.wheelTrackX
         val wy = mesh.wheelRadius
-        drawWheelPair(mesh, wx, wy, mesh.frontAxleZ, wheelRot)
+        val wheelCamber = if (d > 0.35f) (d - 0.35f) * 0.38f else 0f
+        drawWheelPair(mesh, wx, wy, mesh.frontAxleZ, wheelRot, wheelCamber)
         if (mesh === boxTruck) {
-            drawWheelPair(mesh, wx, wy, mesh.rearAxleZ - 1.12f, wheelRot)
+            drawWheelPair(mesh, wx, wy, mesh.rearAxleZ - 1.12f, wheelRot, wheelCamber * 0.5f)
         }
-        drawWheelPair(mesh, wx, wy, mesh.rearAxleZ, wheelRot)
+        drawWheelPair(mesh, wx, wy, mesh.rearAxleZ, wheelRot, -wheelCamber * 0.45f)
+        // Always reset damage uniform immediately after drawing vehicle!
+        GLES30.glUniform1f(uPbrDamage, 0f)
     }
 
-    private fun drawWheelPair(mesh: SedanMeshSet, wx: Float, wy: Float, wz: Float, wheelRot: Float) {
+    private fun drawWheelPair(mesh: SedanMeshSet, wx: Float, wy: Float, wz: Float, wheelRot: Float, camberRad: Float = 0f) {
         GlMath.copy(modelMat, subMat)
         GlMath.translate(subMat, -wx, wy, wz)
+        if (abs(camberRad) > 0.005f) GlMath.rotateZ(subMat, camberRad)
         GlMath.rotateX(subMat, wheelRot)
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, subMat, 0)
         mesh.wheel.draw()
 
         GlMath.copy(modelMat, subMat)
         GlMath.translate(subMat, wx, wy, wz)
+        if (abs(camberRad) > 0.005f) GlMath.rotateZ(subMat, -camberRad)
         GlMath.rotateX(subMat, wheelRot)
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, subMat, 0)
         mesh.wheel.draw()
@@ -2388,18 +3281,26 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
 
     private fun drawPoliceInterceptor(
         x: Float, y: Float, z: Float, yaw: Float, roll: Float, wheelRot: Float,
-        isBraking: Boolean, redHot: Boolean, blueHot: Boolean, pitch: Float = 0f
+        isBraking: Boolean, redHot: Boolean, blueHot: Boolean, pitch: Float = 0f,
+        damage: Float = 0f
     ) {
+        val d = damage.coerceIn(0f, 1f)
         // White police body shell + wheels + glass + tail/headlights (solid white roof)
         drawSculptedSedan(
             x = x, y = y, z = z, yaw = yaw, roll = roll, pitch = pitch, squat = 0f, wheelRot = wheelRot,
             r = 0.95f, g = 0.96f, b = 0.98f,
             isBraking = isBraking, signalLeft = false, signalRight = false, headlightsOn = true,
-            drawTwoToneRoof = false
+            drawTwoToneRoof = false,
+            damage = d
         )
-        // Re-apply base cruiser transform for livery, PIT push-bumper & roof lightbar pods
-        buildSedanModelMatrix(x, y, z, yaw, roll, pitch)
+        // Re-apply base cruiser transform matching gradual damage deformation
+        val strutList = if (d > 0.18f) ((d - 0.18f) * 0.085f) else 0f
+        val noseDroop = if (d > 0.30f) -(d - 0.30f) * 0.055f else 0f
+        val crushDrop = -d * 0.045f
+        buildSedanModelMatrix(x, y + crushDrop, z, yaw, roll + strutList, pitch + noseDroop)
+        if (d > 0.16f) GlMath.scale(modelMat, 1f + d * 0.025f, 1f - d * 0.11f, 1f - d * 0.08f)
         GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
+        GLES30.glUniform1f(uPbrDamage, d)
 
         setMaterial(useTint = false, metalness = 0.18f, roughness = 0.22f, clearcoat = 0.92f, ccRough = 0.08f, env = 0.52f, useTex = false)
         policeKit.darkLivery.draw()
@@ -2408,13 +3309,15 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         policeKit.pushBumper.draw()
         policeKit.lightbarBase.draw()
 
-        // Alternating bright emissive Red/Blue roof lightbar lenses
+        // Alternating bright emissive Red/Blue roof lightbar lenses (sputters when badly wrecked!)
+        val barOn = d < 0.94f
         setMaterial(useTint = false, metalness = 0.1f, roughness = 0.12f, clearcoat = 0.9f, ccRough = 0.08f, env = 0.25f, useTex = false)
-        GLES30.glUniform3f(uPbrEmissive, if (redHot) 5.8f else 0.42f, 0.08f, 0.10f)
+        GLES30.glUniform3f(uPbrEmissive, if (redHot && barOn) 5.8f else 0.32f, 0.06f, 0.08f)
         policeKit.lightbarRed.draw()
-        GLES30.glUniform3f(uPbrEmissive, 0.08f, if (blueHot) 1.85f else 0.18f, if (blueHot) 6.4f else 0.48f)
+        GLES30.glUniform3f(uPbrEmissive, 0.06f, if (blueHot && barOn) 1.85f else 0.14f, if (blueHot && barOn) 6.4f else 0.36f)
         policeKit.lightbarBlue.draw()
         GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
+        GLES30.glUniform1f(uPbrDamage, 0f)
     }
 
     private fun setMaterial(
@@ -2448,7 +3351,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
 
         val pBikeShadow = RashCatalog.bikeById(state.playerBikeId)
         val pMeshShadow = meshForKind(pBikeShadow.carKind)
-        val shadowScale = (0.80f * (1f + state.playerY * 0.15f)).coerceAtMost(1.4f)
+        val shadowScale = (0.80f * (1f + state.playerY * 0.18f)).coerceAtMost(1.48f)
+        val playerShadowAlpha = (0.38f / (1f + state.playerY * 0.42f)).coerceIn(0.11f, 0.38f)
+        GLES30.glUniform4f(uSpriteColor, 0.14f, 0.22f, 0.34f, playerShadowAlpha)
         drawContactShadow(
             state.playerX * GameConstants.ROAD_HALF_WIDTH,
             0.02f,
@@ -2458,6 +3363,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             pMeshShadow.shadowW * shadowScale,
             pMeshShadow.shadowL * shadowScale
         )
+        GLES30.glUniform4f(uSpriteColor, 0.14f, 0.22f, 0.34f, 0.38f)
         for (i in state.traffic.indices) {
             val car = state.traffic[i]
             val dz = car.z - state.playerZ
@@ -2510,26 +3416,27 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             )
         }
 
-        // Crisp subtle ground shadows underneath pine trees & shrubs
-        GLES30.glUniform4f(uSpriteColor, 0.24f, 0.34f, 0.28f, 0.34f)
-        val treeSpacing = 12f
-        val firstTreeIdx = ((state.playerZ - 8f) / treeSpacing).toInt()
-        for (k in 0..10) {
-            val treeIdx = firstTreeIdx + k
-            val dz = treeIdx * treeSpacing - state.playerZ
-            if (dz < -8f || dz > 118f) continue
-            val rx = sampleRoadX(dz)
-            val ry = sampleRoadY(dz)
-            for (side in -1..1 step 2) {
-                val baseHash = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
-                for (layer in 0..1) {
-                    val lh = (baseHash + layer * 48611) and 0xFFFF
-                    val lateral = GameConstants.BARRIER_CENTER_OFFSET + 4.8f + layer * 10.5f + (lh % 90) * 0.10f
+        // Skip tree ground-shadow blobs on City Neon & Salt Speedway where there are no trees
+        if (activeArchetype != TerrainArchetype.CITY_NEON && activeArchetype != TerrainArchetype.SALT_SPEEDWAY) {
+            GLES30.glUniform4f(uSpriteColor, 0.24f, 0.34f, 0.28f, 0.30f)
+            val treeSpacing = 12f
+            val firstTreeIdx = ((state.playerZ - 8f) / treeSpacing).toInt()
+            for (k in 0..10) {
+                val treeIdx = firstTreeIdx + k
+                val dz = treeIdx * treeSpacing - state.playerZ
+                if (dz < -8f || dz > 118f) continue
+                val rx = sampleRoadX(dz)
+                val ry = sampleRoadY(dz)
+                for (side in -1..1 step 2) {
+                    val baseHash = ((treeIdx * 73856093) xor (side * 19349663)) and 0x7FFFFFFF
+                    val lh = baseHash and 0xFFFF
+                    if ((lh % 100) >= biomeTreeDensityKeep) continue
+                    val lateral = GameConstants.BARRIER_CENTER_OFFSET + 4.8f + (lh % 90) * 0.10f
                     val tz = dz + ((lh % 17) - 8) * 0.45f
                     if (tz < -8f || tz > 118f) continue
-                    val scale = (0.78f + (lh % 55) * 0.011f) * (1.0f + layer * 0.16f)
+                    val scale = (0.78f + (lh % 55) * 0.011f) * biomeTreeScaleMult
                     val treeY = ry + (lateral - GameConstants.ROAD_HALF_WIDTH) * 0.085f + 0.05f
-                    drawTreeShadow(rx + side * lateral + 0.65f, treeY, -tz + 0.65f, 4.1f * scale)
+                    drawTreeShadow(rx + side * lateral + 0.65f, treeY, -tz + 0.65f, 3.8f * scale)
                 }
             }
         }
@@ -2726,6 +3633,110 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             )
         }
 
+        // 4) Active 3D Atmospheric Weather Particles (zero allocations — pure recycled math!)
+        if (biomeWeather == RashWeather.RAIN || biomeWeather == RashWeather.SNOW || biomeWeather == RashWeather.DUST) {
+            GLES30.glBindVertexArray(billboardVao)
+            GLES30.glUniform1f(uSpriteUseTex, 0f)
+            when (biomeWeather) {
+                RashWeather.RAIN -> {
+                    GLES30.glUniform4f(uSpriteColor, 0.72f, 0.88f, 1.00f, 0.48f)
+                    for (i in 0 until 44) {
+                        val seed = i * 1.618034f
+                        val cycle = ((elapsedSec * 2.9f + seed * 3.7f) % 1.0f)
+                        val wx = camX + ((((seed * 17.3f) % 1.0f) - 0.5f) * 26f)
+                        val wy = camY + 8.5f - cycle * 13.5f
+                        val wz = camZ - 3.5f - ((seed * 29.1f) % 24f)
+                        GlMath.identity(modelMat)
+                        GlMath.translate(modelMat, wx, wy, wz)
+                        GlMath.rotateZ(modelMat, 0.14f)
+                        GlMath.scale(modelMat, 0.036f, 1.55f, 0.04f)
+                        GlMath.multiply(mvpMat, viewProjMat, modelMat)
+                        GLES30.glUniformMatrix4fv(uSpriteMVP, 1, false, mvpMat, 0)
+                        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+                    }
+                }
+                RashWeather.SNOW -> {
+                    GLES30.glUniform4f(uSpriteColor, 0.94f, 0.98f, 1.00f, 0.72f)
+                    for (i in 0 until 46) {
+                        val seed = i * 2.236068f
+                        val cycle = ((elapsedSec * 0.42f + seed * 1.9f) % 1.0f)
+                        val wx = camX + ((((seed * 13.7f) % 1.0f) - 0.5f) * 28f) + sin(elapsedSec * 1.8f + seed * 6f) * 1.6f
+                        val wy = camY + 7.5f - cycle * 12.0f
+                        val wz = camZ - 4.0f - ((seed * 23.3f) % 26f)
+                        val sz = 0.11f + (i % 4) * 0.035f
+                        drawBloomSprite(wx, wy, wz, sz)
+                    }
+                }
+                RashWeather.DUST -> {
+                    GLES30.glUniform4f(uSpriteColor, 0.96f, 0.72f, 0.42f, 0.24f)
+                    for (i in 0 until 30) {
+                        val seed = i * 1.414214f
+                        val cycle = ((elapsedSec * 1.55f + seed * 2.7f) % 1.0f)
+                        val wx = camX - 18f + cycle * 36f
+                        val wy = camY - 1.8f + ((seed * 9.3f) % 6.2f)
+                        val wz = camZ - 5.0f - ((seed * 19.7f) % 22f)
+                        GlMath.identity(modelMat)
+                        GlMath.translate(modelMat, wx, wy, wz)
+                        GlMath.scale(modelMat, 3.6f + (i % 3) * 1.2f, 0.38f + (i % 2) * 0.18f, 0.1f)
+                        GlMath.multiply(mvpMat, viewProjMat, modelMat)
+                        GLES30.glUniformMatrix4fv(uSpriteMVP, 1, false, mvpMat, 0)
+                        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+                    }
+                }
+                else -> Unit
+            }
+            GLES30.glUniform1f(uSpriteUseTex, 1f)
+        }
+
+        // 5) Layered Soft Billowing Smoke, Radiator Steam & Additive Fire / Ricocheting Sparks!
+        if (activePuffCount > 0) {
+            GLES30.glBindVertexArray(billboardVao)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            GLES30.glUniform1f(uSpriteUseTex, 1f)
+
+            // Pass A: Soft alpha-blended cumulus smoke & radiator steam plumes
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, smokePuffTex)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            for (p in puffPool) {
+                if (!p.active || (p.kind != KIND_SMOKE && p.kind != KIND_STEAM)) continue
+                val t = (p.age / p.life).coerceIn(0f, 1f)
+                val fadeIn = (t / 0.16f).coerceAtMost(1f)
+                val fadeOut = (1f - t) * (1f - t)
+                val alpha = (fadeIn * fadeOut * p.maxAlpha).coerceIn(0f, 0.92f)
+                if (alpha <= 0.01f) continue
+                // Darken smoke gradually as oil vapor cools into soot
+                val cool = if (p.kind == KIND_SMOKE) (1f - t * 0.36f) else 1f
+                GLES30.glUniform4f(uSpriteColor, p.r * cool, p.g * cool, p.b * cool, alpha)
+                setBillboardModelMat(p.x, p.y, p.z, p.rot, p.size, p.size * 0.94f)
+                GlMath.multiply(mvpMat, viewProjMat, modelMat)
+                GLES30.glUniformMatrix4fv(uSpriteMVP, 1, false, mvpMat, 0)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+            }
+
+            // Pass B: Additive glowing flickering engine fire & hot bouncing metallic sparks
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTex)
+            for (p in puffPool) {
+                if (!p.active || (p.kind != KIND_FIRE && p.kind != KIND_SPARK)) continue
+                val t = (p.age / p.life).coerceIn(0f, 1f)
+                val alpha = ((1f - t) * p.maxAlpha).coerceIn(0f, 1f)
+                if (alpha <= 0.01f) continue
+                if (p.kind == KIND_FIRE) {
+                    // White-yellow hot core cooling into fiery orange -> crimson tip
+                    val fg = (0.90f - t * 0.72f).coerceIn(0.14f, 0.96f)
+                    val fb = (0.36f - t * 0.34f).coerceIn(0.02f, 0.42f)
+                    GLES30.glUniform4f(uSpriteColor, 1.0f, fg, fb, alpha)
+                } else {
+                    GLES30.glUniform4f(uSpriteColor, 1.0f, (0.92f - t * 0.42f).coerceAtLeast(0.35f), 0.24f, alpha)
+                }
+                val sy = if (p.kind == KIND_FIRE) p.size * 1.28f else p.size
+                setBillboardModelMat(p.x, p.y, p.z, p.rot, p.size, sy)
+                GlMath.multiply(mvpMat, viewProjMat, modelMat)
+                GLES30.glUniformMatrix4fv(uSpriteMVP, 1, false, mvpMat, 0)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+            }
+        }
+
         GLES30.glDepthMask(true)
         GLES30.glDisable(GLES30.GL_BLEND)
     }
@@ -2787,16 +3798,137 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         }
     }
 
+    private fun setBillboardModelMat(x: Float, y: Float, z: Float, rotZ: Float, sx: Float, sy: Float) {
+        // Transpose of viewMat upper-left 3x3 gives exact camera-facing axes (zero allocations)
+        modelMat[0] = viewMat[0]; modelMat[1] = viewMat[4]; modelMat[2] = viewMat[8];  modelMat[3] = 0f
+        modelMat[4] = viewMat[1]; modelMat[5] = viewMat[5]; modelMat[6] = viewMat[9];  modelMat[7] = 0f
+        modelMat[8] = viewMat[2]; modelMat[9] = viewMat[6]; modelMat[10] = viewMat[10]; modelMat[11] = 0f
+        modelMat[12] = x;         modelMat[13] = y;         modelMat[14] = z;          modelMat[15] = 1f
+        if (rotZ != 0f) {
+            GlMath.rotateZ(modelMat, rotZ)
+        }
+        GlMath.scale(modelMat, sx, sy, 1f)
+    }
+
     private fun drawBloomSprite(x: Float, y: Float, z: Float, size: Float) {
-        GlMath.identity(modelMat)
-        GlMath.translate(modelMat, x, y, z)
-        GlMath.scale(modelMat, size, size, size)
+        setBillboardModelMat(x, y, z, 0f, size, size)
         GlMath.multiply(mvpMat, viewProjMat, modelMat)
         GLES30.glUniformMatrix4fv(uSpriteMVP, 1, false, mvpMat, 0)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
     }
 
+    private fun renderLensDebrisOverlay(state: RashUiState) {
+        if (activeLensCount == 0 && wreckFlashAlpha <= 0.01f) return
+        val calmScale = if (state.calmMode) 0.35f else 1.0f
+
+        // 1) Camera-space 3D Hero Spares (bent hood, tire, door) tumbling right across the viewport!
+        if (activeLensCount > 0) {
+            GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glUseProgram(pbrProg)
+            GLES30.glUniformMatrix4fv(uPbrViewProj, 1, false, projMat, 0)
+            GLES30.glUniform3f(uPbrCamPos, 0f, 0f, 0f)
+            GLES30.glUniform1f(uPbrDamage, 0.58f)
+            for (l in lensPool) {
+                if (!l.active || !l.is3dHero) continue
+                val t = (l.age / l.life).coerceIn(0f, 1f)
+                // Keep hero spares big enough to dramatize the screen, then pull off past camera edge cleanly
+                val heroZ = l.z + t * 0.45f
+                if (heroZ > -0.35f) continue
+                GlMath.identity(modelMat)
+                GlMath.translate(modelMat, l.x, l.y, heroZ)
+                GlMath.rotateX(modelMat, l.rx)
+                GlMath.rotateY(modelMat, l.ry)
+                GlMath.rotateZ(modelMat, l.rz)
+                val s = l.scale * (1f - t * 0.18f) * (if (state.calmMode) 0.65f else 1f)
+                GlMath.scale(modelMat, s, s, s)
+                GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
+                when (l.partKind) {
+                    PART_TIRE -> {
+                        setMaterial(useTint = false, metalness = 0.25f, roughness = 0.58f, clearcoat = 0.20f, ccRough = 0.35f, env = 0.25f, useTex = false)
+                        spareTire.draw()
+                    }
+                    PART_HOOD -> {
+                        setMaterial(useTint = true, metalness = 0.42f, roughness = 0.30f, clearcoat = 0.85f, ccRough = 0.18f, env = 0.48f, useTex = false)
+                        GLES30.glUniform3f(uPbrTint, l.r, l.g, l.b)
+                        spareHood.draw()
+                    }
+                    else -> {
+                        setMaterial(useTint = true, metalness = 0.40f, roughness = 0.32f, clearcoat = 0.80f, ccRough = 0.20f, env = 0.45f, useTex = false)
+                        GLES30.glUniform3f(uPbrTint, l.r, l.g, l.b)
+                        spareDoor.draw()
+                    }
+                }
+            }
+            GLES30.glUniform1f(uPbrDamage, 0f)
+        }
+
+        // 2) Windshield Glass Shards, Soot Smears & Warm Shockwave Flash in clip space
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthMask(false)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glUseProgram(spriteProg)
+        GLES30.glBindVertexArray(billboardVao)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+
+        if (activeLensCount > 0) {
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            GLES30.glUniform1f(uSpriteUseTex, 1f)
+            for (l in lensPool) {
+                if (!l.active || l.is3dHero) continue
+                val t = (l.age / l.life).coerceIn(0f, 1f)
+                val alpha = (1f - t * t) * l.maxAlpha * calmScale
+                if (alpha <= 0.01f) continue
+                if (l.partKind == PART_GLASS) {
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, bloomTex)
+                    GLES30.glUniform4f(uSpriteColor, l.r, l.g, l.b, alpha)
+                    GlMath.identity(mvpMat)
+                    GlMath.translate(mvpMat, l.x, l.y, 0f)
+                    GlMath.rotateZ(mvpMat, l.rz)
+                    // Sharp elongated diagonal crystal streak mimicking flying windshield shard!
+                    GlMath.scale(mvpMat, l.scale * 1.45f, l.scale * 0.34f, 1f)
+                } else {
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, smokePuffTex)
+                    GLES30.glUniform4f(uSpriteColor, l.r, l.g, l.b, alpha)
+                    GlMath.identity(mvpMat)
+                    GlMath.translate(mvpMat, l.x, l.y, 0f)
+                    GlMath.rotateZ(mvpMat, l.rz)
+                    GlMath.scale(mvpMat, l.scale, l.scale * 0.85f, 1f)
+                }
+                GLES30.glUniformMatrix4fv(uSpriteMVP, 1, false, mvpMat, 0)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+            }
+        }
+
+        if (wreckFlashAlpha > 0.01f) {
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE)
+            GLES30.glUniform1f(uSpriteUseTex, 0f)
+            GLES30.glUniform4f(uSpriteColor, 1.0f, 0.68f, 0.24f, wreckFlashAlpha * 0.26f * calmScale)
+            GlMath.identity(mvpMat)
+            GlMath.scale(mvpMat, 2.5f, 2.5f, 1f)
+            GLES30.glUniformMatrix4fv(uSpriteMVP, 1, false, mvpMat, 0)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 6)
+            GLES30.glUniform1f(uSpriteUseTex, 1f)
+        }
+
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthMask(true)
+        GLES30.glDisable(GLES30.GL_BLEND)
+    }
+
     companion object {
+        private const val KIND_SMOKE = 0
+        private const val KIND_STEAM = 1
+        private const val KIND_FIRE = 2
+        private const val KIND_SPARK = 3
+        private const val PART_SCRAP = 0
+        private const val PART_TIRE = 1
+        private const val PART_HOOD = 2
+        private const val PART_DOOR = 3
+        private const val PART_BUMPER = 4
+        private const val PART_GLASS = 5
         private const val DEG_TO_RAD = (PI / 180.0).toFloat()
         // Max +/-16 degrees lane-change steering yaw in radians
         internal const val MAX_LANE_STEER_RAD = 0.27925268f

@@ -67,11 +67,13 @@ object GlShaders {
 
         out vec3 vWorldPos;
         out vec3 vWorldNormal;
+        out vec3 vLocalPos;
         out vec2 vUv;
         out vec3 vColor;
         out vec4 vShadowCoord;
 
         void main() {
+            vLocalPos = aPos;
             vec4 worldPos = uModel * vec4(aPos, 1.0);
             vWorldPos = worldPos.xyz;
             // Normal transform assumes uniform-friendly scales / rotations
@@ -100,11 +102,13 @@ object GlShaders {
 
         out vec3 vWorldPos;
         out vec3 vWorldNormal;
+        out vec3 vLocalPos;
         out vec2 vUv;
         out vec3 vColor;
         out vec4 vShadowCoord;
 
         void main() {
+            vLocalPos = aPos;
             float c = cos(aInstRotY);
             float s = sin(aInstRotY);
             vec3 sp = aPos * aInstPosScale.w;
@@ -132,6 +136,7 @@ object GlShaders {
 
         in vec3 vWorldPos;
         in vec3 vWorldNormal;
+        in vec3 vLocalPos;
         in vec2 vUv;
         in vec3 vColor;
         in vec4 vShadowCoord;
@@ -163,6 +168,7 @@ object GlShaders {
         uniform float uAlpha;
         uniform float uTime;
         uniform float uWetRoad;
+        uniform float uDamage;       // 0.0 pristine -> 1.0 charred & crumpled wreck
 
         out vec4 fragColor;
 
@@ -273,6 +279,42 @@ object GlShaders {
                 baseColor = baseColor * baseColor;
             }
 
+            // Gradual procedural vehicle wrecking (scuffs -> bare metal/soot -> charred hull + ember cracks)
+            float dmg = clamp(uDamage, 0.0, 1.0);
+            float dmgEmber = 0.0;
+            float effClearcoat = uClearcoat;
+            if (dmg > 0.02) {
+                vec3 dp = vLocalPos * 3.4;
+                float n1 = sin(dp.x * 3.1 + sin(dp.z * 2.7)) * 0.5 + 0.5;
+                float n2 = cos(dp.z * 6.3 - dp.y * 5.2 + sin(dp.x * 4.8)) * 0.5 + 0.5;
+                float scuff = n1 * 0.6 + n2 * 0.4;
+                // Concentrate scorching near front engine bay (z < 0) and outer corners (|x| > 0.4)
+                float hoodMask = smoothstep(0.65, -1.65, vLocalPos.z) * smoothstep(0.15, 0.72, vLocalPos.y);
+                float sideScrape = smoothstep(0.45, 0.92, abs(vLocalPos.x));
+                float damageField = clamp(scuff * 0.68 + hoodMask * 0.48 + sideScrape * 0.34, 0.0, 1.0);
+
+                // Stage 1: matte primer scuffs & scratched clearcoat
+                float s1 = smoothstep(0.10, 0.48, dmg) * smoothstep(0.42, 0.78, damageField);
+                baseColor = mix(baseColor, vec3(0.24, 0.24, 0.26), s1 * 0.62);
+                effRough = mix(effRough, 0.78, s1 * 0.85);
+                effClearcoat = mix(effClearcoat, 0.08, s1 * 0.88);
+                effEnv = mix(effEnv, 0.06, s1 * 0.75);
+
+                // Stage 2: brushed bare steel dents & heavy dark oil soot across hood/fenders
+                float s2 = smoothstep(0.38, 0.78, dmg) * smoothstep(0.32, 0.70, damageField);
+                vec3 sootOrSteel = (n2 > 0.68 && sideScrape > 0.35) ? vec3(0.44, 0.45, 0.47) : vec3(0.06, 0.055, 0.05);
+                baseColor = mix(baseColor, sootOrSteel, s2 * 0.82);
+                effRough = mix(effRough, 0.92, s2 * 0.85);
+                effClearcoat *= (1.0 - s2 * 0.88);
+
+                // Stage 3: blackened charred shell + pulsing under-hood glowing fire cracks
+                float s3 = smoothstep(0.74, 1.0, dmg);
+                baseColor = mix(baseColor, vec3(0.032, 0.028, 0.026), s3 * (0.58 + hoodMask * 0.36));
+                effClearcoat *= (1.0 - s3 * 0.95);
+                float flicker = 0.68 + 0.32 * sin(uTime * 19.0 + dp.x * 5.0 + dp.z * 7.0);
+                dmgEmber = s3 * hoodMask * smoothstep(0.56, 0.84, scuff) * flicker * 2.2;
+            }
+
             float NdotL = max(dot(N, L), 0.0);
             float wrapNdotL = max((dot(N, L) + 0.28) / 1.28, 0.0);
             float diffLight = mix(NdotL, wrapNdotL, 0.32);
@@ -299,7 +341,7 @@ object GlShaders {
             vec3 rimLight = vec3(0.0);
             if (uAmbientBoost > 1.2) {
                 rimLight = uSunColor * rimFresnel * max(dot(-V, L), 0.14) * 0.38;
-            } else if (uClearcoat > 0.35) {
+            } else if (effClearcoat > 0.35) {
                 rimLight = uSunColor * rimFresnel * max(dot(N, L) * 0.5 + 0.5, 0.28) * 0.34;
             }
 
@@ -316,18 +358,19 @@ object GlShaders {
             // Crisp automotive lacquer clearcoat layer + rich sky/horizon reflection
             vec3 clearcoatSpec = vec3(0.0);
             vec3 envContrib = vec3(0.0);
-            if (uClearcoat > 0.01 || effEnv > 0.01) {
+            if (effClearcoat > 0.01 || effEnv > 0.01) {
                 vec3 R = reflect(-V, N);
                 vec3 baseEnv = sampleSkyEnv(R, safeRough);
-                vec3 ccEnv = (uClearcoat > 0.05) ? sampleSkyEnv(R, clamp(uClearcoatRoughness, 0.05, 0.8)) : baseEnv;
+                vec3 ccEnv = (effClearcoat > 0.05) ? sampleSkyEnv(R, clamp(uClearcoatRoughness, 0.05, 0.8)) : baseEnv;
                 float ccRoughSafe = clamp(uClearcoatRoughness, 0.06, 0.65);
                 float ccD = distributionGGX(NdotH, ccRoughSafe);
                 float ccFresnel = 0.06 + 0.94 * pow(clamp(1.0 - NdotV, 0.0001, 1.0), 3.6);
-                clearcoatSpec = min(vec3(ccD * ccFresnel * 0.42), vec3(4.5)) * uSunColor * uClearcoat * NdotL * shadow;
-                envContrib = mix(baseEnv, ccEnv, uClearcoat) * mix(0.20, ccFresnel, 0.86) * (effEnv + uClearcoat * 0.46);
+                clearcoatSpec = min(vec3(ccD * ccFresnel * 0.42), vec3(4.5)) * uSunColor * effClearcoat * NdotL * shadow;
+                envContrib = mix(baseEnv, ccEnv, effClearcoat) * mix(0.20, ccFresnel, 0.86) * (effEnv + effClearcoat * 0.46);
             }
 
-            vec3 color = ambient * baseColor + directDiff + directSpec + clearcoatSpec + envContrib + rimLight + uEmissive;
+            vec3 dmgGlow = vec3(1.0, 0.34, 0.04) * dmgEmber;
+            vec3 color = ambient * baseColor + directDiff + directSpec + clearcoatSpec + envContrib + rimLight + uEmissive + dmgGlow;
 
             // Height-aware aerial perspective haze (crystal-clear hero zone 0..104m, luminous golden fade 104..310m)
             float dist = length(uCamPos - vWorldPos);
@@ -384,21 +427,23 @@ object GlShaders {
             float v = asin(clamp(dir.y, -1.0, 1.0)) * 0.31830989 + 0.5;
             vec3 skyTex = texture(uSkyTex, vec2(u, 1.0 - v)).rgb;
 
-            // Blend rich golden-hour cloud detail seamlessly into active track's biome gradient
-            float elev = clamp(dir.y * 1.50, 0.0, 1.0);
-            vec3 biomeGrad = mix(uSkyTintHorizon, uSkyTintTop, pow(elev, 0.56));
+            // Use pre-baked equirectangular dome for sculpted drifting cloud luminance tinted faithfully to the track biome
+            float elev = clamp(dir.y * 1.45, 0.0, 1.0);
+            vec3 biomeGrad = mix(uSkyTintHorizon, uSkyTintTop, pow(elev, 0.54));
             float cloudLuma = dot(skyTex, vec3(0.299, 0.587, 0.114));
-            vec3 tintedClouds = mix(biomeGrad, biomeGrad * (0.56 + cloudLuma * 0.96), 0.62);
-            vec3 sky = mix(skyTex * mix(vec3(1.0), biomeGrad * 1.38, 0.42), tintedClouds, 0.46);
+            float cloudMask = smoothstep(0.56, 0.88, cloudLuma) * smoothstep(0.02, 0.22, dir.y);
+            vec3 cloudLight = mix(uSkyTintHorizon, uSunGlowColor, 0.45) * (1.06 + 0.14 * (1.0 - uSkyNightMix));
+            vec3 sky = mix(biomeGrad, mix(biomeGrad * 0.72, cloudLight, 0.68), cloudMask * 0.72);
+            sky = mix(sky, sky * (0.90 + cloudLuma * 0.22), 0.35);
 
-            // Dramatic golden-hour sun disc, luminous horizon scatter band & warm halo
+            // Dramatic biome-tinted sun disc, luminous horizon scatter band & warm/cool halo
             float sunDot = max(dot(dir, normalize(uSunDir)), 0.0001);
-            float sunVis = 1.0 - uSkyNightMix * 0.74;
-            float horizonBand = exp(-abs(dir.y) * 5.8);
-            sky += mix(uSunGlowColor, vec3(1.0, 0.72, 0.40), 0.45) * horizonBand * (0.26 * sunVis);
-            sky += uSunGlowColor * pow(sunDot, 4.5) * (0.38 * sunVis);
-            sky += uSunGlowColor * pow(sunDot, 36.0) * (0.56 * sunVis);
-            sky += mix(uSunGlowColor, vec3(1.0, 0.97, 0.86), 0.70) * smoothstep(0.9962, 0.9991, sunDot) * (1.28 * sunVis);
+            float sunVis = 1.0 - uSkyNightMix * 0.68;
+            float horizonBand = exp(-abs(dir.y) * 5.2);
+            sky += mix(uSkyTintHorizon, uSunGlowColor, 0.55) * horizonBand * (0.28 * sunVis);
+            sky += uSunGlowColor * pow(sunDot, 4.5) * (0.34 * sunVis);
+            sky += uSunGlowColor * pow(sunDot, 36.0) * (0.52 * sunVis);
+            sky += mix(uSunGlowColor, vec3(1.0, 0.98, 0.92), 0.65) * smoothstep(0.9962, 0.9991, sunDot) * (1.22 * sunVis);
 
             // Micro-dither sky gradients to eliminate 8-bit banding completely
             float skyDither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;

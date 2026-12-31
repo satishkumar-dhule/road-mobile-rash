@@ -7,20 +7,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.satishkumardhule.apexrash.R
 import com.satishkumardhule.apexrash.monetization.AdPlacement
+import com.satishkumardhule.apexrash.monetization.Entitlements
 import com.satishkumardhule.apexrash.monetization.MonetizationConfig
 import com.satishkumardhule.apexrash.monetization.StoreCategory
 import com.satishkumardhule.apexrash.monetization.StoreProduct
@@ -129,18 +129,19 @@ fun RashStoreScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            val isWide = maxWidth >= 680.dp
-            val hPad = if (maxWidth < 400.dp) 12.dp else 18.dp
+            val isWide = maxWidth >= 600.dp
+            val isShort = maxHeight < 420.dp
+            val hPad = if (isWide) 16.dp else 10.dp
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 1040.dp)
                     .align(Alignment.Center)
-                    .padding(horizontal = hPad, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = hPad, vertical = if (isShort) 5.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isShort) 5.dp else 8.dp)
             ) {
-                // ── Top Bar ──
+                // ── Compact Top Bar ──
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +149,7 @@ fun RashStoreScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         RashPillIconButton(
                             icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -156,34 +157,34 @@ fun RashStoreScreen(
                             onClick = onBack,
                             tag = "store_back_button"
                         )
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(modifier = Modifier.size(width = 3.dp, height = 18.dp).background(RashGold))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.size(width = 3.dp, height = 16.dp).background(RashGold))
+                            Text(
+                                text = "PRO SHOP",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = if (isShort) 19.sp else 22.sp,
+                                    letterSpacing = 1.6.sp,
+                                    fontStyle = FontStyle.Italic
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
+                            if (isWide) {
                                 Text(
-                                    text = "PRO SHOP",
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontFamily = DisplayFontFamily,
-                                        fontSize = 23.sp,
-                                        letterSpacing = 1.6.sp,
-                                        fontStyle = FontStyle.Italic
+                                    text = "• ${MonetizationConfig.SEASON_ID}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = BodyFontFamily,
+                                        fontSize = 9.5.sp,
+                                        letterSpacing = 0.8.sp
                                     ),
-                                    color = TextPrimary,
+                                    color = TextMuted,
                                     maxLines = 1
                                 )
                             }
-                            Text(
-                                text = "${MonetizationConfig.SEASON_ID} • ${MonetizationConfig.SEASON_TITLE}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = BodyFontFamily,
-                                    fontSize = 9.sp,
-                                    letterSpacing = 0.8.sp
-                                ),
-                                color = TextMuted,
-                                maxLines = 1
-                            )
                         }
                     }
 
@@ -201,7 +202,7 @@ fun RashStoreScreen(
                     }
                 }
 
-                // ── Segmented Tabs (4 balanced destinations) ──
+                // ── Segmented Tabs ──
                 val dailyLabel = if (mon.claimableDailyReward || mon.claimableMissionsCount > 0) "DAILY •" else "DAILY"
                 val passLabel = if (mon.claimablePassCount > 0) "PASS •" else "PASS"
                 CompactSegmentedTabs(
@@ -242,54 +243,57 @@ fun RashStoreScreen(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = BodyFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp
+                                fontSize = 9.5.sp
                             ),
                             color = RashGreen,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
 
-                // ── Tab Body ──
-                when (selectedTab) {
-                    0 -> FeaturedTabContent(
-                        vipProduct = vipProduct,
-                        starterProduct = starterProduct,
-                        otherFeatured = otherFeatured,
-                        entitlements = mon.entitlements,
-                        remainingAds = mon.remainingDailyAds,
-                        statusNote = mon.billingStatusNote,
-                        isWide = isWide,
-                        onPurchase = onPurchaseProduct,
-                        onRestore = onRestorePurchases,
-                        onWatchAd = onRequestRewardedAd
-                    )
-                    1 -> CashTabContent(
-                        cashProducts = cashProducts,
-                        remainingAds = mon.remainingDailyAds,
-                        statusNote = mon.billingStatusNote,
-                        isWide = isWide,
-                        onPurchase = onPurchaseProduct,
-                        onRestore = onRestorePurchases,
-                        onWatchAd = onRequestRewardedAd
-                    )
-                    2 -> RoadPassTabContent(
-                        state = state,
-                        onClaimFree = { tier -> onClaimPassTier(tier, false) },
-                        onClaimVip = { tier -> onClaimPassTier(tier, true) },
-                        onUnlockVip = {
-                            val passSku = MonetizationConfig.productBySku(MonetizationConfig.SKU_SEASON_01_VIP)
-                            if (passSku != null) onPurchaseProduct(passSku)
-                        }
-                    )
-                    else -> DailyOpsTabContent(
-                        state = state,
-                        onClaimDaily = onClaimDailyReward,
-                        onClaimMission = onClaimMission,
-                        onWatchAd = onRequestRewardedAd
-                    )
+                // ── Zero-Scroll Tab Body ──
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    when (selectedTab) {
+                        0 -> FeaturedTabContent(
+                            vipProduct = vipProduct,
+                            starterProduct = starterProduct,
+                            otherFeatured = otherFeatured,
+                            entitlements = mon.entitlements,
+                            remainingAds = mon.remainingDailyAds,
+                            isWide = isWide,
+                            compact = isShort,
+                            onPurchase = onPurchaseProduct,
+                            onRestore = onRestorePurchases,
+                            onWatchAd = onRequestRewardedAd
+                        )
+                        1 -> CashTabContent(
+                            cashProducts = cashProducts,
+                            remainingAds = mon.remainingDailyAds,
+                            compact = isShort,
+                            onPurchase = onPurchaseProduct,
+                            onRestore = onRestorePurchases,
+                            onWatchAd = onRequestRewardedAd
+                        )
+                        2 -> RoadPassTabContent(
+                            state = state,
+                            compact = isShort,
+                            onClaimFree = { tier -> onClaimPassTier(tier, false) },
+                            onClaimVip = { tier -> onClaimPassTier(tier, true) },
+                            onUnlockVip = {
+                                val passSku = MonetizationConfig.productBySku(MonetizationConfig.SKU_SEASON_01_VIP)
+                                if (passSku != null) onPurchaseProduct(passSku)
+                            }
+                        )
+                        else -> DailyOpsTabContent(
+                            state = state,
+                            compact = isShort,
+                            onClaimDaily = onClaimDailyReward,
+                            onClaimMission = onClaimMission,
+                            onWatchAd = onRequestRewardedAd
+                        )
+                    }
                 }
             }
         }
@@ -309,83 +313,116 @@ private fun FeaturedTabContent(
     vipProduct: StoreProduct?,
     starterProduct: StoreProduct?,
     otherFeatured: List<StoreProduct>,
-    entitlements: com.satishkumardhule.apexrash.monetization.Entitlements,
+    entitlements: Entitlements,
     remainingAds: Int,
-    statusNote: String,
     isWide: Boolean,
+    compact: Boolean,
     onPurchase: (StoreProduct) -> Unit,
     onRestore: () -> Unit,
     onWatchAd: (AdPlacement) -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (vipProduct != null) {
-            item(key = "vip_hero") {
+    if (isWide) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (vipProduct != null) {
                 StoreVipHeroCard(
                     product = vipProduct,
                     owned = isProductOwned(vipProduct, entitlements),
-                    onBuy = { onPurchase(vipProduct) }
+                    onBuy = { onPurchase(vipProduct) },
+                    compact = compact,
+                    modifier = Modifier.weight(1.02f).fillMaxHeight()
+                )
+            }
+            Column(
+                modifier = Modifier.weight(0.98f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
+            ) {
+                if (starterProduct != null) {
+                    StoreStarterBannerCard(
+                        product = starterProduct,
+                        owned = isProductOwned(starterProduct, entitlements),
+                        onBuy = { onPurchase(starterProduct) },
+                        compact = true,
+                        modifier = Modifier.fillMaxWidth().weight(0.92f)
+                    )
+                }
+                if (otherFeatured.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().weight(1.08f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        otherFeatured.forEach { prod ->
+                            StoreProductCard(
+                                product = prod,
+                                owned = isProductOwned(prod, entitlements),
+                                accent = when (prod.sku) {
+                                    MonetizationConfig.SKU_REMOVE_ADS -> RashCyan
+                                    MonetizationConfig.SKU_DOUBLE_CASH -> RashMagenta
+                                    else -> RashGold
+                                },
+                                onBuy = { onPurchase(prod) },
+                                compact = true,
+                                modifier = Modifier.weight(1f).fillMaxHeight()
+                            )
+                        }
+                    }
+                }
+                StoreInlineSponsorAndRestoreBar(
+                    remainingAds = remainingAds,
+                    onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
+                    onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) },
+                    onRestore = onRestore
                 )
             }
         }
-        if (starterProduct != null) {
-            item(key = "starter_bundle") {
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (vipProduct != null) {
+                StoreVipHeroCard(
+                    product = vipProduct,
+                    owned = isProductOwned(vipProduct, entitlements),
+                    onBuy = { onPurchase(vipProduct) },
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth().weight(1.25f)
+                )
+            }
+            if (starterProduct != null) {
                 StoreStarterBannerCard(
                     product = starterProduct,
                     owned = isProductOwned(starterProduct, entitlements),
-                    onBuy = { onPurchase(starterProduct) }
+                    onBuy = { onPurchase(starterProduct) },
+                    compact = true,
+                    modifier = Modifier.fillMaxWidth().weight(0.85f)
                 )
             }
-        }
-        item(key = "featured_grid") {
-            if (isWide) {
+            if (otherFeatured.isNotEmpty()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.fillMaxWidth().weight(0.9f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     otherFeatured.forEach { prod ->
                         StoreProductCard(
                             product = prod,
                             owned = isProductOwned(prod, entitlements),
-                            accent = when (prod.sku) {
-                                MonetizationConfig.SKU_REMOVE_ADS -> RashCyan
-                                MonetizationConfig.SKU_DOUBLE_CASH -> RashMagenta
-                                else -> RashGold
-                            },
+                            accent = if (prod.sku == MonetizationConfig.SKU_REMOVE_ADS) RashCyan else RashMagenta,
                             onBuy = { onPurchase(prod) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    otherFeatured.forEach { prod ->
-                        StoreProductCard(
-                            product = prod,
-                            owned = isProductOwned(prod, entitlements),
-                            accent = when (prod.sku) {
-                                MonetizationConfig.SKU_REMOVE_ADS -> RashCyan
-                                MonetizationConfig.SKU_DOUBLE_CASH -> RashMagenta
-                                else -> RashGold
-                            },
-                            onBuy = { onPurchase(prod) }
+                            compact = true,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
                 }
             }
-        }
-        item(key = "sponsor_drops") {
-            StoreSponsorDropCard(
+            StoreInlineSponsorAndRestoreBar(
                 remainingAds = remainingAds,
                 onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
-                onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) }
+                onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) },
+                onRestore = onRestore
             )
-        }
-        item(key = "restore_row") {
-            StoreRestoreRow(statusNote = statusNote, onRestore = onRestore)
         }
     }
 }
@@ -394,55 +431,47 @@ private fun FeaturedTabContent(
 private fun CashTabContent(
     cashProducts: List<StoreProduct>,
     remainingAds: Int,
-    statusNote: String,
-    isWide: Boolean,
+    compact: Boolean,
     onPurchase: (StoreProduct) -> Unit,
     onRestore: () -> Unit,
     onWatchAd: (AdPlacement) -> Unit
 ) {
-    LazyColumn(
+    val rows = remember(cashProducts) { cashProducts.chunked(2) }
+    Column(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
     ) {
-        item(key = "cash_grid") {
-            val rows = if (isWide) cashProducts.chunked(2) else cashProducts.chunked(1)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                rows.forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEach { prod ->
-                            StoreProductCard(
-                                product = prod,
-                                owned = false,
-                                accent = if (prod.sku == MonetizationConfig.SKU_CASH_VAULT) RashGold else RashGreen,
-                                onBuy = { onPurchase(prod) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (isWide && pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                    }
+        rows.forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+            ) {
+                pair.forEach { prod ->
+                    StoreProductCard(
+                        product = prod,
+                        owned = false,
+                        accent = if (prod.sku == MonetizationConfig.SKU_CASH_VAULT) RashGold else RashGreen,
+                        onBuy = { onPurchase(prod) },
+                        compact = compact,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
                 }
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
             }
         }
-        item(key = "cash_sponsor_drops") {
-            StoreSponsorDropCard(
-                remainingAds = remainingAds,
-                onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
-                onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) }
-            )
-        }
-        item(key = "cash_restore") {
-            StoreRestoreRow(statusNote = statusNote, onRestore = onRestore)
-        }
+        StoreInlineSponsorAndRestoreBar(
+            remainingAds = remainingAds,
+            onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
+            onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) },
+            onRestore = onRestore
+        )
     }
 }
 
 @Composable
 private fun RoadPassTabContent(
     state: RashUiState,
+    compact: Boolean,
     onClaimFree: (Int) -> Unit,
     onClaimVip: (Int) -> Unit,
     onUnlockVip: () -> Unit
@@ -450,92 +479,95 @@ private fun RoadPassTabContent(
     val mon = state.monetization
     val vipUnlocked = mon.entitlements.vipPassUnlocked
 
-    LazyColumn(
+    Column(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
     ) {
-        item(key = "pass_header") {
-            Surface(
-                shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
-                color = RashSurfaceGlass,
-                border = BorderStroke(1.dp, RashGold.copy(alpha = 0.65f)),
-                modifier = Modifier.fillMaxWidth()
+        Surface(
+            shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
+            color = RashSurfaceGlass,
+            border = BorderStroke(1.dp, RashGold.copy(alpha = 0.65f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "TIER ${mon.currentPassTier} / ${MonetizationConfig.roadPassTiers.size}",
-                                style = MaterialTheme.typography.titleLarge.merge(NumericTextStyle).copy(
-                                    fontFamily = DisplayFontFamily,
-                                    fontSize = 22.sp,
-                                    letterSpacing = 1.sp
-                                ),
-                                color = RashMagenta
-                            )
-                            StoreBadgePill(
-                                text = if (vipUnlocked) "VIP UNLOCKED" else "FREE TRACK",
-                                accent = if (vipUnlocked) RashGreen else RashGold
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .background(RashVoid)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(mon.tierProgressFraction)
-                                    .height(6.dp)
-                                    .background(Brush.horizontalGradient(listOf(RashMagenta, RashGold)))
-                            )
-                        }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = "${mon.roadPassXp} XP • Next tier at ${mon.nextTierXp} XP (Earn XP every race & bounty)",
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            text = "TIER ${mon.currentPassTier} / ${MonetizationConfig.roadPassTiers.size}",
+                            style = MaterialTheme.typography.titleMedium.merge(NumericTextStyle).copy(
+                                fontFamily = DisplayFontFamily,
+                                fontSize = if (compact) 16.sp else 19.sp,
+                                letterSpacing = 0.9.sp
+                            ),
+                            color = RashMagenta,
+                            maxLines = 1
+                        )
+                        StoreBadgePill(
+                            text = if (vipUnlocked) "VIP UNLOCKED" else "FREE TRACK",
+                            accent = if (vipUnlocked) RashGreen else RashGold
+                        )
+                        Text(
+                            text = "${mon.roadPassXp}/${mon.nextTierXp} XP",
+                            style = MaterialTheme.typography.labelSmall.merge(NumericTextStyle).copy(
                                 fontFamily = BodyFontFamily,
                                 fontSize = 9.5.sp
                             ),
                             color = TextSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
-                    if (!vipUnlocked) {
-                        StoreActionButton(
-                            label = "GO VIP",
-                            accent = RashGold,
-                            enabled = true,
-                            onClick = onUnlockVip,
-                            modifier = Modifier.testTag("pass_unlock_vip_button")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .background(RashVoid)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(mon.tierProgressFraction)
+                                .height(5.dp)
+                                .background(Brush.horizontalGradient(listOf(RashMagenta, RashGold)))
                         )
                     }
+                }
+                if (!vipUnlocked) {
+                    StoreActionButton(
+                        label = "GO VIP",
+                        accent = RashGold,
+                        enabled = true,
+                        onClick = onUnlockVip,
+                        modifier = Modifier.testTag("pass_unlock_vip_button")
+                    )
                 }
             }
         }
 
-        items(MonetizationConfig.roadPassTiers, key = { it.tier }) { tier ->
-            val unlocked = mon.roadPassXp >= tier.xpRequired
-            StoreRoadPassTierRow(
-                tier = tier,
-                unlocked = unlocked,
-                freeClaimed = tier.tier in mon.claimedFreeTiers,
-                vipClaimed = tier.tier in mon.claimedVipTiers,
-                vipUnlocked = vipUnlocked,
-                onClaimFree = { onClaimFree(tier.tier) },
-                onClaimVip = { onClaimVip(tier.tier) }
-            )
+        // Horizontal zero-vertical-scroll tier track
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            items(MonetizationConfig.roadPassTiers, key = { it.tier }) { tier ->
+                val unlocked = mon.roadPassXp >= tier.xpRequired
+                StoreRoadPassTierColumn(
+                    tier = tier,
+                    unlocked = unlocked,
+                    freeClaimed = tier.tier in mon.claimedFreeTiers,
+                    vipClaimed = tier.tier in mon.claimedVipTiers,
+                    vipUnlocked = vipUnlocked,
+                    onClaimFree = { onClaimFree(tier.tier) },
+                    onClaimVip = { onClaimVip(tier.tier) }
+                )
+            }
         }
     }
 }
@@ -543,117 +575,74 @@ private fun RoadPassTabContent(
 @Composable
 private fun DailyOpsTabContent(
     state: RashUiState,
+    compact: Boolean,
     onClaimDaily: () -> Unit,
     onClaimMission: (String) -> Unit,
     onWatchAd: (AdPlacement) -> Unit
 ) {
     val mon = state.monetization
-    LazyColumn(
+    Column(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
     ) {
-        item(key = "daily_calendar") {
-            Surface(
-                shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
-                color = RashSurface,
-                border = BorderStroke(1.dp, RashBorder),
-                modifier = Modifier.fillMaxWidth()
+        // 7-Day Login Streak compact card
+        Surface(
+            shape = CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp),
+            color = RashSurface,
+            border = BorderStroke(1.dp, RashBorder),
+            modifier = Modifier.fillMaxWidth().weight(0.46f)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "7-DAY LOGIN STREAK",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = DisplayFontFamily,
-                                fontSize = 16.sp,
-                                letterSpacing = 1.sp
-                            ),
-                            color = TextPrimary
-                        )
-                        StoreBadgePill(
-                            text = if (mon.dailyClaimedToday) "CLAIMED TODAY" else "DAY ${mon.dailyStreakDay} READY",
-                            accent = if (mon.dailyClaimedToday) RashGreen else RashMagenta
-                        )
+                MonetizationConfig.dailyRewards.forEach { reward ->
+                    val isToday = reward.day == mon.dailyStreakDay
+                    val isClaimed = reward.day < mon.dailyStreakDay || (isToday && mon.dailyClaimedToday)
+                    DailyRewardTile(
+                        reward = reward,
+                        isToday = isToday,
+                        isClaimed = isClaimed,
+                        onClaim = onClaimDaily,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+                if (!mon.dailyClaimedToday) {
+                    val todayReward = MonetizationConfig.dailyRewards.getOrElse(mon.dailyStreakDay - 1) {
+                        MonetizationConfig.dailyRewards.first()
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        MonetizationConfig.dailyRewards.forEach { reward ->
-                            val isToday = reward.day == mon.dailyStreakDay
-                            val isClaimed = reward.day < mon.dailyStreakDay || (isToday && mon.dailyClaimedToday)
-                            DailyRewardTile(
-                                reward = reward,
-                                isToday = isToday,
-                                isClaimed = isClaimed,
-                                onClaim = onClaimDaily,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    if (!mon.dailyClaimedToday) {
-                        val todayReward = MonetizationConfig.dailyRewards.getOrElse(mon.dailyStreakDay - 1) {
-                            MonetizationConfig.dailyRewards.first()
-                        }
-                        StoreActionButton(
-                            label = "CLAIM DAY ${todayReward.day} (+$${todayReward.cashReward} & +${todayReward.passXpReward} XP)",
-                            accent = RashMagenta,
-                            enabled = true,
-                            onClick = onClaimDaily,
-                            modifier = Modifier.fillMaxWidth().testTag("daily_claim_cta_button")
-                        )
-                    }
+                    StoreActionButton(
+                        label = "CLAIM D${todayReward.day}",
+                        accent = RashMagenta,
+                        enabled = true,
+                        onClick = onClaimDaily,
+                        modifier = Modifier.testTag("daily_claim_cta_button")
+                    )
                 }
             }
         }
 
-        item(key = "missions_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "DAILY BOUNTIES",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = DisplayFontFamily,
-                        fontSize = 16.sp,
-                        letterSpacing = 1.1.sp
-                    ),
-                    color = TextPrimary
-                )
-                Text(
-                    text = "Progress updates live after each run",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = BodyFontFamily,
-                        fontSize = 9.5.sp
-                    ),
-                    color = TextMuted
+        // 3-Column Daily Bounties Row
+        Row(
+            modifier = Modifier.fillMaxWidth().weight(0.54f),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp)
+        ) {
+            mon.dailyMissions.take(3).forEach { mission ->
+                DailyMissionCompactCard(
+                    mission = mission,
+                    onClaim = { onClaimMission(mission.id) },
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        items(mon.dailyMissions, key = { it.id }) { mission ->
-            DailyMissionCard(
-                mission = mission,
-                onClaim = { onClaimMission(mission.id) }
-            )
-        }
-
-        item(key = "daily_sponsor_drops") {
-            StoreSponsorDropCard(
-                remainingAds = mon.remainingDailyAds,
-                onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
-                onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) }
-            )
-        }
+        StoreInlineSponsorAndRestoreBar(
+            remainingAds = mon.remainingDailyAds,
+            onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
+            onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) }
+        )
     }
 }
