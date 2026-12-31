@@ -1,0 +1,82 @@
+name: Quality, Perf & Security Harness
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "sprint-**"
+      - "perf/**"
+  pull_request:
+    branches:
+      - main
+      - "feat/**"
+      - "sprint-**"
+      - "perf/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness-gates:
+    name: Anti-Slop, Quality, Perf & Security Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up .NET SDK for SignalTrap.Core compile check
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Run harness self-tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s .github/scripts -p "test_*.py" -v
+
+      - name: Run unified repository harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/verify_harness.py \
+            --root . \
+            --with-dotnet \
+            --strict \
+            --json harness-report.json \
+            --sarif harness.sarif \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload harness report artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-reports
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            harness-report.json
+            harness.sarif
+
+      - name: Upload harness SARIF to Code Scanning (if GHAS enabled)
+        if: always() && hashFiles('harness.sarif') != ''
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: harness.sarif
+          category: repo-harness

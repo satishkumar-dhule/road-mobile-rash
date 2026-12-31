@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "note": "Ratcheted pre-existing findings. Never add new failures here without review.",
+  "fingerprints": [
+    "PERF-04|public/assets/aistudio/image_ae796a65.png|1|Binary file is 1267 KB (>500 KB advisory)",
+    "PERF-04|public/assets/aistudio/image_da831ed0.png|1|Binary file is 970 KB (>500 KB advisory)",
+    "PERF-04|public/assets/aistudio/image_e4b8b177.png|1|Binary file is 1184 KB (>500 KB advisory)",
+    "QUAL-06|unity/Assets/_Project/Scripts/UI/RaceHudController.cs|252|UXML binding 'btn-brake' missing from RaceHud.uxml",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/RashMusicEngine.kt|306|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/RashMusicEngine.kt|324|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/RashMusicEngine.kt|325|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/RashMusicEngine.kt|326|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/RashMusicEngine.kt|366|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1040|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1115|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1133|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1137|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1141|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1160|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1179|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1203|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1526|Empty catch block silently swallows exception",
+    "SLOP-02|app/src/main/java/com/satishkumardhule/apexrash/game/SoundEffects.kt|1566|Empty catch block silently swallows exception",
+    "SLOP-07|unity/Assets/_Project/Scripts/Gameplay/RaceSessionController.cs|1|Script has 1295 lines (>1000 line soft cap; consider splitting)",
+    "SLOP-07|unity/Assets/_Project/Scripts/UI/GarageShowroomController.cs|1|Script has 1140 lines (>1000 line soft cap; consider splitting)"
+  ]
+}

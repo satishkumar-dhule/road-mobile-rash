@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+EXTRA_ARGS=()
+if command -v dotnet >/dev/null 2>&1; then
+  EXTRA_ARGS+=("--with-dotnet")
+fi
+python3 "$REPO_ROOT/.github/scripts/verify_harness.py" --root "$REPO_ROOT" --strict "${EXTRA_ARGS[@]}"

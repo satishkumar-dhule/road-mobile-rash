@@ -33,6 +33,10 @@ namespace SignalTrap.Rendering
 
         private void OnEnable()
         {
+            if (targetCamera == null)
+            {
+                targetCamera = Camera.main;
+            }
             GraphicsTierManager manager = tierManager != null ? tierManager : GraphicsTierManager.Instance;
             BindTierManager(manager);
             PublishDisabledStateIfNeeded();
@@ -60,7 +64,7 @@ namespace SignalTrap.Rendering
                 return;
             }
 
-            Camera source = targetCamera != null ? targetCamera : Camera.main;
+            Camera source = targetCamera;
             if (source == null || !source.enabled || !source.gameObject.activeInHierarchy)
             {
                 return;
