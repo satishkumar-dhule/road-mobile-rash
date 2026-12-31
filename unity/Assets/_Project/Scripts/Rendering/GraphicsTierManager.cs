@@ -13,6 +13,8 @@ namespace SignalTrap.Rendering
 {
     public sealed class GraphicsTierManager : MonoBehaviour
     {
+        private static readonly int CalmModeId = Shader.PropertyToID("_CalmMode");
+
         private const float ThermalWarningScale = 0.95f;
         private const float ThermalThrottlingScale = 0.90f;
         private const float MinScaleEpsilon = 0.001f;
@@ -52,6 +54,7 @@ namespace SignalTrap.Rendering
 
             EnsureInitialized();
             ApplyTier(initialTier);
+            ApplyCalmModeShaderGlobal();
         }
 
         private void OnEnable()
@@ -61,6 +64,7 @@ namespace SignalTrap.Rendering
                 Instance = this;
             }
 
+            ApplyCalmModeShaderGlobal();
 #if ADAPTIVE_PERFORMANCE_ENABLED
             SubscribeThermalEvents();
 #endif
@@ -182,7 +186,13 @@ namespace SignalTrap.Rendering
             }
 
             calmModeEnabled = enabled;
+            ApplyCalmModeShaderGlobal();
             CalmModeChanged?.Invoke(calmModeEnabled);
+        }
+
+        private void ApplyCalmModeShaderGlobal()
+        {
+            Shader.SetGlobalFloat(CalmModeId, calmModeEnabled ? 1f : 0f);
         }
 
         private void EnsureInitialized()

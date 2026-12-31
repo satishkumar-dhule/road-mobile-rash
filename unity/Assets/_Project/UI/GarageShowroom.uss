@@ -11,6 +11,10 @@
     padding: 20px 12px 24px 12px;
 }
 
+.hidden {
+    display: none;
+}
+
 .carbon-slab {
     background-color: rgba(11, 13, 18, 0.84);
     border-color: rgba(255, 255, 255, 0.14);

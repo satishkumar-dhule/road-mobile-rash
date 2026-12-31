@@ -78,67 +78,67 @@ flowchart TD
 
 ## 3. Audit-Discovered Bug Fixes (Wave 1 — `FIX-*`, Model: `flash`)
 
-- [-] **FIX-01** Fix planar reflection uniform mismatch: `PlanarReflectionController` sets `_PlanarReflectionEnabled` while `RoadAsphaltWet.shader` reads `_PlanarReflEnabled`. *(Depends on: P1-01, P1-02)*
-- [-] **FIX-02** Fix windshield rain vector type bug: `WeatherController` calls `SetFloat("_VelocityShear", ...)` while `WindshieldRain.shader` declares `Vector _VelocityShear`. *(Depends on: P1-01, P1-02)*
-- [-] **FIX-03** Set global shader uniforms read by shaders (`_Wetness`, `_CalmMode`, `_GlobalWindShear`) in `WeatherController` and `GraphicsTierManager`. *(Depends on: P1-02)*
-- [-] **FIX-04** Add `Unity.Addressables` / `Unity.ResourceManager` references and `versionDefines` (`com.unity.addressables` -> `ADDRESSABLES_ENABLED`) in `SignalTrap.Services.asmdef`. *(Depends on: P2-02)*
-- [-] **FIX-05** Add `#nullable enable` where C# nullable syntax is used (`SaveRepository.cs`, `AnalyticsTelemetryAdapter.cs`, `AddressablesBiomeLoader.cs`, `CloudLeaderboardAdapter.cs`) to eliminate `CS8632` warnings. *(Depends on: P2-02)*
-- [-] **FIX-06** Remove unsupported CSS `order:` properties in `RaceHud.uss` (lines 125 & 364) so Unity Yoga does not emit warnings or ignore portrait layout. *(Depends on: P2-03)*
-- [-] **FIX-07** Add `.hidden { display: none; }` utility class to `GarageShowroom.uss` for consistency with `MainMenu.uss` and `RaceHud.uss`. *(Depends on: P2-03)*
+- [x] **FIX-01** Fix planar reflection uniform mismatch: `PlanarReflectionController` now sets `_PlanarReflEnabled` matching `RoadAsphaltWet.shader`. *(Depends on: P1-01, P1-02)*
+- [x] **FIX-02** Fix windshield rain vector type bug: `WeatherController` now calls `SetVector("_VelocityShear", new Vector4(0f, velocityShear, 0f, 0f))` matching `WindshieldRain.shader`. *(Depends on: P1-01, P1-02)*
+- [x] **FIX-03** Set global shader uniforms (`_Wetness`, `_CalmMode`, `_GlobalWindShear`) in `WeatherController` and `GraphicsTierManager`, removing `_LocalWetnessOffset` double-counting. *(Depends on: P1-02)*
+- [x] **FIX-04** Add `Unity.Addressables` / `Unity.ResourceManager` references and `versionDefines` (`com.unity.addressables` -> `ADDRESSABLES_ENABLED`) in `SignalTrap.Services.asmdef`. *(Depends on: P2-02)*
+- [x] **FIX-05** Add `#nullable enable` where C# nullable syntax is used (`SaveRepository.cs`, `AnalyticsTelemetryAdapter.cs`, `AddressablesBiomeLoader.cs`, `CloudLeaderboardAdapter.cs`) to eliminate `CS8632` warnings. *(Depends on: P2-02)*
+- [x] **FIX-06** Remove unsupported CSS `order:` properties in `RaceHud.uss` so Unity Yoga does not emit warnings or ignore portrait layout. *(Depends on: P2-03)*
+- [x] **FIX-07** Add `.hidden { display: none; }` utility class to `GarageShowroom.uss` for consistency with `MainMenu.uss` and `RaceHud.uss`. *(Depends on: P2-03)*
 
 ---
 
 ## 4. Gameplay Runtime Stack (Wave 1 — `GP-*`, Model: `inherit`)
 
-- [-] **GP-01** `PlayerInputController.cs` — Unity Input System + legacy fallback; supports Landscape and Portrait one-thumb drag steer, left/right blinker tap, double-pump fake signal detection, horn/high-beam, nitro hold/swipe, brake, camera cycle, pause. *(Depends on: P0-03)*
-- [-] **GP-02** `VehicleController.cs` — 4-wheel raycast suspension + Pacejka lateral slip + deterministic lateral clamping via `HighwayConstants.ComputePlayerLateralBounds`, RPM/gear/throttle/brake/boost/heat/damage physics from `VehicleDef`, feeds material/exhaust/audio drivers. *(Depends on: P0-03, P0-04, P1-02, P2-01)*
-- [-] **GP-03** `RoadSplineGenerator.cs` — Modular road segment pool, 5th-lane deceleration exit ramp, Jersey barriers, expansion-joint seams (`LapLengthM`), and tunnel trigger volumes matching `HighwayConstants`. *(Depends on: P0-03, P0-04)*
-- [-] **GP-04** `TrafficViewPool.cs` — Pre-allocated `GameObject` view pool synced by simulation ID to `TrafficCarPool.CurrentList` with `MaterialPropertyBlock` tinting, brake/blinker emitters, and quality-tier draw-distance culling. *(Depends on: P0-03, P1-02)*
-- [-] **GP-05** `PoliceViewPool.cs` — Pre-allocated 3-unit interceptor pool synced to `PoliceInterceptorPool.CurrentList`, wired to `PoliceStrobeDriver` (Calm Mode compliant) and siren telemetry. *(Depends on: P0-03, P1-02)*
-- [-] **GP-06** `LiveViewCameraRig.cs` — 4 presets (`LiveCam`, `DriverPov`, `SpeedCam`, `ArcadeChase`), speed FOV ramp, roll/yaw lag, expansion-joint cadence shake, lateral G-force head lag, near-miss buffeting, fake-out slow-mo whip, Comfort/Calm Mode toggle, mirror RT toggle. *(Depends on: P0-03, P1-02)*
-- [-] **GP-07** `RaceSessionController.cs` — 60 Hz `FixedUpdate` orchestrator connecting `TrafficCarPool`, `PoliceInterceptorPool`, `SignalTrapAiEngine`, `SignalTrapEventBus`, `VehicleController`, view pools, camera rig, road generator, weather, audio, pickups, heat/bust timers, slow-mo, and first-run rigged bait tutorial hook. *(Depends on: GP-01..GP-06, P2-01, P2-02)*
-- [-] **GP-08** `GarageTurntableController.cs` — Orbit turntable camera, vehicle preview swap strictly by `VehicleDef.carKind` (never `id`), live paint/clearcoat/underglow/flame preview, and rev-flame trigger. *(Depends on: P0-04, P1-02)*
-- [-] **GP-09** `GameFlowController.cs` — Boot -> `ShaderWarmupRunner` -> Menu / Garage / Race scene transitions via `AddressablesBiomeLoader`, wiring persistent `SaveRepository`, `ProgressionStore`, `EconomyService`, `PlayBillingAdapter`, `MaxMediationAdapter`, `AnalyticsTelemetryAdapter`, `CloudLeaderboardAdapter`, and `GraphicsTierManager`. *(Depends on: P1-02, P2-02, GP-07, GP-08)*
+- [x] **GP-01** `PlayerInputController.cs` — Unity Input System + legacy fallback; supports Landscape and Portrait one-thumb drag steer, left/right blinker tap, double-pump fake signal detection, horn/high-beam, nitro hold/swipe, brake, camera cycle, pause. *(Depends on: P0-03)*
+- [x] **GP-02** `VehicleController.cs` — 4-wheel raycast suspension + Pacejka lateral slip + deterministic lateral clamping via `HighwayConstants.ComputePlayerLateralBounds`, RPM/gear/throttle/brake/boost/heat/damage physics from `VehicleDef`, feeds material/exhaust/audio drivers. *(Depends on: P0-03, P0-04, P1-02, P2-01)*
+- [x] **GP-03** `RoadSplineGenerator.cs` — Modular road segment pool, 5th-lane deceleration exit ramp, Jersey barriers, expansion-joint seams (`LapLengthM`), and tunnel trigger volumes matching `HighwayConstants`. *(Depends on: P0-03, P0-04)*
+- [x] **GP-04** `TrafficViewPool.cs` — Pre-allocated `GameObject` view pool synced by simulation ID to `TrafficCarPool.CurrentList` with `MaterialPropertyBlock` tinting, brake/blinker emitters, and quality-tier draw-distance culling. *(Depends on: P0-03, P1-02)*
+- [x] **GP-05** `PoliceViewPool.cs` — Pre-allocated 3-unit interceptor pool synced to `PoliceInterceptorPool.CurrentList`, wired to `PoliceStrobeDriver` (Calm Mode compliant) and siren telemetry. *(Depends on: P0-03, P1-02)*
+- [x] **GP-06** `LiveViewCameraRig.cs` — 4 presets (`LiveCam`, `DriverPov`, `SpeedCam`, `ArcadeChase`), speed FOV ramp, roll/yaw lag, expansion-joint cadence shake, lateral G-force head lag, near-miss buffeting, fake-out slow-mo whip, Comfort/Calm Mode toggle, mirror RT toggle. *(Depends on: P0-03, P1-02)*
+- [x] **GP-07** `RaceSessionController.cs` — 60 Hz `FixedUpdate` orchestrator connecting `TrafficCarPool`, `PoliceInterceptorPool`, `SignalTrapAiEngine`, `SignalTrapEventBus`, `VehicleController`, view pools, camera rig, road generator, weather, audio, pickups, heat/bust timers, slow-mo, and first-run rigged bait tutorial hook. *(Depends on: GP-01..GP-06, P2-01, P2-02)*
+- [x] **GP-08** `GarageTurntableController.cs` — Orbit turntable camera, vehicle preview swap strictly by `VehicleDef.carKind` (never `id`), live paint/clearcoat/underglow/flame preview, and rev-flame trigger. *(Depends on: P0-04, P1-02)*
+- [x] **GP-09** `GameFlowController.cs` — Boot -> `ShaderWarmupRunner` -> Menu / Garage / Race scene transitions via `AddressablesBiomeLoader`, wiring persistent `SaveRepository`, `ProgressionStore`, `EconomyService`, `PlayBillingAdapter`, `MaxMediationAdapter`, `AnalyticsTelemetryAdapter`, `CloudLeaderboardAdapter`, and `GraphicsTierManager`. *(Depends on: P1-02, P2-02, GP-07, GP-08)*
 
 ---
 
 ## 5. UI Toolkit Controllers (Wave 1 — `UI-*`, Model: `flash`)
 
-- [-] **UI-01** `SignalTrap.UI.asmdef` referencing `Core`, `Gameplay`, `Rendering`, `Services`, `Audio` (strictly acyclic). *(Depends on: P0-03, P0-04, P1-02, P2-01, P2-02)*
-- [-] **UI-02** `MainMenuController.cs` — Binds `MainMenu.uxml` elements, dynamically builds `.biome-card` items with Addressables download badges, quality tier cycler, settings drawer, portrait/landscape class toggle. *(Depends on: P2-03, UI-01)*
-- [-] **UI-03** `RaceHudController.cs` — Binds `RaceHud.uxml` elements, heat pips, bust bar, exit banner + arrows, reaction PIP + timer fill, exit stamp, calm/camera toggles, dashcam `● REC` metadata, speed/gear/nitro/health cluster, summary overlay, and C# portrait element reordering (`Insert`/`SendToBack`/`BringToFront`). *(Depends on: P2-03, UI-01)*
-- [-] **UI-04** `DashClusterController.cs` — Binds `DashCluster.uxml` (1024×1024 RT) with live `Painter2D` tachometer arc, speed/gear/RPM, blinker arrows, ABS/ENG/HEAT telltales, nitro/health bars. *(Depends on: P2-03, UI-01)*
-- [-] **UI-05** `GarageShowroomController.cs` — Binds `GarageShowroom.uxml`, dynamic car cards, spec bars, PAINT/UNDERGLOW/FLAMES tabs, swatch chips, wallet readout, buy/equip via `EconomyService`. *(Depends on: P2-03, UI-01)*
+- [x] **UI-01** `SignalTrap.UI.asmdef` referencing `Core`, `Gameplay`, `Rendering`, `Services`, `Audio` (strictly acyclic). *(Depends on: P0-03, P0-04, P1-02, P2-01, P2-02)*
+- [x] **UI-02** `MainMenuController.cs` — Binds `MainMenu.uxml` elements (14/14 verified), dynamically builds `.biome-card` items with Addressables download badges, quality tier cycler, settings drawer, portrait/landscape class toggle. *(Depends on: P2-03, UI-01)*
+- [x] **UI-03** `RaceHudController.cs` — Binds `RaceHud.uxml` elements (57/57 verified), heat pips, bust bar, exit banner + arrows, reaction PIP + timer fill, exit stamp, calm/camera toggles, dashcam `● REC` metadata, speed/gear/nitro/health cluster, summary overlay, and C# portrait element reordering (`Insert`/`SendToBack`/`BringToFront`). *(Depends on: P2-03, UI-01)*
+- [x] **UI-04** `DashClusterController.cs` — Binds `DashCluster.uxml` (15/15 verified, 1024×1024 RT) with live `Painter2D` tachometer arc, speed/gear/RPM, blinker arrows, ABS/ENG/HEAT telltales, nitro/health bars. *(Depends on: P2-03, UI-01)*
+- [x] **UI-05** `GarageShowroomController.cs` — Binds `GarageShowroom.uxml` (23/24 interactive bindings verified), dynamic car cards, spec bars, PAINT/UNDERGLOW/FLAMES tabs, swatch chips, wallet readout, buy/equip via `EconomyService`. *(Depends on: P2-03, UI-01)*
 
 ---
 
 ## 6. Editor Tooling & CI Build Pipeline (Wave 1 — `ED-*`, Model: `flash`)
 
-- [-] **ED-01** `SignalTrap.Editor.asmdef` (`includePlatforms: ["Editor"]`, guarded `versionDefines` for Addressables Editor). *(Depends on: UI-01)*
-- [-] **ED-02** `CatalogJsonImporter.cs` — Menu `SignalTrap/Import JSON Catalogs`; parses actual `Data/*.json` schemas (`"items"` wrappers, `#RRGGBB` hex colors, `heroBiomeId`, `impactMult`, FMOD `audio_banks.json`, full `monetization.json`) into typed ScriptableObjects under `Assets/_Project/ScriptableObjects/`. *(Depends on: P0-02, P0-04, ED-01)*
-- [-] **ED-03** `QualityTierAssetGenerator.cs` — Menu `SignalTrap/Generate Quality Tiers`; creates `Low.asset`, `Balanced.asset`, `UltraLive.asset` via `QualityTierDef.PopulateDefaults`. *(Depends on: P1-02, ED-01)*
-- [-] **ED-04** `VerticalSliceSceneBuilder.cs` — Menu `SignalTrap/Build Vertical Slice Scene`; scaffolds `Boot.unity`, `GarageShowroom.unity`, `Biome_MumbaiWetNight.unity` and registers them in `EditorBuildSettings.scenes`. *(Depends on: ED-02, ED-03, GP-09, UI-02..UI-05)*
-- [-] **ED-05** `AndroidBuildPipeline.cs` — `SignalTrap.Editor.AndroidBuildPipeline.BuildAndroidDebugApk` & `BuildAndroidAab` (matches `unity-ci.yml` & `unity/README.md`: ARM64, IL2CPP, `minSdk 28`, Vulkan primary, ASTC, env-var signing). *(Depends on: ED-01)*
-- [-] **ED-06** `AddressablesSetupTool.cs` — Configures `install-time`, `fast-follow`, `on-demand` PAD group definitions per spec §5 (guarded behind `ADDRESSABLES_EDITOR_ENABLED`). *(Depends on: ED-01)*
+- [x] **ED-01** `SignalTrap.Editor.asmdef` (`includePlatforms: ["Editor"]`, guarded `versionDefines` for Addressables Editor & URP). *(Depends on: UI-01)*
+- [x] **ED-02** `CatalogJsonImporter.cs` — Menu `SignalTrap/Import JSON Catalogs`; parses actual `Data/*.json` schemas (`"items"` wrappers, `#RRGGBB` hex colors, `heroBiomeId`, `impactMult`, FMOD `audio_banks.json`, full `monetization.json`) into typed ScriptableObjects under `Assets/_Project/ScriptableObjects/`. *(Depends on: P0-02, P0-04, ED-01)*
+- [x] **ED-03** `QualityTierAssetGenerator.cs` — Menu `SignalTrap/Generate Quality Tiers`; creates `Low.asset`, `Balanced.asset`, `UltraLive.asset` via `QualityTierDef.PopulateDefaults`. *(Depends on: P1-02, ED-01)*
+- [x] **ED-04** `VerticalSliceSceneBuilder.cs` — Menu `SignalTrap/Build Vertical Slice Scene`; scaffolds `Boot.unity`, `GarageShowroom.unity`, `Biome_MumbaiWetNight.unity` and registers them in `EditorBuildSettings.scenes`. *(Depends on: ED-02, ED-03, GP-09, UI-02..UI-05)*
+- [x] **ED-05** `AndroidBuildPipeline.cs` — `SignalTrap.Editor.AndroidBuildPipeline.BuildAndroidDebugApk` & `BuildAndroidAab` (matches `unity-ci.yml` & `unity/README.md`: ARM64, IL2CPP, `minSdk 28`, Vulkan primary, ASTC, env-var signing). *(Depends on: ED-01)*
+- [x] **ED-06** `AddressablesSetupTool.cs` — Configures `install-time`, `fast-follow`, `on-demand` PAD group definitions per spec §5 (guarded behind `ADDRESSABLES_EDITOR_ENABLED`). *(Depends on: ED-01)*
 
 ---
 
 ## 7. PlayMode Tests, FMOD & Asset Specs (Wave 1 — `QA-*` / `FMOD-*`, Model: `flash`)
 
-- [-] **QA-01** `unity/Assets/Tests/PlayMode/SignalTrap.Tests.PlayMode.asmdef` + `BarrierClampingPlayModeTests.cs`. *(Depends on: P0-03)*
-- [-] **QA-02** `ExitRampIntegrationTests.cs` & `AudioAndCameraPlayModeTests.cs`. *(Depends on: P0-03, P1-02, P2-01)*
-- [-] **QA-03** `PerformanceSoakPlayModeTests.cs` (GC allocation / fixed-step determinism soak). *(Depends on: P0-03)*
-- [-] **FMOD-01** `unity/FMODProject/README.md`, `AUDIO_MIX_SPEC.md`, and `fmod_bank_manifest.json` mapped 1:1 from `audio_banks.json`. *(Depends on: P0-02, P2-01)*
-- [-] **FMOD-02** `unity/ProjectSettings/AndroidBaselineSpec.md` & `unity/Assets/_Project/Prefabs/README.md` (LOD budgets, sockets, layers, PAD budgets). *(Depends on: P0-01)*
+- [x] **QA-01** `unity/Assets/Tests/PlayMode/SignalTrap.Tests.PlayMode.asmdef` + `BarrierClampingPlayModeTests.cs`. *(Depends on: P0-03)*
+- [x] **QA-02** `ExitRampIntegrationTests.cs` & `AudioAndCameraPlayModeTests.cs`. *(Depends on: P0-03, P1-02, P2-01)*
+- [x] **QA-03** `PerformanceSoakPlayModeTests.cs` (3,600-tick GC allocation / fixed-step determinism soak). *(Depends on: P0-03)*
+- [x] **FMOD-01** `unity/FMODProject/README.md`, `AUDIO_MIX_SPEC.md`, and `fmod_bank_manifest.json` mapped 1:1 from `audio_banks.json` (6 banks, 52 entries, 105 refs / 83 unique paths). *(Depends on: P0-02, P2-01)*
+- [x] **FMOD-02** `unity/ProjectSettings/AndroidBaselineSpec.md` & `unity/Assets/_Project/Prefabs/README.md` (LOD budgets, sockets, layers, PAD budgets). *(Depends on: P0-01)*
 
 ---
 
 ## 8. Integration & Automated Verification (Wave 2)
 
-- [ ] **INT-01** Wire `RaceHudController` / `MainMenuController` / `GarageShowroomController` / `DashClusterController` events and telemetry cleanly to `RaceSessionController`, `GarageTurntableController`, and `GameFlowController` via a thin bridge (`RaceUiBridge.cs` / `MenuFlowBridge.cs`) with zero circular asmdef deps. *(Depends on: GP-07..09, UI-02..05)*
+- [x] **INT-01** Wire `RaceHudController` / `MainMenuController` / `GarageShowroomController` / `DashClusterController` events and telemetry cleanly to `RaceSessionController`, `GarageTurntableController`, and `GameFlowController` via `RaceUiBridge.cs` and `MenuFlowBridge.cs` (attached in `VerticalSliceSceneBuilder.cs`) with zero circular asmdef deps. *(Depends on: GP-07..09, UI-02..05)*
 - [x] **VER-01** Compile `SignalTrap.Core` + execute all 8 EditMode NUnit test suites locally via `.NET 8` zero-NuGet runner (in scratch dir — keeps repo clean). **Result:** `fixtures=8 passed=59 failed=0`. *(Depends on: P0-03, P0-05)*
-- [ ] **VER-02** Run static audit script checking all `.cs`, `.asmdef`, `.shader`, `.uxml`, `.uss`, and `.json` files: zero unbalanced braces/syntax errors, acyclic asmdefs, matching shader property names, zero trademark leaks, zero `UnityEngine` imports in `Core/`, zero duplicate symbols. *(Depends on: FIX-*, GP-*, UI-*, ED-*, QA-*, INT-01)*
-- [ ] **VER-03** Update this file with final verification evidence & commit readiness (push/PR on user approval or as branch completion). *(Depends on: VER-01, VER-02)*
+- [x] **VER-02** Run static audit script checking all `.cs`, `.asmdef`, `.shader`, `.uxml`, `.uss`, and `.json` files: **Result:** `17` JSON/asmdefs (`9` acyclic asmdefs), `65` C# files, `6` shaders (`107` props/globals), `4` UXML screens, `0` errors, `1` optional warning (`btn-brake` in `RaceHudController`), `0` trademark hits, `0` `UnityEngine` imports in `Core/`, `0` duplicate symbols, `100%` `CatalogJsonImporter` top-level field match (`invalid=[]`). *(Depends on: FIX-*, GP-*, UI-*, ED-*, QA-*, INT-01)*
+- [x] **VER-03** Updated this file with final verification evidence (`SignalTrap.Core` rebuilt on .NET 10 / C# 9.0 with `0` warnings / `0` errors; working tree ready on `feat/unity6-urp-rewrite` pending commit/push & Unity 6 Editor import `EXT-02`). *(Depends on: VER-01, VER-02)*
 
 ---
 

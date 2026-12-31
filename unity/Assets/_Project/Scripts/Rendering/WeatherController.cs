@@ -13,8 +13,11 @@ namespace SignalTrap.Rendering
         private static readonly int VelocityShearId = Shader.PropertyToID("_VelocityShear");
         private static readonly int GlareStrengthId = Shader.PropertyToID("_GlareStrength");
 
+        // Global shader uniforms
+        private static readonly int WetnessId = Shader.PropertyToID("_Wetness");
+        private static readonly int GlobalWindShearId = Shader.PropertyToID("_GlobalWindShear");
+
         // SignalTrap/RoadAsphaltWet
-        private static readonly int LocalWetnessOffsetId = Shader.PropertyToID("_LocalWetnessOffset");
         private static readonly int PuddleThresholdId = Shader.PropertyToID("_PuddleThreshold");
         private static readonly int RippleSpeedId = Shader.PropertyToID("_RippleSpeed");
         private static readonly int ReflectionIntensityId = Shader.PropertyToID("_ReflectionIntensity");
@@ -67,11 +70,16 @@ namespace SignalTrap.Rendering
         {
             GraphicsTierManager manager = tierManager != null ? tierManager : GraphicsTierManager.Instance;
             BindTierManager(manager);
+            _dirty = true;
+            ApplyShaderState(_rainIntensity * (1f - _tunnelFactor));
+            _dirty = false;
         }
 
         private void OnDisable()
         {
             UnbindTierManager();
+            Shader.SetGlobalFloat(WetnessId, 0f);
+            Shader.SetGlobalVector(GlobalWindShearId, Vector4.zero);
         }
 
         public void BindTierManager(GraphicsTierManager manager)
@@ -268,7 +276,7 @@ namespace SignalTrap.Rendering
                 windshieldRainMaterial.SetFloat(RainIntensityId, effectiveRain);
                 windshieldRainMaterial.SetFloat(WiperPhaseId, _wiperPhase);
                 windshieldRainMaterial.SetFloat(WiperActiveId, _wiperRunning ? 1f : 0f);
-                windshieldRainMaterial.SetFloat(VelocityShearId, velocityShear);
+                windshieldRainMaterial.SetVector(VelocityShearId, new Vector4(0f, velocityShear, 0f, 0f));
                 windshieldRainMaterial.SetFloat(GlareStrengthId, glareStrength);
             }
 
@@ -277,6 +285,9 @@ namespace SignalTrap.Rendering
             float puddleThreshold = Mathf.Lerp(0.98f, 0.30f, effectivePuddles);
             float rippleSpeed = effectiveRain > 0.01f ? Mathf.Lerp(0.6f, 2.2f, effectiveRain) : 0f;
             float reflectionIntensity = Mathf.Clamp01(effectiveWetness * (_isNight ? 1.0f : 0.72f));
+
+            Shader.SetGlobalFloat(WetnessId, effectiveWetness);
+            Shader.SetGlobalVector(GlobalWindShearId, ComputeGlobalWindShear(effectiveRain));
 
             if (roadMaterials != null)
             {
@@ -288,7 +299,6 @@ namespace SignalTrap.Rendering
                         continue;
                     }
 
-                    mat.SetFloat(LocalWetnessOffsetId, effectiveWetness);
                     mat.SetFloat(PuddleThresholdId, puddleThreshold);
                     mat.SetFloat(RippleSpeedId, rippleSpeed);
                     mat.SetFloat(ReflectionIntensityId, reflectionIntensity);
@@ -342,6 +352,21 @@ namespace SignalTrap.Rendering
                 cone.GetPropertyBlock(_coneMpb);
                 _coneMpb.SetFloat(ConeIntensityId, intensity);
                 cone.SetPropertyBlock(_coneMpb);
+            }
+        }
+
+        private Vector4 ComputeGlobalWindShear(float effectiveRain)
+        {
+            float outsideFactor = 1f - _tunnelFactor;
+            switch (_activeWeather)
+            {
+                case RashWeather.Rain:
+                    return new Vector4(0.12f * effectiveRain, 0.08f * effectiveRain, 0f, 0f);
+                case RashWeather.Dust:
+                case RashWeather.Snow:
+                    return new Vector4(0.10f * outsideFactor, 0.05f * outsideFactor, 0f, 0f);
+                default:
+                    return Vector4.zero;
             }
         }
 

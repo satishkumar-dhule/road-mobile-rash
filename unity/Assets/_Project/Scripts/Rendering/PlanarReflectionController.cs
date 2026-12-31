@@ -6,7 +6,7 @@ namespace SignalTrap.Rendering
     public sealed class PlanarReflectionController : MonoBehaviour
     {
         private static readonly int PlanarReflectionTexId = Shader.PropertyToID("_PlanarReflectionTex");
-        private static readonly int PlanarReflectionEnabledId = Shader.PropertyToID("_PlanarReflectionEnabled");
+        private static readonly int PlanarReflectionEnabledId = Shader.PropertyToID("_PlanarReflEnabled");
 
         private const int MinTextureSize = 64;
         private const int MaxTextureSize = 2048;

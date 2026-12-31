@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -104,7 +105,7 @@ namespace SignalTrap.Services
         {
             string dir = string.IsNullOrWhiteSpace(customDirectory)
                 ? Application.persistentDataPath
-                : customDirectory;
+                : customDirectory!;
             _savePath = Path.Combine(dir, fileName);
             _backupPath = _savePath + ".bak";
             _tempPath = _savePath + ".tmp";
@@ -135,9 +136,9 @@ namespace SignalTrap.Services
             try
             {
                 string? directory = Path.GetDirectoryName(_savePath);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory!))
                 {
-                    Directory.CreateDirectory(directory);
+                    Directory.CreateDirectory(directory!);
                 }
 
                 data.schemaVersion = CurrentSchemaVersion;

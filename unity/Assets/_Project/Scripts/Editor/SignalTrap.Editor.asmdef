@@ -1,0 +1,36 @@
+{
+    "name": "SignalTrap.Editor",
+    "rootNamespace": "SignalTrap.Editor",
+    "references": [
+        "SignalTrap.Core",
+        "SignalTrap.Gameplay",
+        "SignalTrap.Rendering",
+        "SignalTrap.Audio",
+        "SignalTrap.Services",
+        "SignalTrap.UI",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.Core.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.addressables",
+            "expression": "",
+            "define": "ADDRESSABLES_EDITOR_ENABLED"
+        },
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "",
+            "define": "URP_ENABLED"
+        }
+    ],
+    "noEngineReferences": false
+}

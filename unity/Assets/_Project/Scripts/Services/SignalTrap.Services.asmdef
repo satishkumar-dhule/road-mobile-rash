@@ -2,7 +2,9 @@
     "name": "SignalTrap.Services",
     "rootNamespace": "SignalTrap.Services",
     "references": [
-        "SignalTrap.Core"
+        "SignalTrap.Core",
+        "Unity.Addressables",
+        "Unity.ResourceManager"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -11,6 +13,12 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.unity.addressables",
+            "expression": "",
+            "define": "ADDRESSABLES_ENABLED"
+        }
+    ],
     "noEngineReferences": false
 }

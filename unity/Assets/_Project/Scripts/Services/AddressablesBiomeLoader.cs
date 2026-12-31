@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -67,7 +68,7 @@ namespace SignalTrap.Services
 
         public BiomePackStatus GetStatus(string biomeId)
         {
-            if (_statuses.TryGetValue(biomeId, out BiomePackStatus? status))
+            if (_statuses.TryGetValue(biomeId, out BiomePackStatus? status) && status != null)
             {
                 return status;
             }

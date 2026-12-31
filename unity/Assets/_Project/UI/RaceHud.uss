@@ -122,7 +122,7 @@
 }
 
 .hud-root.is-portrait .exit-banner {
-    order: 3;
+    /* Portrait reordering is handled in C# (RaceHudController); USS/Yoga does not support order. */
     width: 100%;
     margin-top: 8px;
     justify-content: center;
@@ -361,7 +361,7 @@
 
 .hud-root.is-portrait .speed-cluster {
     width: 100%;
-    order: -1;
+    /* Portrait reordering is handled in C# (RaceHudController); USS/Yoga does not support order. */
     margin-bottom: 10px;
     justify-content: space-between;
 }

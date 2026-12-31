@@ -1,0 +1,20 @@
+{
+    "name": "SignalTrap.UI",
+    "rootNamespace": "SignalTrap.UI",
+    "references": [
+        "SignalTrap.Core",
+        "SignalTrap.Gameplay",
+        "SignalTrap.Rendering",
+        "SignalTrap.Services",
+        "SignalTrap.Audio"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
