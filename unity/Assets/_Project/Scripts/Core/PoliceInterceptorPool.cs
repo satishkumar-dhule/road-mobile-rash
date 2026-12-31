@@ -52,9 +52,9 @@ namespace SignalTrap.Core
             float playerSpeedMph,
             bool playerNitro,
             float playerLateralVel,
-            Action<PoliceUnit>? onTakedown = null,
-            Action<PoliceUnit, int, float>? onPlayerImpact = null,
-            Action? onEvadedAll = null)
+            Action<PoliceUnit> onTakedown = null,
+            Action<PoliceUnit, int, float> onPlayerImpact = null,
+            Action onEvadedAll = null)
         {
             int targetCount = Math.Clamp(heatLevel, 0, Capacity);
             _respawnCooldown = MathF.Max(0f, _respawnCooldown - dt);

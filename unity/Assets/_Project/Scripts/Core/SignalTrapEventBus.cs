@@ -127,7 +127,7 @@ namespace SignalTrap.Core
         {
             if (listener == null) throw new ArgumentNullException(nameof(listener));
             Type key = typeof(TEvent);
-            if (!_typedListeners.TryGetValue(key, out List<Delegate>? list))
+            if (!_typedListeners.TryGetValue(key, out List<Delegate> list))
             {
                 list = new List<Delegate>(4);
                 _typedListeners[key] = list;
@@ -141,7 +141,7 @@ namespace SignalTrap.Core
         public void Unsubscribe<TEvent>(Action<TEvent> listener) where TEvent : struct, ISignalTrapEvent
         {
             if (listener == null) return;
-            if (_typedListeners.TryGetValue(typeof(TEvent), out List<Delegate>? list))
+            if (_typedListeners.TryGetValue(typeof(TEvent), out List<Delegate> list))
             {
                 list.Remove(listener);
             }
@@ -149,7 +149,7 @@ namespace SignalTrap.Core
 
         public void Emit<TEvent>(TEvent evt) where TEvent : struct, ISignalTrapEvent
         {
-            if (_typedListeners.TryGetValue(typeof(TEvent), out List<Delegate>? typed))
+            if (_typedListeners.TryGetValue(typeof(TEvent), out List<Delegate> typed))
             {
                 for (int i = 0; i < typed.Count; i++)
                 {

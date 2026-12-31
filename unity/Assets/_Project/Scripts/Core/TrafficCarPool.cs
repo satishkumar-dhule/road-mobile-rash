@@ -72,7 +72,7 @@ namespace SignalTrap.Core
         public int ActiveCount => _snapshot.Count;
 
         public TrafficCarPool(int capacity = HighwayConstants.TrafficPoolCapacity)
-            : this(capacity, null)
+            : this(capacity, (int?)null)
         {
         }
 
@@ -197,7 +197,7 @@ namespace SignalTrap.Core
             float playerZ,
             float playerSpeedMph,
             SignalDirection dir,
-            Action<TrafficCar>? onEngaged = null)
+            Action<TrafficCar> onEngaged = null)
         {
             if (dir == SignalDirection.None) return false;
 
@@ -270,11 +270,11 @@ namespace SignalTrap.Core
             SignalTrapConfig config,
             ExitObjective? exitObjective = null,
             float playerY = 0f,
-            Action<TrafficCar>? onVaultOver = null,
-            Action<TrafficCar>? onEngaged = null,
-            Action<TrafficCar>? onBaited = null,
-            Action<TrafficCar, float>? onCollision = null,
-            Action<TrafficCar>? onNearMiss = null)
+            Action<TrafficCar> onVaultOver = null,
+            Action<TrafficCar> onEngaged = null,
+            Action<TrafficCar> onBaited = null,
+            Action<TrafficCar, float> onCollision = null,
+            Action<TrafficCar> onNearMiss = null)
         {
             if (track == null) throw new ArgumentNullException(nameof(track));
             return StepAll(
@@ -296,11 +296,11 @@ namespace SignalTrap.Core
             SignalTrapConfig config,
             ExitObjective? exitObjective = null,
             float playerY = 0f,
-            Action<TrafficCar>? onVaultOver = null,
-            Action<TrafficCar>? onEngaged = null,
-            Action<TrafficCar>? onBaited = null,
-            Action<TrafficCar, float>? onCollision = null,
-            Action<TrafficCar>? onNearMiss = null)
+            Action<TrafficCar> onVaultOver = null,
+            Action<TrafficCar> onEngaged = null,
+            Action<TrafficCar> onBaited = null,
+            Action<TrafficCar, float> onCollision = null,
+            Action<TrafficCar> onNearMiss = null)
         {
             _ = exitObjective;
             int activeBlockers = 0;

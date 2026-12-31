@@ -267,7 +267,7 @@ namespace SignalTrap.Core
         public bool Equals(RgbaColor other) =>
             R == other.R && G == other.G && B == other.B && A == other.A;
 
-        public override bool Equals(object? obj) =>
+        public override bool Equals(object obj) =>
             obj is RgbaColor other && Equals(other);
 
         public override int GetHashCode() =>
@@ -424,7 +424,7 @@ namespace SignalTrap.Core
         public int ExitsMissed;
         public PettyReactionPip? ReactionPip;
         public ExitResultStamp? ExitStamp;
-        public string? LastSideCue;
+        public string LastSideCue;
     }
 
     public readonly struct TrafficCar

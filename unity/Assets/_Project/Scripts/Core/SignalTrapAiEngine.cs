@@ -76,8 +76,8 @@ namespace SignalTrap.Core
             SignalDirection playerSignal,
             bool signalJustCancelled,
             SignalTrapConfig config,
-            Action<TrafficCar>? onEngaged = null,
-            Action<TrafficCar>? onBaited = null)
+            Action<TrafficCar> onEngaged = null,
+            Action<TrafficCar> onBaited = null)
         {
             TrafficCar next = StepTrafficCarCore(
                 car,
@@ -279,20 +279,31 @@ namespace SignalTrap.Core
         /// Generates the next highway exit objective while avoiding Start/Finish lap archways.
         /// Accepts an optional Random instance for deterministic tests.
         /// </summary>
+        private static readonly object FallbackRngLock = new object();
+        private static readonly Random FallbackRng = new Random();
+
+        private static float NextFallbackDouble()
+        {
+            lock (FallbackRngLock)
+            {
+                return (float)FallbackRng.NextDouble();
+            }
+        }
+
         public static ExitObjective BuildNextExit(
             float currentZ,
             float trackLength,
             bool isLeftHandTraffic,
             int sequenceIdx,
             SignalTrapConfig? config = null,
-            Random? rng = null)
+            Random rng = null)
         {
             _ = trackLength;
             SignalTrapConfig cfg = config ?? SignalTrapConfig.Default;
-            Random random = rng ?? Random.Shared;
+            float rollSpacing = rng != null ? (float)rng.NextDouble() : NextFallbackDouble();
 
             float spacing = cfg.ExitIntervalMinM
-                + (float)random.NextDouble() * (cfg.ExitIntervalMaxM - cfg.ExitIntervalMinM);
+                + rollSpacing * (cfg.ExitIntervalMaxM - cfg.ExitIntervalMinM);
             float exitZ = currentZ + spacing;
 
             // Avoid placing a bypass exit directly over a Start/Finish lap archway
