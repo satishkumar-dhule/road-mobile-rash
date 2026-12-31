@@ -3,11 +3,29 @@ name: Unity 6 CI
 on:
   workflow_dispatch:
     inputs:
-      build_aab:
-        description: "Build ARM64 Android App Bundle (AAB)"
+      build_mode:
+        description: "Android build output: apk (sideloadable debug) or aab (release bundle)"
+        required: false
+        type: choice
+        options:
+          - apk
+          - aab
+        default: apk
+      run_playmode:
+        description: "Run Unity PlayMode tests"
         required: false
         type: boolean
         default: true
+      capture_video:
+        description: "Build x86_64/GLES3 emulator APK and record gameplay MP4/GIF video"
+        required: false
+        type: boolean
+        default: true
+      video_seconds:
+        description: "Gameplay video length in seconds (10-45)"
+        required: false
+        type: string
+        default: "25"
   push:
     tags:
       - "unity-v*"
@@ -19,6 +37,7 @@ on:
     paths:
       - "unity/**"
       - ".github/workflows/unity-ci.yml"
+      - ".github/scripts/capture_unity_video.sh"
 
 permissions:
   contents: read
@@ -44,33 +63,37 @@ jobs:
         shell: bash
         env:
           HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+          HAS_SERIAL: ${{ secrets.UNITY_SERIAL != '' }}
           HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
           HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           MISSING=()
-          [ "$HAS_LICENSE" = "true" ] || MISSING+=("UNITY_LICENSE")
+          if [ "$HAS_LICENSE" != "true" ] && [ "$HAS_SERIAL" != "true" ]; then
+            MISSING+=("UNITY_LICENSE (or UNITY_SERIAL)")
+          fi
           [ "$HAS_EMAIL" = "true" ] || MISSING+=("UNITY_EMAIL")
           [ "$HAS_PASSWORD" = "true" ] || MISSING+=("UNITY_PASSWORD")
 
           if [ "${#MISSING[@]}" -gt 0 ]; then
             if [ "$EVENT_NAME" = "pull_request" ]; then
               echo "has_secrets=false" >> "$GITHUB_OUTPUT"
-              echo "::warning::Unity 6 GameCI secrets not configured (${MISSING[*]}). Skipping EditMode/AAB jobs on PR; tracked under EXT-04."
+              echo "::warning::Unity 6 GameCI secrets not configured (${MISSING[*]}). Skipping cloud Unity jobs on PR; tracked under EXT-04."
               {
                 echo "### Unity 6 CI"
                 echo "- Status: **SKIPPED** (missing secrets: \`${MISSING[*]}\`)"
+                echo "- For Unity Personal: install Unity Hub (~100 MB, no Editor needed), activate free Personal license, copy \`Unity_lic.ulf\` into \`UNITY_LICENSE\`, plus \`UNITY_EMAIL\` and \`UNITY_PASSWORD\`."
                 echo "- Offline C# 9.0 \`SignalTrap.Core\` build and static harness gates still run in \`harness.yml\`."
               } >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             echo "::error::Missing required GitHub Actions secrets for Unity 6 GameCI: ${MISSING[*]}"
-            echo "Configure UNITY_LICENSE, UNITY_EMAIL, and UNITY_PASSWORD in repository Settings -> Secrets and variables -> Actions."
+            echo "Configure UNITY_LICENSE (Personal .ulf) or UNITY_SERIAL (Pro/Plus), plus UNITY_EMAIL and UNITY_PASSWORD in Settings -> Secrets and variables -> Actions."
             exit 1
           fi
           echo "has_secrets=true" >> "$GITHUB_OUTPUT"
-          echo "All required Unity license secrets are configured."
+          echo "Unity license secrets configured."
 
   editmode-tests:
     name: EditMode Unit Tests
@@ -97,13 +120,14 @@ jobs:
         uses: game-ci/unity-test-runner@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           projectPath: ${{ env.UNITY_PROJECT_PATH }}
           unityVersion: ${{ env.UNITY_VERSION }}
           testMode: EditMode
-          artifactsPath: unity-test-artifacts
+          artifactsPath: unity-test-artifacts-editmode
           githubToken: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload EditMode test results
@@ -111,13 +135,56 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unity-editmode-results
-          path: unity-test-artifacts
+          path: unity-test-artifacts-editmode
           retention-days: 14
 
-  build-android-aab:
-    name: Build Android ARM64 AAB
+  playmode-tests:
+    name: PlayMode Tests
     needs: [check-unity-secrets, editmode-tests]
-    if: needs.check-unity-secrets.outputs.has_secrets == 'true' && (github.event_name != 'workflow_dispatch' || inputs.build_aab)
+    if: needs.check-unity-secrets.outputs.has_secrets == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run_playmode))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UNITY_PROJECT_PATH }}/Library
+          key: Library-playmode-${{ env.UNITY_VERSION }}-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-playmode-${{ env.UNITY_VERSION }}-
+            Library-playmode-
+
+      - name: Run Unity PlayMode tests
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ${{ env.UNITY_PROJECT_PATH }}
+          unityVersion: ${{ env.UNITY_VERSION }}
+          testMode: PlayMode
+          artifactsPath: unity-test-artifacts-playmode
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload PlayMode test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-playmode-results
+          path: unity-test-artifacts-playmode
+          retention-days: 14
+
+  build-android:
+    name: Build Android Artifact
+    needs: [check-unity-secrets, editmode-tests]
+    if: needs.check-unity-secrets.outputs.has_secrets == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -135,19 +202,46 @@ jobs:
             Library-android-${{ env.UNITY_VERSION }}-
             Library-android-
 
-      - name: Build Android App Bundle (ARM64, IL2CPP, Vulkan)
+      - name: Resolve build method and export type
+        id: cfg
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_MODE: ${{ inputs.build_mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODE="${INPUT_MODE:-}"
+          if [ -z "$MODE" ]; then
+            if [ "$EVENT_NAME" = "push" ]; then
+              MODE="aab"
+            else
+              MODE="apk"
+            fi
+          fi
+          if [ "$MODE" = "aab" ]; then
+            echo "mode=aab" >> "$GITHUB_OUTPUT"
+            echo "export_type=androidAppBundle" >> "$GITHUB_OUTPUT"
+            echo "method=SignalTrap.Editor.AndroidBuildPipeline.BootstrapAndBuildAndroidAab" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=apk" >> "$GITHUB_OUTPUT"
+            echo "export_type=androidPackage" >> "$GITHUB_OUTPUT"
+            echo "method=SignalTrap.Editor.AndroidBuildPipeline.BootstrapAndBuildAndroidDebugApk" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bootstrap and build Android artifact (ARM64, IL2CPP, Vulkan)
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           projectPath: ${{ env.UNITY_PROJECT_PATH }}
           unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: Android
-          buildMethod: SignalTrap.Editor.AndroidBuildPipeline.BuildAndroidAab
+          buildMethod: ${{ steps.cfg.outputs.method }}
           buildsPath: unity-builds
-          androidExportType: androidAppBundle
+          androidExportType: ${{ steps.cfg.outputs.export_type }}
           androidTargetSdkVersion: AndroidApiLevelAuto
           androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_NAME || '' }}
           androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || '' }}
@@ -155,9 +249,136 @@ jobs:
           androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME || '' }}
           androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS || '' }}
 
-      - name: Upload Android AAB artifact
+      - name: Upload Android build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: signal-trap-android-aab
+          name: signal-trap-android-${{ steps.cfg.outputs.mode }}
           path: unity-builds
           retention-days: 14
+
+  capture-gameplay-video:
+    name: Capture Unity Gameplay Video (Emulator)
+    needs: [check-unity-secrets, editmode-tests]
+    if: needs.check-unity-secrets.outputs.has_secrets == 'true' && github.event_name == 'workflow_dispatch' && inputs.capture_video
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Validate video duration input
+        id: inputs
+        env:
+          RAW_SECONDS: ${{ inputs.video_seconds }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          SECS="${RAW_SECONDS:-25}"
+          if ! [[ "$SECS" =~ ^[0-9]+$ ]] || [ "$SECS" -lt 10 ] || [ "$SECS" -gt 45 ]; then
+            echo "::error::Invalid video_seconds='${SECS}'. Expected integer 10..45."
+            exit 1
+          fi
+          echo "video_seconds=${SECS}" >> "$GITHUB_OUTPUT"
+
+      - name: Check /dev/kvm availability
+        id: kvm
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm >/dev/null 2>&1 || true
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+              echo "available=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::/dev/kvm unavailable; skipping Unity emulator video capture."
+
+      - name: Cache Unity Library
+        if: steps.kvm.outputs.available == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UNITY_PROJECT_PATH }}/Library
+          key: Library-android-emu-${{ env.UNITY_VERSION }}-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-android-emu-${{ env.UNITY_VERSION }}-
+            Library-android-
+
+      - name: Build x86_64 OpenGLES3 emulator capture APK
+        if: steps.kvm.outputs.available == 'true'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ${{ env.UNITY_PROJECT_PATH }}
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          buildMethod: SignalTrap.Editor.AndroidBuildPipeline.BootstrapAndBuildEmulatorCaptureApk
+          buildsPath: unity-builds-emulator
+          androidExportType: androidPackage
+          androidTargetSdkVersion: AndroidApiLevelAuto
+
+      - name: Install ffmpeg for preview GIF and contact sheet
+        if: steps.kvm.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg || echo "::warning::ffmpeg install failed; GIF/sheet will be skipped."
+          fi
+
+      - name: Cache AVD image
+        if: steps.kvm.outputs.available == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: ${{ runner.os }}-avd-api-34-google_apis-x86_64-pixel_6-v3-2g
+
+      - name: Record gameplay video and screenshots on Android emulator
+        if: steps.kvm.outputs.available == 'true'
+        env:
+          VIDEO_TIME_LIMIT: ${{ steps.inputs.outputs.video_seconds }}
+          OUT_DIR: unity-media-output
+          APK_PATH: unity-builds-emulator/Android/SignalTrap-Emulator.apk
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          avd-name: ci_unity_pixel6
+          disk-size: 2048M
+          ram-size: 3072M
+          heap-size: 512M
+          force-avd-creation: false
+          emulator-boot-timeout: 300
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          disable-spellchecker: true
+          script: bash .github/scripts/capture_unity_video.sh
+
+      - name: Publish Unity video summary
+        if: always() && steps.kvm.outputs.available == 'true'
+        shell: bash
+        run: |
+          if [ -f unity-media-output/unity_media_summary.md ]; then
+            cat unity-media-output/unity_media_summary.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          fi
+
+      - name: Upload Unity gameplay video artifact
+        if: always() && steps.kvm.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-gameplay-video
+          if-no-files-found: warn
+          retention-days: 14
+          path: unity-media-output/

@@ -77,3 +77,16 @@ Run the full Unity 6 setup, MCP registration, secret upload, batchmode bootstrap
 
 Add `--dry-run` to `setup-mcp`, `secrets`, `bootstrap`, `test`, `build`, `soak`, or `all` to preview commands without executing Unity or modifying secrets.
 
+---
+
+## Cloud-Only Build & Gameplay Video (Zero Local Unity Install)
+
+1. Install **only Unity Hub** (~100 MB, no Editor needed), activate a free **Unity Personal** license, copy `Unity_lic.ulf` into GitHub secret `UNITY_LICENSE` (plus `UNITY_EMAIL` & `UNITY_PASSWORD`), and sign out of Hub. *(Pro/Plus users can set `UNITY_SERIAL` instead of `UNITY_LICENSE`.)*
+2. Open **Actions → Unity 6 CI → Run workflow** with:
+   - `build_mode`: `apk` (downloadable & sideloadable on Android) or `aab`
+   - `run_playmode`: `true`
+   - `capture_video`: `true` (builds an `x86_64` / OpenGLES3 emulator APK and records `unity_gameplay.mp4`, `unity_gameplay_preview.gif`, `unity_contact_sheet.png`, and screenshots via `.github/scripts/capture_unity_video.sh`)
+3. Download `signal-trap-android-apk` and `unity-gameplay-video` from the workflow run's **Artifacts**.
+
+*(For the legacy Kotlin app under `app/`, **Actions → CI Media Capture** already captures gameplay video with no Unity license required.)*
+

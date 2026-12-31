@@ -16,24 +16,57 @@ namespace SignalTrap.Editor
     public static class AndroidBuildPipeline
     {
         private const string DefaultDebugApkPath = "Builds/Android/SignalTrap-Debug.apk";
+        private const string DefaultEmulatorApkPath = "Builds/Android/SignalTrap-Emulator.apk";
         private const string DefaultReleaseAabPath = "Builds/Android/SignalTrap.aab";
+
+        [MenuItem("SignalTrap/CI/Bootstrap All Assets & Scenes", priority = 190)]
+        public static void BootstrapAll()
+        {
+            Debug.Log("[AndroidBuildPipeline] Running full headless bootstrap (Catalogs -> QualityTiers -> PAD -> Scenes)...");
+            CatalogJsonImporter.ImportAll();
+            QualityTierAssetGenerator.GenerateQualityTiers();
+            AddressablesSetupTool.SetupPadGroups();
+            VerticalSliceSceneBuilder.BuildVerticalSliceScenes();
+            AssetDatabase.SaveAssets();
+            Debug.Log("[AndroidBuildPipeline] Bootstrap complete.");
+        }
 
         [MenuItem("SignalTrap/Build/Android Debug APK", priority = 200)]
         public static void BuildAndroidDebugApk()
         {
-            ExecuteBuild(buildAppBundle: false, isDevelopment: true);
+            ExecuteBuild(buildAppBundle: false, isDevelopment: true, emulatorCapture: false);
         }
 
         [MenuItem("SignalTrap/Build/Android Release AAB", priority = 201)]
         public static void BuildAndroidAab()
         {
-            ExecuteBuild(buildAppBundle: true, isDevelopment: false);
+            ExecuteBuild(buildAppBundle: true, isDevelopment: false, emulatorCapture: false);
         }
 
-        private static void ExecuteBuild(bool buildAppBundle, bool isDevelopment)
+        public static void BootstrapAndBuildAndroidDebugApk()
+        {
+            BootstrapAll();
+            ExecuteBuild(buildAppBundle: false, isDevelopment: true, emulatorCapture: false);
+        }
+
+        public static void BootstrapAndBuildAndroidAab()
+        {
+            BootstrapAll();
+            ExecuteBuild(buildAppBundle: true, isDevelopment: false, emulatorCapture: false);
+        }
+
+        public static void BootstrapAndBuildEmulatorCaptureApk()
+        {
+            BootstrapAll();
+            ExecuteBuild(buildAppBundle: false, isDevelopment: true, emulatorCapture: true);
+        }
+
+        private static void ExecuteBuild(bool buildAppBundle, bool isDevelopment, bool emulatorCapture)
         {
             string[] args = Environment.GetCommandLineArgs();
-            string defaultOutput = buildAppBundle ? DefaultReleaseAabPath : DefaultDebugApkPath;
+            string defaultOutput = buildAppBundle
+                ? DefaultReleaseAabPath
+                : (emulatorCapture ? DefaultEmulatorApkPath : DefaultDebugApkPath);
             string outputPath = ResolveOutputPath(args, defaultOutput, buildAppBundle);
 
             string[] scenes = CollectEnabledScenes();
@@ -43,7 +76,7 @@ namespace SignalTrap.Editor
                 return;
             }
 
-            ConfigureAndroidPlayerSettings(args, buildAppBundle);
+            ConfigureAndroidPlayerSettings(args, buildAppBundle, emulatorCapture);
 
             string fullOutputPath = Path.GetFullPath(outputPath);
             string outputDirectory = Path.GetDirectoryName(fullOutputPath);
@@ -65,9 +98,10 @@ namespace SignalTrap.Editor
                 options = options
             };
 
+            string archLabel = emulatorCapture ? "x86_64/GLES3" : "ARM64/Vulkan+GLES3";
             Debug.Log(
                 $"[AndroidBuildPipeline] Starting Android {(buildAppBundle ? "AAB" : "APK")} build -> {fullOutputPath} " +
-                $"(ARM64, IL2CPP, minSdk 28, Vulkan + GLES3, ASTC, Development={isDevelopment})");
+                $"({archLabel}, IL2CPP, minSdk 28, ASTC, Development={isDevelopment})");
 
             BuildReport report = BuildPipeline.BuildPlayer(playerOptions);
             BuildSummary summary = report.summary;
@@ -86,7 +120,7 @@ namespace SignalTrap.Editor
                 $"({sizeMb:F2} MB, duration={summary.totalTime.TotalSeconds:F1}s)");
         }
 
-        private static void ConfigureAndroidPlayerSettings(string[] args, bool buildAppBundle)
+        private static void ConfigureAndroidPlayerSettings(string[] args, bool buildAppBundle, bool emulatorCapture)
         {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             {
@@ -95,14 +129,18 @@ namespace SignalTrap.Editor
 
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            PlayerSettings.Android.targetArchitectures = emulatorCapture
+                ? AndroidArchitecture.X86_64
+                : AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel28;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
 
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
             PlayerSettings.SetGraphicsAPIs(
                 BuildTarget.Android,
-                new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLES3 });
+                emulatorCapture
+                    ? new[] { GraphicsDeviceType.OpenGLES3 }
+                    : new[] { GraphicsDeviceType.Vulkan, GraphicsDeviceType.OpenGLES3 });
 
             EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
             EditorUserBuildSettings.buildAppBundle = buildAppBundle;
