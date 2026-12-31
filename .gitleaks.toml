@@ -1,0 +1,13 @@
+title = "road-mobile-rash gitleaks config"
+
+[extend]
+useDefault = true
+
+# gitleaks 8.21.2 uses singular [allowlist] ([[allowlists]] arrived in 8.25.0).
+# condition = "AND" ensures ONLY assetPrefabKey lines inside vehicles.json are skipped.
+[allowlist]
+description = "Allow fictionalized vehicle prefab asset keys (veh_XX_...) in vehicles.json (false-positive on generic-api-key)"
+condition = "AND"
+paths = ['''^unity/Assets/_Project/Data/vehicles\.json$''']
+regexTarget = "line"
+regexes = ['''"assetPrefabKey":\s*"veh_\d{2}_[a-z0-9_]+"''']

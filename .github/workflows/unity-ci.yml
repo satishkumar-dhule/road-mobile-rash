@@ -36,13 +36,17 @@ jobs:
     name: Verify Unity License Secrets
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      has_secrets: ${{ steps.check.outputs.has_secrets }}
     steps:
       - name: Check required Unity license secrets
+        id: check
         shell: bash
         env:
           HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
           HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
           HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           MISSING=()
@@ -51,15 +55,27 @@ jobs:
           [ "$HAS_PASSWORD" = "true" ] || MISSING+=("UNITY_PASSWORD")
 
           if [ "${#MISSING[@]}" -gt 0 ]; then
+            if [ "$EVENT_NAME" = "pull_request" ]; then
+              echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+              echo "::warning::Unity 6 GameCI secrets not configured (${MISSING[*]}). Skipping EditMode/AAB jobs on PR; tracked under EXT-04."
+              {
+                echo "### Unity 6 CI"
+                echo "- Status: **SKIPPED** (missing secrets: \`${MISSING[*]}\`)"
+                echo "- Offline C# 9.0 \`SignalTrap.Core\` build and static harness gates still run in \`harness.yml\`."
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             echo "::error::Missing required GitHub Actions secrets for Unity 6 GameCI: ${MISSING[*]}"
             echo "Configure UNITY_LICENSE, UNITY_EMAIL, and UNITY_PASSWORD in repository Settings -> Secrets and variables -> Actions."
             exit 1
           fi
+          echo "has_secrets=true" >> "$GITHUB_OUTPUT"
           echo "All required Unity license secrets are configured."
 
   editmode-tests:
     name: EditMode Unit Tests
     needs: check-unity-secrets
+    if: needs.check-unity-secrets.outputs.has_secrets == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -100,8 +116,8 @@ jobs:
 
   build-android-aab:
     name: Build Android ARM64 AAB
-    needs: editmode-tests
-    if: github.event_name != 'workflow_dispatch' || inputs.build_aab
+    needs: [check-unity-secrets, editmode-tests]
+    if: needs.check-unity-secrets.outputs.has_secrets == 'true' && (github.event_name != 'workflow_dispatch' || inputs.build_aab)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -131,7 +147,7 @@ jobs:
           targetPlatform: Android
           buildMethod: SignalTrap.Editor.AndroidBuildPipeline.BuildAndroidAab
           buildsPath: unity-builds
-          androidAppBundle: true
+          androidExportType: androidAppBundle
           androidTargetSdkVersion: AndroidApiLevelAuto
           androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_NAME || '' }}
           androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || '' }}
