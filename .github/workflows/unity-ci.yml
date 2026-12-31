@@ -1,0 +1,147 @@
+name: Unity 6 CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_aab:
+        description: "Build ARM64 Android App Bundle (AAB)"
+        required: false
+        type: boolean
+        default: true
+  push:
+    tags:
+      - "unity-v*"
+  pull_request:
+    branches:
+      - main
+      - "sprint-**"
+      - "feat/**"
+    paths:
+      - "unity/**"
+      - ".github/workflows/unity-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_PROJECT_PATH: unity
+  UNITY_VERSION: 6000.0.32f1
+
+jobs:
+  check-unity-secrets:
+    name: Verify Unity License Secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check required Unity license secrets
+        shell: bash
+        env:
+          HAS_LICENSE: ${{ secrets.UNITY_LICENSE != '' }}
+          HAS_EMAIL: ${{ secrets.UNITY_EMAIL != '' }}
+          HAS_PASSWORD: ${{ secrets.UNITY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          [ "$HAS_LICENSE" = "true" ] || MISSING+=("UNITY_LICENSE")
+          [ "$HAS_EMAIL" = "true" ] || MISSING+=("UNITY_EMAIL")
+          [ "$HAS_PASSWORD" = "true" ] || MISSING+=("UNITY_PASSWORD")
+
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Missing required GitHub Actions secrets for Unity 6 GameCI: ${MISSING[*]}"
+            echo "Configure UNITY_LICENSE, UNITY_EMAIL, and UNITY_PASSWORD in repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "All required Unity license secrets are configured."
+
+  editmode-tests:
+    name: EditMode Unit Tests
+    needs: check-unity-secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UNITY_PROJECT_PATH }}/Library
+          key: Library-editmode-${{ env.UNITY_VERSION }}-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-editmode-${{ env.UNITY_VERSION }}-
+            Library-editmode-
+
+      - name: Run Unity EditMode tests
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ${{ env.UNITY_PROJECT_PATH }}
+          unityVersion: ${{ env.UNITY_VERSION }}
+          testMode: EditMode
+          artifactsPath: unity-test-artifacts
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload EditMode test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-editmode-results
+          path: unity-test-artifacts
+          retention-days: 14
+
+  build-android-aab:
+    name: Build Android ARM64 AAB
+    needs: editmode-tests
+    if: github.event_name != 'workflow_dispatch' || inputs.build_aab
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.UNITY_PROJECT_PATH }}/Library
+          key: Library-android-${{ env.UNITY_VERSION }}-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: |
+            Library-android-${{ env.UNITY_VERSION }}-
+            Library-android-
+
+      - name: Build Android App Bundle (ARM64, IL2CPP, Vulkan)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: ${{ env.UNITY_PROJECT_PATH }}
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          buildMethod: SignalTrap.Editor.AndroidBuildPipeline.BuildAndroidAab
+          buildsPath: unity-builds
+          androidAppBundle: true
+          androidTargetSdkVersion: AndroidApiLevelAuto
+          androidKeystoreName: ${{ secrets.ANDROID_KEYSTORE_NAME || '' }}
+          androidKeystoreBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          androidKeystorePass: ${{ secrets.ANDROID_KEYSTORE_PASS || '' }}
+          androidKeyaliasName: ${{ secrets.ANDROID_KEYALIAS_NAME || '' }}
+          androidKeyaliasPass: ${{ secrets.ANDROID_KEYALIAS_PASS || '' }}
+
+      - name: Upload Android AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: signal-trap-android-aab
+          path: unity-builds
+          retention-days: 14

@@ -1,0 +1,67 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="MainMenu.uss" />
+
+    <!-- Clean title slab floating over live idle highway camera feed -->
+    <ui:VisualElement name="menu-root" class="menu-root" picking-mode="Ignore">
+        <!-- Top Bar: Brand Status & Settings Trigger -->
+        <ui:VisualElement class="menu-top-row" picking-mode="Ignore">
+            <ui:VisualElement class="carbon-slab status-pill" picking-mode="Ignore">
+                <ui:Label text="LIVE VIEW" class="live-dot" />
+                <ui:Label name="menu-quality-label" text="URP FORWARD+ • BALANCED" class="micro-label" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="menu-top-actions">
+                <ui:Button name="btn-quality-cycle" text="TIER: BAL" class="touch-chip" />
+                <ui:Button name="btn-settings" text="SETTINGS" class="touch-chip" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Title Slab -->
+        <ui:VisualElement class="title-block" picking-mode="Ignore">
+            <ui:Label text="SIGNAL TRAP" class="hero-title" />
+            <ui:Label text="BLINKER BAIT • LIVE-VIEW HIGHWAY RACING" class="hero-tagline" />
+        </ui:VisualElement>
+
+        <!-- Bottom Area: Biome Cards (with PAD Download Badge) + Primary Triggers -->
+        <ui:VisualElement class="menu-bottom-area">
+            <ui:VisualElement class="biome-section">
+                <ui:Label text="SELECT CORRIDOR" class="micro-label biome-heading" />
+                <ui:ScrollView name="biome-scroll" mode="Horizontal" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden">
+                    <ui:VisualElement name="biome-cards-row" class="biome-cards-row" />
+                </ui:ScrollView>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="primary-actions-row">
+                <ui:Button name="btn-garage" text="GARAGE" class="touch-btn garage-btn" />
+                <ui:Button name="btn-play" text="PLAY NOW ▶" class="touch-btn play-btn" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Settings Drawer (hidden by default) -->
+        <ui:VisualElement name="settings-overlay" class="settings-backdrop hidden">
+            <ui:VisualElement class="carbon-slab settings-card">
+                <ui:VisualElement class="settings-header">
+                    <ui:Label text="SETTINGS" class="settings-title" />
+                    <ui:Button name="btn-settings-close" text="✕" class="touch-chip close-chip" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="settings-row">
+                    <ui:Label text="QUALITY TIER" class="settings-label" />
+                    <ui:Button name="btn-setting-tier" text="BALANCED" class="touch-chip settings-val-btn" />
+                </ui:VisualElement>
+                <ui:VisualElement class="settings-row">
+                    <ui:Label text="CAMERA PRESET" class="settings-label" />
+                    <ui:Button name="btn-setting-cam" text="LIVE CAM" class="touch-chip settings-val-btn" />
+                </ui:VisualElement>
+                <ui:VisualElement class="settings-row">
+                    <ui:Label text="CALM / COMFORT MODE" class="settings-label" />
+                    <ui:Button name="btn-setting-calm" text="OFF" class="touch-chip settings-val-btn" />
+                </ui:VisualElement>
+                <ui:VisualElement class="settings-row">
+                    <ui:Label text="SPEED UNIT" class="settings-label" />
+                    <ui:Button name="btn-setting-unit" text="KM/H" class="touch-chip settings-val-btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

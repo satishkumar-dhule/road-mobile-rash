@@ -1,0 +1,53 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="DashCluster.uss" />
+
+    <!-- Rendered to a 1024x1024 RenderTexture inside the Cockpit DRIVER_POV dashboard -->
+    <ui:VisualElement name="dash-root" class="dash-root">
+        <!-- Top Telltale & Amber Signal Arrow Strip -->
+        <ui:VisualElement class="dash-top-strip">
+            <ui:Label name="dash-arrow-left" text="◀" class="dash-arrow" />
+            <ui:VisualElement class="dash-telltales">
+                <ui:Label name="icon-abs" text="ABS" class="telltale" />
+                <ui:Label name="icon-check-engine" text="ENG" class="telltale" />
+                <ui:Label name="icon-heat" text="HEAT" class="telltale" />
+            </ui:VisualElement>
+            <ui:Label name="dash-arrow-right" text="▶" class="dash-arrow" />
+        </ui:VisualElement>
+
+        <!-- Tachometer Arc Slot (painted via Painter2D / radial fill segments in DashClusterController) -->
+        <ui:VisualElement name="tach-container" class="tach-container">
+            <ui:VisualElement name="tach-arc-canvas" class="tach-arc-canvas" />
+
+            <!-- Center Digital Speed & Gear -->
+            <ui:VisualElement class="dash-center-readout">
+                <ui:Label name="dash-rpm-label" text="6,240 RPM" class="dash-rpm-label" />
+                <ui:Label name="dash-speed-value" text="000" class="dash-speed-value" />
+                <ui:Label name="dash-speed-unit" text="KM/H" class="dash-speed-unit" />
+                <ui:VisualElement class="dash-gear-box">
+                    <ui:Label name="dash-gear-value" text="1" class="dash-gear-value" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Bottom Secondary Gauge Strip (Fuel/Nitro, Oil/Integrity, Drive Mode) -->
+        <ui:VisualElement class="dash-bottom-strip">
+            <ui:VisualElement class="dash-gauge-block">
+                <ui:Label text="N2O" class="dash-micro-tag" />
+                <ui:VisualElement class="dash-bar-track">
+                    <ui:VisualElement name="dash-nitro-fill" class="dash-bar-fill dash-fill-cyan" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="dash-mode-pill">
+                <ui:Label name="dash-mode-label" text="SPORT +" class="dash-mode-label" />
+            </ui:VisualElement>
+
+            <ui:VisualElement class="dash-gauge-block">
+                <ui:Label text="INT" class="dash-micro-tag" />
+                <ui:VisualElement class="dash-bar-track">
+                    <ui:VisualElement name="dash-health-fill" class="dash-bar-fill dash-fill-volt" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

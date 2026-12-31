@@ -1,0 +1,274 @@
+.menu-root {
+    flex-grow: 1;
+    width: 100%;
+    height: 100%;
+    padding: 20px 24px;
+    justify-content: space-between;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.menu-root.is-portrait {
+    padding: 26px 14px 28px 14px;
+}
+
+.hidden {
+    display: none;
+}
+
+.carbon-slab {
+    background-color: rgba(11, 13, 18, 0.80);
+    border-color: rgba(255, 255, 255, 0.14);
+    border-width: 1px;
+    border-radius: 6px;
+}
+
+.micro-label {
+    font-size: 10px;
+    color: #94A3B8;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+}
+
+/* Top Bar */
+.menu-top-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+.status-pill {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 14px;
+}
+
+.live-dot {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #C6FF00;
+    margin-right: 10px;
+    letter-spacing: 1px;
+}
+
+.menu-top-actions {
+    flex-direction: row;
+    align-items: center;
+}
+
+.touch-chip {
+    min-width: 48px;
+    min-height: 48px;
+    padding: 0 14px;
+    margin-left: 8px;
+    background-color: rgba(11, 13, 18, 0.82);
+    color: #F5F7FA;
+    border-color: rgba(255, 255, 255, 0.18);
+    border-width: 1px;
+    border-radius: 6px;
+    font-size: 11px;
+    -unity-font-style: bold;
+}
+
+/* Hero Title Slab */
+.title-block {
+    padding-left: 14px;
+    border-left-width: 5px;
+    border-left-color: #C6FF00;
+    align-self: flex-start;
+}
+
+.hero-title {
+    font-size: 56px;
+    -unity-font-style: bold;
+    color: #F5F7FA;
+    letter-spacing: 3px;
+}
+
+.menu-root.is-portrait .hero-title {
+    font-size: 40px;
+}
+
+.hero-tagline {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #C6FF00;
+    letter-spacing: 2px;
+    margin-top: 2px;
+}
+
+/* Bottom Area */
+.menu-bottom-area {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-end;
+    width: 100%;
+}
+
+.menu-root.is-portrait .menu-bottom-area {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.biome-section {
+    flex-grow: 1;
+    margin-right: 20px;
+}
+
+.menu-root.is-portrait .biome-section {
+    margin-right: 0;
+    margin-bottom: 14px;
+}
+
+.biome-heading {
+    margin-bottom: 8px;
+}
+
+.biome-cards-row {
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.biome-card {
+    width: 192px;
+    min-height: 82px;
+    padding: 10px 12px;
+    margin-right: 10px;
+    background-color: rgba(11, 13, 18, 0.84);
+    border-color: rgba(255, 255, 255, 0.16);
+    border-width: 1px;
+    border-radius: 6px;
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.biome-card.is-selected {
+    border-color: #C6FF00;
+    border-width: 2px;
+    background-color: rgba(16, 22, 14, 0.90);
+}
+
+.biome-card-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: #F5F7FA;
+}
+
+.biome-card-sub {
+    font-size: 10px;
+    color: #94A3B8;
+    margin-top: 2px;
+}
+
+.download-badge {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #090B0E;
+    background-color: #C6FF00;
+    border-radius: 3px;
+    padding: 2px 6px;
+    margin-top: 8px;
+}
+
+.download-badge.is-pending {
+    background-color: #FFAA00;
+    color: #090B0E;
+}
+
+.download-badge.is-downloading {
+    background-color: #00E5FF;
+    color: #090B0E;
+}
+
+/* Primary Buttons */
+.primary-actions-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.touch-btn {
+    min-height: 54px;
+    min-width: 132px;
+    border-radius: 6px;
+    font-size: 14px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    margin-left: 8px;
+}
+
+.menu-root.is-portrait .touch-btn {
+    flex-grow: 1;
+    margin-left: 4px;
+    margin-right: 4px;
+}
+
+.garage-btn {
+    background-color: rgba(11, 13, 18, 0.86);
+    color: #F5F7FA;
+    border-color: rgba(255, 255, 255, 0.28);
+    border-width: 1.5px;
+}
+
+.play-btn {
+    min-width: 168px;
+    background-color: #C6FF00;
+    color: #090B0E;
+    border-width: 0;
+}
+
+/* Settings Overlay */
+.settings-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(6, 8, 12, 0.78);
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.settings-card {
+    width: 390px;
+    max-width: 100%;
+    padding: 18px 20px;
+}
+
+.settings-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.settings-title {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: #F5F7FA;
+    letter-spacing: 1.5px;
+}
+
+.close-chip {
+    width: 48px;
+    padding: 0;
+}
+
+.settings-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.settings-label {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #CBD5E1;
+}
+
+.settings-val-btn {
+    min-width: 132px;
+    border-color: rgba(198, 255, 0, 0.45);
+    color: #C6FF00;
+}

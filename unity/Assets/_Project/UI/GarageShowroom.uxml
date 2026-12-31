@@ -1,0 +1,90 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="GarageShowroom.uss" />
+
+    <ui:VisualElement name="garage-root" class="garage-root" picking-mode="Ignore">
+        <!-- Top Header: Back Button, Vehicle Identity, Currency Wallet -->
+        <ui:VisualElement class="garage-header">
+            <ui:VisualElement class="garage-header-left">
+                <ui:Button name="btn-garage-back" text="◀ BACK" class="touch-chip back-chip" />
+                <ui:VisualElement class="vehicle-heading">
+                    <ui:Label name="garage-class-label" text="STREET SEDAN • INLINE-4" class="micro-label volt-text" />
+                    <ui:Label name="garage-car-name" text="APEX S4 SEDAN" class="garage-car-name" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement class="wallet-bar carbon-slab">
+                <ui:VisualElement class="wallet-item">
+                    <ui:Label text="CASH" class="micro-label" />
+                    <ui:Label name="wallet-cash" text="$4,250" class="wallet-value" />
+                </ui:VisualElement>
+                <ui:VisualElement class="wallet-divider" />
+                <ui:VisualElement class="wallet-item">
+                    <ui:Label text="TOKENS" class="micro-label" />
+                    <ui:Label name="wallet-tokens" text="12" class="wallet-value volt-text" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Middle Area: Open 3D Turntable Space on Left/Center, Spec & Customization Panel on Right -->
+        <ui:VisualElement class="garage-middle" picking-mode="Ignore">
+            <ui:VisualElement class="turntable-spacer" picking-mode="Ignore" />
+
+            <ui:VisualElement name="inspector-panel" class="carbon-slab inspector-panel">
+                <!-- Stat Bars -->
+                <ui:Label text="PERFORMANCE SPEC" class="micro-label section-heading" />
+                <ui:VisualElement class="stat-list">
+                    <ui:VisualElement class="stat-row">
+                        <ui:Label text="TOP SPEED" class="stat-label" />
+                        <ui:VisualElement class="stat-track">
+                            <ui:VisualElement name="stat-speed-fill" class="stat-fill" />
+                        </ui:VisualElement>
+                        <ui:Label name="stat-speed-val" text="135" class="stat-val" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="stat-row">
+                        <ui:Label text="ACCEL" class="stat-label" />
+                        <ui:VisualElement class="stat-track">
+                            <ui:VisualElement name="stat-accel-fill" class="stat-fill" />
+                        </ui:VisualElement>
+                        <ui:Label name="stat-accel-val" text="58" class="stat-val" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="stat-row">
+                        <ui:Label text="HANDLING" class="stat-label" />
+                        <ui:VisualElement class="stat-track">
+                            <ui:VisualElement name="stat-handling-fill" class="stat-fill" />
+                        </ui:VisualElement>
+                        <ui:Label name="stat-handling-val" text="1.04" class="stat-val" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="stat-row">
+                        <ui:Label text="ARMOR" class="stat-label" />
+                        <ui:VisualElement class="stat-track">
+                            <ui:VisualElement name="stat-armor-fill" class="stat-fill stat-fill-cyan" />
+                        </ui:VisualElement>
+                        <ui:Label name="stat-armor-val" text="100" class="stat-val" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <!-- Customization Tabs: Paint / Underglow / Flames -->
+                <ui:VisualElement class="custom-tabs">
+                    <ui:Button name="tab-paint" text="PAINT" class="custom-tab is-selected" />
+                    <ui:Button name="tab-underglow" text="UNDERGLOW" class="custom-tab" />
+                    <ui:Button name="tab-flames" text="FLAMES" class="custom-tab" />
+                </ui:VisualElement>
+
+                <ui:VisualElement name="chips-container" class="chips-container" />
+                <ui:Label name="selected-cosmetic-label" text="FACTORY SPEC • OEM CLEARCOAT" class="cosmetic-caption" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Bottom Dock: Car Selector Strip + Buy / Equip / Race CTA -->
+        <ui:VisualElement class="garage-bottom carbon-slab">
+            <ui:ScrollView name="car-selector-scroll" mode="Horizontal" horizontal-scroller-visibility="Hidden" vertical-scroller-visibility="Hidden" class="car-selector-scroll">
+                <ui:VisualElement name="car-selector-strip" class="car-selector-strip" />
+            </ui:ScrollView>
+
+            <ui:VisualElement class="dock-cta-group">
+                <ui:Button name="btn-primary-action" text="EQUIPPED" class="touch-btn cta-secondary" />
+                <ui:Button name="btn-race-now" text="RACE ▶" class="touch-btn cta-volt" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,22 @@
+{
+    "name": "SignalTrap.Audio",
+    "rootNamespace": "SignalTrap.Audio",
+    "references": [
+        "SignalTrap.Core"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [
+        {
+            "name": "com.fmod.unity",
+            "expression": "2.0.0",
+            "define": "FMOD_ENABLED"
+        }
+    ],
+    "noEngineReferences": false
+}

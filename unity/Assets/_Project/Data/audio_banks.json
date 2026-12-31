@@ -1,0 +1,544 @@
+{
+  "masterBanks": [
+    "Master",
+    "Master.strings",
+    "Vehicles",
+    "Environment",
+    "Pursuit",
+    "UI"
+  ],
+  "vehicles": [
+    {
+      "engineConfig": "SINGLE_CVT",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/SingleCvt",
+      "shiftEventPath": "event:/Vehicles/Exhaust/CvtDrone",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "SINGLE_4S",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/Single4S",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftPop",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "PARALLEL_TWIN_270",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/ParallelTwin270",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftPop",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "PARALLEL_TWIN_360",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/ParallelTwin360",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftPop",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "TWO_STROKE_TWIN",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/TwoStrokeTwin",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftCrisp",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": true,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "INLINE_3",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/Inline3Triple",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftPop",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "V_TWIN_45",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/VTwin45",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftBark",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "FLAT_6",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/Flat6Track",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftCrack",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "wet_load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "V4_CROSSPLANE",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/V4Crossplane",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ShiftCrack",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "INLINE_4",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/Inline4Turbo",
+      "shiftEventPath": "event:/Vehicles/Exhaust/TurboBlowoff",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "turbo_boost",
+        "wet_load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "V6_TWIN_TURBO",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/V6TwinTurbo",
+      "shiftEventPath": "event:/Vehicles/Exhaust/TurboBlowoff",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostBurst",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "turbo_boost",
+        "wet_load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "V8_CROSSPLANE",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/V8Crossplane",
+      "shiftEventPath": "event:/Vehicles/Exhaust/V8Backfire",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostHeavy",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "supercharger_whine",
+        "wet_load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "V10_NA",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/V10NaturallyAspirated",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ExoticShiftPop",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostExotic",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "wet_load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "V12_EXOTIC",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/V12Exotic",
+      "shiftEventPath": "event:/Vehicles/Exhaust/ExoticShiftPop",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostExotic",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "wet_load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "PEDAL_DRIVE",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Drivetrain/MechanicalChain",
+      "shiftEventPath": "event:/Vehicles/Drivetrain/DerailleurClick",
+      "nitroEventPath": "event:/Vehicles/Nitro/OverdrivePulse",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": true,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "cadence",
+        "speed",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "ELECTRIC_HUB",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Electric/HubWhine",
+      "shiftEventPath": "event:/Vehicles/Electric/RegenHum",
+      "nitroEventPath": "event:/Vehicles/Electric/OverboostPulse",
+      "isElectric": true,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": false,
+      "parameters": [
+        "rpm",
+        "load",
+        "speed",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "ELECTRIC_DUAL",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Electric/TriMotorDualEV",
+      "shiftEventPath": "event:/Vehicles/Electric/TorqueVectorWhine",
+      "nitroEventPath": "event:/Vehicles/Electric/OverboostPulse",
+      "isElectric": true,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "speed",
+        "wet_load",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "DIESEL_V8",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/DieselV8Turbo",
+      "shiftEventPath": "event:/Vehicles/Exhaust/DieselSpool",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostHeavy",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "turbo_boost",
+        "in_tunnel"
+      ]
+    },
+    {
+      "engineConfig": "DIESEL_RIG",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Engines/DieselRig15L",
+      "shiftEventPath": "event:/Vehicles/SignalTrap/AirBrakeRelease",
+      "nitroEventPath": "event:/Vehicles/Nitro/BoostHeavy",
+      "isElectric": false,
+      "isTwoStroke": false,
+      "isHuman": false,
+      "usedByPlayableVehicle": true,
+      "parameters": [
+        "rpm",
+        "load",
+        "gear",
+        "turbo_boost",
+        "air_pressure",
+        "in_tunnel"
+      ]
+    }
+  ],
+  "environments": [
+    {
+      "biomeId": "mumbai_coastal_wet_night",
+      "fmodBank": "Environment",
+      "ambienceEventPath": "event:/Environment/Biomes/MumbaiCoastalWetNight",
+      "weatherEventPath": "event:/Environment/Weather/MonsoonRainHeavy",
+      "surfaceTireEventPath": "event:/Environment/Surface/WetTireSpray",
+      "reverbSnapshotPath": "snapshot:/Environment/CoastalOpenNight"
+    },
+    {
+      "biomeId": "pacific_golden_hour",
+      "fmodBank": "Environment",
+      "ambienceEventPath": "event:/Environment/Biomes/PacificGoldenHour",
+      "weatherEventPath": "event:/Environment/Weather/CoastalWindLight",
+      "surfaceTireEventPath": "event:/Environment/Surface/DryAsphaltRoll",
+      "reverbSnapshotPath": "snapshot:/Environment/OpenHighway"
+    },
+    {
+      "biomeId": "alpine_fog_pass",
+      "fmodBank": "Environment",
+      "ambienceEventPath": "event:/Environment/Biomes/AlpineFogPass",
+      "weatherEventPath": "event:/Environment/Weather/HighAltitudeWindSnow",
+      "surfaceTireEventPath": "event:/Environment/Surface/GravelIceCrunch",
+      "reverbSnapshotPath": "snapshot:/Environment/MountainValleyEcho"
+    },
+    {
+      "biomeId": "desert_noon_heat",
+      "fmodBank": "Environment",
+      "ambienceEventPath": "event:/Environment/Biomes/DesertNoonHeat",
+      "weatherEventPath": "event:/Environment/Weather/AridDustGust",
+      "surfaceTireEventPath": "event:/Environment/Surface/SandDirtScrape",
+      "reverbSnapshotPath": "snapshot:/Environment/CanyonSlapEcho"
+    },
+    {
+      "biomeId": "neon_downtown_viaduct",
+      "fmodBank": "Environment",
+      "ambienceEventPath": "event:/Environment/Biomes/NeonDowntownViaduct",
+      "weatherEventPath": "event:/Environment/Weather/CityHumNight",
+      "surfaceTireEventPath": "event:/Environment/Surface/WetViaductHiss",
+      "reverbSnapshotPath": "snapshot:/Environment/UrbanCanyon"
+    }
+  ],
+  "signalTrap": [
+    {
+      "key": "turn_signal_tick",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/SignalTrap/TurnSignalTick",
+      "notes": "Crisp cockpit relay tick-tock loop modulated by active left/right blinker."
+    },
+    {
+      "key": "bait_success",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/SignalTrap/BaitSuccess",
+      "notes": "Layered chime + bass punch when a petty blocker bites the blinker trap."
+    },
+    {
+      "key": "horn_blast",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/SignalTrap/HornBlast",
+      "notes": "Regional horn profile (single-tone highway vs dual-tone city vs air horn on trucks)."
+    },
+    {
+      "key": "air_brake",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/SignalTrap/AirBrakeRelease",
+      "notes": "Pneumatic PSSHH release for heavy trucks, buses, and TITAN-18 rigs."
+    },
+    {
+      "key": "wet_spray",
+      "fmodBank": "Environment",
+      "eventPath": "event:/Environment/Surface/WetTireSpray",
+      "notes": "Continuous puddle rooster-tail hiss scaled by vehicle speed & puddleStrength."
+    },
+    {
+      "key": "tunnel_reverb",
+      "fmodBank": "Environment",
+      "eventPath": "snapshot:/Environment/TunnelReverb",
+      "notes": "FMOD snapshot raising exhaust slap-back, band-limited resonance, and wet reflections inside tunnels."
+    },
+    {
+      "key": "clean_merge",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/SignalTrap/CleanMerge",
+      "notes": "Subtle rising synth confirm when completing a signaled lane merge cleanly."
+    },
+    {
+      "key": "exit_ramp_lock",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/SignalTrap/ExitRampLock",
+      "notes": "GPS target chime as the destination exit ramp enters commit range."
+    },
+    {
+      "key": "collision_ram",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Impact/SideRamHeavy",
+      "notes": "Velocity- and massKg-scaled crunch impact for rival/interceptor takedowns."
+    },
+    {
+      "key": "guardrail_scrape",
+      "fmodBank": "Vehicles",
+      "eventPath": "event:/Vehicles/Impact/GuardrailScrapeLoop",
+      "notes": "Metallic spark scrape loop while dragging barriers or concrete dividers."
+    }
+  ],
+  "pursuit": [
+    {
+      "key": "siren_approaching",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/SirenApproaching"
+    },
+    {
+      "key": "interceptor_loop",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/InterceptorLoop"
+    },
+    {
+      "key": "dispatch_chatter",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/DispatchChatter"
+    },
+    {
+      "key": "heat_escalate",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/HeatEscalate"
+    },
+    {
+      "key": "busted_sting",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/BustedSting"
+    },
+    {
+      "key": "evaded_sting",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/EvadedSting"
+    },
+    {
+      "key": "spike_strip_warning",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/SpikeStripWarning"
+    },
+    {
+      "key": "chopper_rotor",
+      "fmodBank": "Pursuit",
+      "eventPath": "event:/Pursuit/ChopperRotorLoop"
+    }
+  ],
+  "ui": [
+    {
+      "key": "button_click",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/ButtonClick"
+    },
+    {
+      "key": "button_back",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/ButtonBack"
+    },
+    {
+      "key": "garage_select",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/GarageSelect"
+    },
+    {
+      "key": "purchase_success",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/PurchaseSuccess"
+    },
+    {
+      "key": "upgrade_install",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/UpgradeInstall"
+    },
+    {
+      "key": "countdown_beep",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/RaceCountdownBeep"
+    },
+    {
+      "key": "race_go",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/RaceGo"
+    },
+    {
+      "key": "finish_podium",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/FinishPodium"
+    },
+    {
+      "key": "finish_fail",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/FinishFail"
+    },
+    {
+      "key": "reward_claim",
+      "fmodBank": "UI",
+      "eventPath": "event:/UI/RewardClaim"
+    }
+  ]
+}

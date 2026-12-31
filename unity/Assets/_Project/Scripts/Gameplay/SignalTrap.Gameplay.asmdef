@@ -1,0 +1,17 @@
+{
+    "name": "SignalTrap.Gameplay",
+    "rootNamespace": "SignalTrap.Gameplay",
+    "references": [
+        "SignalTrap.Core",
+        "SignalTrap.Audio"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

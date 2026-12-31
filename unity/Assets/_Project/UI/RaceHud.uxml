@@ -1,0 +1,143 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="RaceHud.uss" />
+
+    <ui:VisualElement name="race-hud-root" class="hud-root" picking-mode="Ignore">
+        <!-- Top Telemetry Bar: Exit Banner, Heat/Bust, Camera & Calm Toggles -->
+        <ui:VisualElement name="top-bar" class="hud-top-bar" picking-mode="Ignore">
+            <!-- Left: Compact Heat / Bust Status & Blinker Indicator -->
+            <ui:VisualElement name="heat-panel" class="carbon-slab heat-panel" picking-mode="Ignore">
+                <ui:VisualElement class="heat-header-row" picking-mode="Ignore">
+                    <ui:Label name="heat-label" text="HEAT 0" class="micro-label heat-label" />
+                    <ui:Label name="bust-state-label" text="CLEAR" class="micro-label bust-state" />
+                </ui:VisualElement>
+                <ui:VisualElement name="heat-pips-row" class="heat-pips-row" picking-mode="Ignore">
+                    <ui:VisualElement name="heat-pip-1" class="heat-pip" />
+                    <ui:VisualElement name="heat-pip-2" class="heat-pip" />
+                    <ui:VisualElement name="heat-pip-3" class="heat-pip" />
+                </ui:VisualElement>
+                <ui:VisualElement name="bust-bar-track" class="bar-track bust-track" picking-mode="Ignore">
+                    <ui:VisualElement name="bust-bar-fill" class="bar-fill bust-fill" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Center: Exit Objective Signpost -->
+            <ui:VisualElement name="exit-banner" class="carbon-slab exit-banner hidden" picking-mode="Ignore">
+                <ui:Label name="exit-arrow-left" text="◀" class="exit-arrow hidden" />
+                <ui:VisualElement class="exit-copy" picking-mode="Ignore">
+                    <ui:Label name="exit-title-label" text="EXIT 47 • MIDTOWN RAMP" class="exit-title" />
+                    <ui:VisualElement class="exit-meta-row" picking-mode="Ignore">
+                        <ui:Label name="exit-distance-label" text="420 M" class="exit-distance" />
+                        <ui:Label name="exit-side-label" text="KEEP RIGHT" class="micro-label exit-side" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Label name="exit-arrow-right" text="▶" class="exit-arrow hidden" />
+            </ui:VisualElement>
+
+            <!-- Right: Corner Camera Toggle & Calm Indicator -->
+            <ui:VisualElement name="corner-actions" class="corner-actions" picking-mode="Ignore">
+                <ui:Button name="btn-calm-toggle" text="CALM" class="touch-chip calm-chip" />
+                <ui:Button name="btn-cam-toggle" text="LIVE CAM" class="touch-chip cam-chip" />
+                <ui:Button name="btn-pause" text="II" class="touch-chip pause-chip" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Center Floating Feedback: Merge Stamp & Live Reaction PIP Slot -->
+        <ui:VisualElement name="mid-overlay" class="hud-mid-overlay" picking-mode="Ignore">
+            <ui:VisualElement name="exit-stamp" class="carbon-slab exit-stamp hidden" picking-mode="Ignore">
+                <ui:Label name="exit-stamp-title" text="CLEAN MERGE" class="stamp-title" />
+                <ui:Label name="exit-stamp-sub" text="MIDTOWN RAMP • +$250" class="stamp-sub" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="reaction-pip-slot" class="carbon-slab reaction-pip hidden" picking-mode="Ignore">
+                <ui:VisualElement name="pip-accent-bar" class="pip-accent-bar" />
+                <ui:VisualElement class="pip-content" picking-mode="Ignore">
+                    <ui:VisualElement class="pip-header" picking-mode="Ignore">
+                        <ui:VisualElement name="pip-car-swatch" class="pip-car-swatch" />
+                        <ui:Label name="pip-badge-label" text="PETTY BLOCKER" class="micro-label pip-badge" />
+                    </ui:VisualElement>
+                    <ui:Label name="pip-driver-line" text="OH NO YOU DON'T!" class="pip-line" />
+                    <ui:VisualElement class="bar-track pip-timer-track" picking-mode="Ignore">
+                        <ui:VisualElement name="pip-timer-fill" class="bar-fill pip-timer-fill" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Optional Live-View Dashcam Timestamp (hidden in calm/arcade modes) -->
+        <ui:VisualElement name="dashcam-stamp" class="dashcam-stamp hidden" picking-mode="Ignore">
+            <ui:Label name="dashcam-rec-dot" text="● REC" class="rec-dot" />
+            <ui:Label name="dashcam-meta-label" text="1080P60 • 19.0760 N 72.8777 E" class="dashcam-meta" />
+        </ui:VisualElement>
+
+        <!-- Bottom Diegetic-First Dock: Signal Controls, Speed/Gear Cluster, Nitro/Health -->
+        <ui:VisualElement name="bottom-bar" class="hud-bottom-bar" picking-mode="Ignore">
+            <!-- Left Signal / Lane-Bait Touch Controls -->
+            <ui:VisualElement name="signal-controls" class="signal-controls" picking-mode="Ignore">
+                <ui:Button name="btn-signal-left" text="◀ L" class="touch-blinker" />
+                <ui:Button name="btn-signal-right" text="R ▶" class="touch-blinker" />
+            </ui:VisualElement>
+
+            <!-- Center-Right Compact Speedometer + Subtle Strips -->
+            <ui:VisualElement name="speed-cluster" class="carbon-slab speed-cluster" picking-mode="Ignore">
+                <ui:VisualElement class="strips-column" picking-mode="Ignore">
+                    <ui:VisualElement class="strip-row" picking-mode="Ignore">
+                        <ui:Label text="N2O" class="micro-label strip-tag" />
+                        <ui:VisualElement class="bar-track thin-track" picking-mode="Ignore">
+                            <ui:VisualElement name="nitro-bar-fill" class="bar-fill nitro-fill" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="strip-row" picking-mode="Ignore">
+                        <ui:Label text="INT" class="micro-label strip-tag" />
+                        <ui:VisualElement class="bar-track thin-track" picking-mode="Ignore">
+                            <ui:VisualElement name="health-bar-fill" class="bar-fill health-fill" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="speed-readout" picking-mode="Ignore">
+                    <ui:VisualElement class="blinker-mini-row" picking-mode="Ignore">
+                        <ui:Label name="hud-blink-left" text="◀" class="mini-blinker" />
+                        <ui:Label name="gear-label" text="4" class="gear-pill" />
+                        <ui:Label name="hud-blink-right" text="▶" class="mini-blinker" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="speed-digits-row" picking-mode="Ignore">
+                        <ui:Label name="speed-value-label" text="142" class="speed-digits" />
+                        <ui:Label name="speed-unit-label" text="KM/H" class="speed-unit" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Right Nitro Trigger (touch-safe >= 48px) -->
+            <ui:VisualElement name="action-controls" class="action-controls" picking-mode="Ignore">
+                <ui:Button name="btn-nitro" text="NOS" class="touch-nitro" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Compact Post-Race Overlay (hidden during active race) -->
+        <ui:VisualElement name="race-summary-overlay" class="summary-backdrop hidden">
+            <ui:VisualElement class="carbon-slab summary-card">
+                <ui:Label name="summary-badge" text="RUN COMPLETE" class="micro-label summary-badge" />
+                <ui:Label name="summary-title" text="MUMBAI EXPRESSWAY" class="summary-title" />
+                <ui:VisualElement class="summary-stats-grid">
+                    <ui:VisualElement class="summary-stat">
+                        <ui:Label text="CASH" class="micro-label" />
+                        <ui:Label name="summary-cash" text="+$2,450" class="summary-stat-value volt-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="summary-stat">
+                        <ui:Label text="BAITED" class="micro-label" />
+                        <ui:Label name="summary-baited" text="6" class="summary-stat-value" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="summary-stat">
+                        <ui:Label text="EXITS" class="micro-label" />
+                        <ui:Label name="summary-exits" text="3 / 3" class="summary-stat-value" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="summary-actions">
+                    <ui:Button name="btn-share-karma" text="SHARE CARD" class="touch-btn secondary-btn" />
+                    <ui:Button name="btn-race-again" text="RACE AGAIN" class="touch-btn primary-volt-btn" />
+                </ui:VisualElement>
+                <ui:Button name="btn-return-menu" text="MAIN MENU" class="touch-btn ghost-btn" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

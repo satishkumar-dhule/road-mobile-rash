@@ -1,0 +1,74 @@
+{
+  "items": [
+    {
+      "id": 0,
+      "callsign": "GHOST-03",
+      "codename": "AEGIS LVL-3",
+      "perkSummary": "+20 ARMOR • HEAVY IMPACT",
+      "price": 0,
+      "suitColorHex": "#3E4A3D",
+      "accentColorHex": "#FFB74D",
+      "armorBonus": 20,
+      "speedBonusMph": 0.0,
+      "evasionMult": 1.0,
+      "cashMult": 1.0,
+      "impactMult": 1.0
+    },
+    {
+      "id": 1,
+      "callsign": "VIPER-X",
+      "codename": "NIGHT OPS NVG",
+      "perkSummary": "+10 MPH TOP SPEED",
+      "price": 950,
+      "suitColorHex": "#1F3B47",
+      "accentColorHex": "#4BE3FF",
+      "armorBonus": 0,
+      "speedBonusMph": 10.0,
+      "evasionMult": 1.0,
+      "cashMult": 1.0,
+      "impactMult": 1.0
+    },
+    {
+      "id": 2,
+      "callsign": "BLAZE",
+      "codename": "LONE WOLF",
+      "perkSummary": "+25% RAM/IMPACT DAMAGE",
+      "price": 1500,
+      "suitColorHex": "#7D4E32",
+      "accentColorHex": "#FF6D3B",
+      "armorBonus": 0,
+      "speedBonusMph": 0.0,
+      "evasionMult": 1.0,
+      "cashMult": 1.0,
+      "impactMult": 1.25
+    },
+    {
+      "id": 3,
+      "callsign": "PHANTOM",
+      "codename": "GHILLIE SCOUT",
+      "perkSummary": "+35% COP EVASION",
+      "price": 2100,
+      "suitColorHex": "#2D4B2B",
+      "accentColorHex": "#62F5A8",
+      "armorBonus": 0,
+      "speedBonusMph": 0.0,
+      "evasionMult": 1.35,
+      "cashMult": 1.0,
+      "impactMult": 1.0
+    },
+    {
+      "id": 4,
+      "callsign": "VALKYRIE",
+      "codename": "APEX MARSHAL",
+      "perkSummary": "+20% CASH • +12 ARMOR • +5 MPH",
+      "price": 3200,
+      "suitColorHex": "#881D2B",
+      "accentColorHex": "#FFCF6E",
+      "armorBonus": 12,
+      "speedBonusMph": 5.0,
+      "evasionMult": 1.0,
+      "cashMult": 1.2,
+      "impactMult": 1.0
+    }
+  ]
+}
