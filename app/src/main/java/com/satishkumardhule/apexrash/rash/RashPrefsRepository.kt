@@ -231,4 +231,36 @@ internal class RashPrefsRepository(private val prefs: SharedPreferences) {
     fun saveString(key: String, value: String) {
         prefs.edit().putString(key, value).apply()
     }
+
+    // ── Growth, FTUE, Review Velocity & Daily Seeded Circuit persistence (all async apply()) ──
+    fun isFtueCompleted(): Boolean = prefs.getBoolean("ftue_completed", false)
+    fun markFtueCompleted() = prefs.edit().putBoolean("ftue_completed", true).apply()
+
+    fun getLastReviewPromptMs(): Long = prefs.getLong("review_last_prompt_ms", 0L)
+    fun saveLastReviewPromptMs(epochMs: Long) = prefs.edit().putLong("review_last_prompt_ms", epochMs).apply()
+
+    fun getCleanWinsOrEvasions(): Int = prefs.getInt("clean_wins_or_evasions", 0).coerceAtLeast(0)
+    fun incrementCleanWinsOrEvasions(): Int {
+        val next = getCleanWinsOrEvasions() + 1
+        prefs.edit().putInt("clean_wins_or_evasions", next).apply()
+        return next
+    }
+
+    fun getGarageUpgradeCount(): Int = prefs.getInt("garage_upgrade_count", 0).coerceAtLeast(0)
+    fun incrementGarageUpgradeCount(): Int {
+        val next = getGarageUpgradeCount() + 1
+        prefs.edit().putInt("garage_upgrade_count", next).apply()
+        return next
+    }
+
+    fun getDailyChallengeEpochDay(): Long = prefs.getLong("daily_challenge_epoch", -1L)
+    fun getDailyChallengeBestScore(): Int = prefs.getInt("daily_challenge_best_score", 0).coerceAtLeast(0)
+    fun saveDailyChallengeResult(epochDay: Long, score: Int) {
+        val savedDay = getDailyChallengeEpochDay()
+        val best = if (savedDay == epochDay) maxOf(getDailyChallengeBestScore(), score) else score
+        prefs.edit()
+            .putLong("daily_challenge_epoch", epochDay)
+            .putInt("daily_challenge_best_score", best)
+            .apply()
+    }
 }

@@ -299,20 +299,36 @@ object VehicleSeparation {
                     bZ[i] -= pushSignZ * overlapZ * wI
                     bZ[j] += pushSignZ * overlapZ * wJ
 
-                    // Match speeds gently so the trailing car doesn't immediately re-penetrate next frame
-                    if (pushSignZ > 0f) {
-                        // j is ahead of i
-                        if (bSpeed[i] > bSpeed[j] && bKind[i] != KIND_PLAYER) {
-                            bSpeed[i] = bSpeed[j]
-                        } else if (bSpeed[j] < bSpeed[i] && bKind[i] == KIND_PLAYER && bSpeed[j] >= 0f) {
-                            bSpeed[j] = bSpeed[i]
+                    // Match speeds gently only when traveling in the same direction so oncoming cars never reverse direction
+                    val sI = bSpeed[i]
+                    val sJ = bSpeed[j]
+                    if (sI >= 0f && sJ >= 0f) {
+                        if (pushSignZ > 0f) {
+                            // j is ahead of i (+Z)
+                            if (sI > sJ && bKind[i] != KIND_PLAYER) {
+                                bSpeed[i] = sJ
+                            } else if (sJ < sI && bKind[i] == KIND_PLAYER) {
+                                bSpeed[j] = sI
+                            }
+                        } else {
+                            // i is ahead of j (+Z)
+                            if (sJ > sI && bKind[j] != KIND_PLAYER) {
+                                bSpeed[j] = sI
+                            } else if (sI < sJ && bKind[j] == KIND_PLAYER) {
+                                bSpeed[i] = sJ
+                            }
                         }
-                    } else {
-                        // i is ahead of j
-                        if (bSpeed[j] > bSpeed[i] && bKind[j] != KIND_PLAYER) {
-                            bSpeed[j] = bSpeed[i]
-                        } else if (bSpeed[i] < bSpeed[j] && bKind[j] == KIND_PLAYER && bSpeed[i] >= 0f) {
-                            bSpeed[i] = bSpeed[j]
+                    } else if (sI < 0f && sJ < 0f) {
+                        if (pushSignZ > 0f) {
+                            // j is trailing i in oncoming (-Z) travel
+                            if (sJ < sI && bKind[j] != KIND_PLAYER) {
+                                bSpeed[j] = sI
+                            }
+                        } else {
+                            // i is trailing j in oncoming (-Z) travel
+                            if (sI < sJ && bKind[i] != KIND_PLAYER) {
+                                bSpeed[i] = sJ
+                            }
                         }
                     }
 

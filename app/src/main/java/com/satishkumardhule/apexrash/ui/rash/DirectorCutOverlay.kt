@@ -50,9 +50,18 @@ import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.satishkumardhule.apexrash.rash.ReplayClipExportData
+import com.satishkumardhule.apexrash.rash.ViralReplayExporter
+import kotlinx.coroutines.launch
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +86,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.satishkumardhule.apexrash.BuildConfig
 import com.satishkumardhule.apexrash.rash.DirectorCutHudSnapshot
 import com.satishkumardhule.apexrash.rash.RashCatalog
 import com.satishkumardhule.apexrash.rash.RashOverlay
@@ -118,11 +128,16 @@ fun DirectorCutEndOverlay(
     onOpenTracks: () -> Unit,
     onOpenProfile: () -> Unit,
     onGoHome: () -> Unit,
-    onRequestDoubleReward: () -> Unit
+    onRequestDoubleReward: () -> Unit,
+    exportClipProvider: () -> ReplayClipExportData = { ReplayClipExportData(emptyList(), null, "HIGHWAY CIRCUIT", 0f) },
+    onReplayShared: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     var replayHud by remember { mutableStateOf(replaySnapshotProvider()) }
     var showStatsDrawer by remember { mutableStateOf(false) }
+    var isExportingClip by remember { mutableStateOf(false) }
 
     // Poll lightweight replay telemetry at ~16 Hz for crisp progress bar & angle label
     LaunchedEffect(overlay) {
@@ -508,9 +523,55 @@ fun DirectorCutEndOverlay(
                 tag = "director_cut_stats_btn"
             )
 
+            // 1-Tap 9:16 Viral MP4 Share CTA (Shorts / Reels / WhatsApp Status)
+            DockGhostButton(
+                label = if (isExportingClip) "RENDERING…" else "SHARE CLIP",
+                icon = Icons.Rounded.Share,
+                accent = RashCyan,
+                borderColor = RashCyan.copy(alpha = 0.85f),
+                onClick = {
+                    if (isExportingClip) return@DockGhostButton
+                    isExportingClip = true
+                    val clip = exportClipProvider()
+                    scope.launch {
+                        when (val res = ViralReplayExporter.exportVerticalMp4(context, clip)) {
+                            is ViralReplayExporter.ExportResult.Success -> {
+                                try {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        res.mp4File
+                                    )
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "video/mp4"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        putExtra(Intent.EXTRA_TEXT, "Check out my Road Slam Signal Trap clip! #RoadSlam")
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(
+                                        Intent.createChooser(sendIntent, "Share Road Slam Replay")
+                                    )
+                                    onReplayShared()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Unable to open share sheet.", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            is ViralReplayExporter.ExportResult.Unavailable -> {
+                                Toast.makeText(context, res.reason, Toast.LENGTH_SHORT).show()
+                            }
+                            is ViralReplayExporter.ExportResult.Failed -> {
+                                Toast.makeText(context, res.reason, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        isExportingClip = false
+                    }
+                },
+                tag = "director_cut_share_clip_btn"
+            )
+
             if (finishOv != null) {
                 val nextIdx = (finishOv.trackIndex + 1).coerceAtMost(RashCatalog.tracks.lastIndex)
-                if (finishOv.adDoubleAvailable && !finishOv.isCashDoubled && !state.monetization.entitlements.hasDoubleCash) {
+                if (BuildConfig.ENABLE_LIVE_MONETIZATION && finishOv.adDoubleAvailable && !finishOv.isCashDoubled && !state.monetization.entitlements.hasDoubleCash) {
                     DockGhostButton(
                         label = "2× AD",
                         icon = Icons.Rounded.PlayArrow,

@@ -12,6 +12,20 @@ enum class DirectorCutAngle(val label: String) {
     CLIMAX_ORBIT("FINAL ORBIT")
 }
 
+/**
+ * High-drama highlight metadata burned into 9:16 viral replay exports.
+ */
+@Immutable
+data class ReplayHighlight(
+    val eventType: String,
+    val badgeTitle: String,
+    val payoutText: String,
+    val rivalQuote: String,
+    val accentArgb: Long,
+    val priority: Int,
+    val frameCountAtTrigger: Int = 0
+)
+
 @Immutable
 data class DirectorCutHudSnapshot(
     val active: Boolean = false,
@@ -19,13 +33,21 @@ data class DirectorCutHudSnapshot(
     val angle: DirectorCutAngle = DirectorCutAngle.LOW_HERO,
     val paused: Boolean = false,
     val manualAngle: Boolean = false,
-    val durationSec: Float = 0f
+    val durationSec: Float = 0f,
+    val highlight: ReplayHighlight? = null
+)
+
+data class ReplayClipExportData(
+    val frames: List<RashUiState>,
+    val highlight: ReplayHighlight?,
+    val trackName: String,
+    val durationSec: Float
 )
 
 /**
- * Zero-allocation rolling ring buffer capturing the last ~5 seconds of immutable
- * [RashUiState] snapshots during active racing, then replaying them in slow-motion
- * with automatic speed ramping and multi-angle Director's Cut camera switches.
+ * Rolling ring buffer capturing the last ~10 seconds of immutable [RashUiState] snapshots
+ * during active racing, automatically tagging high-drama Signal Trap / pursuit moments
+ * for post-race Director's Cut slow-motion playback and 9:16 MP4 viral sharing.
  */
 class DirectorCutReplay {
     private val lock = Any()
@@ -38,6 +60,8 @@ class DirectorCutReplay {
     private var clip: Array<RashUiState?> = emptyArray()
     private var clipLen = 0
     private var clipDurationSec = 0f
+    private var bestRingHighlight: ReplayHighlight? = null
+    private var frozenHighlight: ReplayHighlight? = null
 
     @Volatile var isActive: Boolean = false
         private set
@@ -63,6 +87,8 @@ class DirectorCutReplay {
             clip = emptyArray()
             clipLen = 0
             clipDurationSec = 0f
+            bestRingHighlight = null
+            frozenHighlight = null
             isActive = false
             isPaused = false
             currentProgress = 0f
@@ -91,6 +117,34 @@ class DirectorCutReplay {
     }
 
     /**
+     * Tags a high-drama event (AGGRESSIVE_CUT, BAITED_ESCAPE, POLICE_TAKEDOWN, CREST_WRECK)
+     * so the 9:16 replay exporter burns in the peak quote bubble and payout badge.
+     */
+    fun markHighlight(
+        eventType: String,
+        badgeTitle: String,
+        payoutText: String,
+        rivalQuote: String,
+        accentArgb: Long,
+        priority: Int
+    ) {
+        synchronized(lock) {
+            val cur = bestRingHighlight
+            if (cur == null || priority >= cur.priority) {
+                bestRingHighlight = ReplayHighlight(
+                    eventType = eventType,
+                    badgeTitle = badgeTitle,
+                    payoutText = payoutText,
+                    rivalQuote = rivalQuote,
+                    accentArgb = accentArgb,
+                    priority = priority,
+                    frameCountAtTrigger = filledCount
+                )
+            }
+        }
+    }
+
+    /**
      * Freezes the rolling ring buffer into a playable Director's Cut clip and starts looping playback.
      */
     fun start(finalState: RashUiState) {
@@ -104,13 +158,23 @@ class DirectorCutReplay {
                 for (i in 0 until filledCount) {
                     arr[i] = ring[(startIdx + i) % MAX_FRAMES]
                 }
-                // Guarantee the final hero moment is the last frame
                 arr[count - 1] = finalState
             }
             clip = arr
             clipLen = count
-            // Approximate nominal duration at ~30 Hz capture
-            clipDurationSec = (count / 30f).coerceIn(1.2f, 5.2f)
+            frozenHighlight = bestRingHighlight ?: finalState.signalTrap.reactionPip?.let { pip ->
+                ReplayHighlight(
+                    eventType = if (pip.isBaited) "BAITED_ESCAPE" else "SIGNAL_TRAP",
+                    badgeTitle = if (pip.isBaited) "BAITED!" else "BLOCKER BAITED",
+                    payoutText = if (pip.isBaited) "+$175" else "+$375",
+                    rivalQuote = pip.driverLine,
+                    accentArgb = 0xFF22D3EE,
+                    priority = 2,
+                    frameCountAtTrigger = count
+                )
+            }
+            // Approximate nominal duration at ~30 Hz capture (up to ~10 seconds)
+            clipDurationSec = (count / 30f).coerceIn(1.2f, 10.0f)
             currentProgress = 0f
             holdTimerSec = 0f
             isPaused = false
@@ -167,14 +231,39 @@ class DirectorCutReplay {
     }
 
     fun hudSnapshot(): DirectorCutHudSnapshot {
-        return DirectorCutHudSnapshot(
-            active = isActive,
-            progress = currentProgress,
-            angle = currentAngle,
-            paused = isPaused,
-            manualAngle = isManualAngle,
-            durationSec = clipDurationSec
-        )
+        synchronized(lock) {
+            return DirectorCutHudSnapshot(
+                active = isActive,
+                progress = currentProgress,
+                angle = currentAngle,
+                paused = isPaused,
+                manualAngle = isManualAngle,
+                durationSec = clipDurationSec,
+                highlight = frozenHighlight ?: bestRingHighlight
+            )
+        }
+    }
+
+    /**
+     * Returns an immutable export bundle of the frozen clip (or current ring buffer if queried live).
+     */
+    fun snapshotClipForExport(fallbackTrackName: String = "HIGHWAY CIRCUIT"): ReplayClipExportData {
+        synchronized(lock) {
+            val source = if (clipLen > 0) {
+                clip.take(clipLen).filterNotNull()
+            } else {
+                val startIdx = (writeIdx - filledCount + MAX_FRAMES) % MAX_FRAMES
+                List(filledCount) { i -> ring[(startIdx + i) % MAX_FRAMES] }.filterNotNull()
+            }
+            val trackIdx = source.lastOrNull()?.selectedTrackIndex ?: 0
+            val trackName = RashCatalog.tracks.getOrNull(trackIdx)?.name ?: fallbackTrackName
+            return ReplayClipExportData(
+                frames = source,
+                highlight = frozenHighlight ?: bestRingHighlight,
+                trackName = trackName,
+                durationSec = clipDurationSec.coerceAtLeast((source.size / 30f).coerceIn(1.2f, 10.0f))
+            )
+        }
     }
 
     /**
@@ -228,7 +317,7 @@ class DirectorCutReplay {
     }
 
     companion object {
-        private const val MAX_FRAMES = 150
+        const val MAX_FRAMES = 300 // ~10 seconds @ 30 Hz capture
         private const val LOOP_HOLD_SEC = 0.80f
     }
 }

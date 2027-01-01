@@ -132,8 +132,14 @@ fun RashHomeScreen(
     onOpenSettings: () -> Unit,
     onOpenControls: () -> Unit = {},
     onToggleMusic: () -> Unit = {},
-    onSelectDifficulty: (RashDifficulty) -> Unit = {}
+    onSelectDifficulty: (RashDifficulty) -> Unit = {},
+    onLaunchDaily: (Int) -> Unit = {}
 ) {
+    val dailyChallenge = remember {
+        com.satishkumardhule.apexrash.rash.DailyChallengeEngine.buildForDay(
+            com.satishkumardhule.apexrash.rash.DailyChallengeEngine.currentEpochDay()
+        )
+    }
     val fmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
     val track = remember(state.selectedTrackIndex) {
         RashCatalog.tracks.getOrElse(state.selectedTrackIndex) { RashCatalog.tracks.first() }
@@ -456,6 +462,14 @@ fun RashHomeScreen(
                                 compact = isVeryShort,
                                 fillWidth = false
                             )
+
+                            HomeDailyLoopPill(
+                                challenge = dailyChallenge,
+                                claimBadgeCount = claimBadgeCount,
+                                streakDays = state.monetization.dailyStreakDay,
+                                onLaunchDaily = { onLaunchDaily(dailyChallenge.trackIndex) },
+                                onOpenStore = onOpenStore
+                            )
                         }
 
                         // Right Launch Deck
@@ -517,6 +531,14 @@ fun RashHomeScreen(
                             compact = isShort,
                             fillWidth = true
                         )
+
+                        HomeDailyLoopPill(
+                            challenge = dailyChallenge,
+                            claimBadgeCount = claimBadgeCount,
+                            streakDays = state.monetization.dailyStreakDay,
+                            onLaunchDaily = { onLaunchDaily(dailyChallenge.trackIndex) },
+                            onOpenStore = onOpenStore
+                        )
                     }
 
                     Column(
@@ -552,6 +574,103 @@ fun RashHomeScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeDailyLoopPill(
+    challenge: com.satishkumardhule.apexrash.rash.DailyCircuitChallenge,
+    claimBadgeCount: Int,
+    streakDays: Int,
+    onLaunchDaily: () -> Unit,
+    onOpenStore: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            onClick = onLaunchDaily,
+            shape = HomeChipShape,
+            color = RashSurfaceGlass,
+            border = BorderStroke(1.dp, RashCyan.copy(alpha = 0.72f)),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("home_daily_circuit_chip")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Flag,
+                    contentDescription = "Launch daily seeded circuit",
+                    tint = RashCyan,
+                    modifier = Modifier.size(14.dp)
+                )
+                Column {
+                    Text(
+                        text = "DAILY • ${challenge.biomeBadge}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = BodyFontFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = RashCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = challenge.trackName.uppercase(Locale.US),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Surface(
+            onClick = onOpenStore,
+            shape = HomeChipShape,
+            color = RashSurfaceGlass,
+            border = BorderStroke(1.dp, if (claimBadgeCount > 0) RashGold else RashBorder),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("home_streak_chip")
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "DAY ${streakDays.coerceIn(1, 7)}/7",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = BodyFontFamily,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (claimBadgeCount > 0) RashGold else TextSecondary,
+                    maxLines = 1
+                )
+                Text(
+                    text = if (claimBadgeCount > 0) "$claimBadgeCount CLAIM" else "PASS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = DisplayFontFamily,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (claimBadgeCount > 0) RashGold else TextPrimary,
+                    maxLines = 1
+                )
             }
         }
     }

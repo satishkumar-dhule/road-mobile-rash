@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.satishkumardhule.apexrash.BuildConfig
 import com.satishkumardhule.apexrash.R
 import com.satishkumardhule.apexrash.monetization.AdPlacement
 import com.satishkumardhule.apexrash.monetization.Entitlements
@@ -202,31 +203,46 @@ fun RashStoreScreen(
                     }
                 }
 
-                // ── Segmented Tabs ──
+                // ── Segmented Tabs (hide unconfigured real-money checkout until live billing is enabled) ──
                 val dailyLabel = if (mon.claimableDailyReward || mon.claimableMissionsCount > 0) "DAILY •" else "DAILY"
                 val passLabel = if (mon.claimablePassCount > 0) "PASS •" else "PASS"
-                CompactSegmentedTabs(
-                    tabs = listOf("FEATURED", "CASH", passLabel, dailyLabel),
-                    selectedIndex = selectedTab,
-                    onSelect = { idx ->
-                        if (idx != selectedTab) {
-                            onTabClick()
-                            selectedTab = idx
-                        }
-                    },
-                    accentColor = when (selectedTab) {
-                        0 -> RashGold
-                        1 -> RashGreen
-                        2 -> RashMagenta
-                        else -> RashCyan
-                    },
-                    selectedContentColor = RashInk,
-                    icons = listOf(
+                val liveMon = BuildConfig.ENABLE_LIVE_MONETIZATION
+                val tabsList = if (liveMon) listOf("FEATURED", "CASH", passLabel, dailyLabel) else listOf(passLabel, dailyLabel)
+                val tabIcons = if (liveMon) {
+                    listOf(
                         Icons.Rounded.Storefront,
                         Icons.Rounded.AttachMoney,
                         Icons.Rounded.WorkspacePremium,
                         Icons.Rounded.CalendarMonth
-                    ),
+                    )
+                } else {
+                    listOf(
+                        Icons.Rounded.WorkspacePremium,
+                        Icons.Rounded.CalendarMonth
+                    )
+                }
+                val safeSelectedTab = selectedTab.coerceIn(0, tabsList.lastIndex)
+                CompactSegmentedTabs(
+                    tabs = tabsList,
+                    selectedIndex = safeSelectedTab,
+                    onSelect = { idx ->
+                        if (idx != safeSelectedTab) {
+                            onTabClick()
+                            selectedTab = idx
+                        }
+                    },
+                    accentColor = if (liveMon) {
+                        when (safeSelectedTab) {
+                            0 -> RashGold
+                            1 -> RashGreen
+                            2 -> RashMagenta
+                            else -> RashCyan
+                        }
+                    } else {
+                        if (safeSelectedTab == 0) RashMagenta else RashCyan
+                    },
+                    selectedContentColor = RashInk,
+                    icons = tabIcons,
                     tagPrefix = "store_tab"
                 )
 
@@ -254,8 +270,9 @@ fun RashStoreScreen(
                 }
 
                 // ── Zero-Scroll Tab Body ──
+                val resolvedTab = if (liveMon) safeSelectedTab else safeSelectedTab + 2
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    when (selectedTab) {
+                    when (resolvedTab) {
                         0 -> FeaturedTabContent(
                             vipProduct = vipProduct,
                             starterProduct = starterProduct,
@@ -282,8 +299,10 @@ fun RashStoreScreen(
                             onClaimFree = { tier -> onClaimPassTier(tier, false) },
                             onClaimVip = { tier -> onClaimPassTier(tier, true) },
                             onUnlockVip = {
-                                val passSku = MonetizationConfig.productBySku(MonetizationConfig.SKU_SEASON_01_VIP)
-                                if (passSku != null) onPurchaseProduct(passSku)
+                                if (liveMon) {
+                                    val passSku = MonetizationConfig.productBySku(MonetizationConfig.SKU_SEASON_01_VIP)
+                                    if (passSku != null) onPurchaseProduct(passSku)
+                                }
                             }
                         )
                         else -> DailyOpsTabContent(

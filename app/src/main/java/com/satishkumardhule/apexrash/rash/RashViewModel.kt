@@ -1177,6 +1177,16 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     emitPopup(headline, "+$${cashDelta + bypassBonus} • -3.5s", quality.accent)
                     pushBanner(headline, "+$${cashDelta + bypassBonus} • ${ex.exitName}", quality.accent, 2.0f)
+                    if (quality == MergeQuality.AGGRESSIVE_CUT) {
+                        directorCut.markHighlight(
+                            eventType = "AGGRESSIVE_CUT",
+                            badgeTitle = "AGGRESSIVE CUT",
+                            payoutText = "+$$cashDelta",
+                            rivalQuote = reactionPip?.driverLine ?: "No way he just made that cut!",
+                            accentArgb = 0xFFF59E0B,
+                            priority = 4
+                        )
+                    }
                 }
                 exitStamp = ExitResultStamp(quality, ex.exitName, cashDelta, 2.0f)
                 signalTrapBus.emit(
@@ -1281,6 +1291,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
                 emitPopup("BAITED!", "+$$baitCash", Color(0xFF22D3EE))
+                directorCut.markHighlight(
+                    eventType = "BAITED_ESCAPE",
+                    badgeTitle = "BAITED!",
+                    payoutText = "+$$baitCash",
+                    rivalQuote = reactionPip?.driverLine ?: "Hey! Get back in your lane!",
+                    accentArgb = 0xFF22D3EE,
+                    priority = 3
+                )
             },
             onCollisionEvent = { ev ->
                 val car = ev.car
@@ -2015,6 +2033,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 sfx.playCollisionImpact(1.0f, isTakedown = true, pan = pan)
                 emitPopup("POLICE TAKEDOWN", "+$${GameConstants.POLICE_TAKEDOWN_BONUS_CASH}", Color(0xFF38BDF8))
                 pushBanner("POLICE TAKEDOWN!", "+$${GameConstants.POLICE_TAKEDOWN_BONUS_CASH}", Color(0xFF38BDF8), 1.45f)
+                directorCut.markHighlight(
+                    eventType = "POLICE_TAKEDOWN",
+                    badgeTitle = "COP WRECKED",
+                    payoutText = "+$${GameConstants.POLICE_TAKEDOWN_BONUS_CASH}",
+                    rivalQuote = "Dispatch, interceptor down!",
+                    accentArgb = 0xFF38BDF8,
+                    priority = 5
+                )
             },
             onPlayerImpact = { cop, selfDmg, pushDir, playerPushOutX ->
                 val pan = ((cop.x - playerX) * 1.4f).coerceIn(-0.9f, 0.9f)

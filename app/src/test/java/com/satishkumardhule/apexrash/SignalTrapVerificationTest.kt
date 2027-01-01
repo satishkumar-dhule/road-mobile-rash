@@ -121,7 +121,7 @@ class SignalTrapVerificationTest {
             config = SignalTrapConfig(),
             onEngaged = {},
             onBaited = {},
-            onCollision = { _, _ -> },
+            onCollisionEvent = {},
             onNearMiss = {}
         )
         assertEquals(activeBefore, pool.activeCount())
@@ -447,7 +447,7 @@ class SignalTrapVerificationTest {
                 config = SignalTrapConfig(),
                 onEngaged = {},
                 onBaited = {},
-                onCollision = { _, _ -> },
+                onCollisionEvent = {},
                 onNearMiss = {}
             )
         }
@@ -498,7 +498,7 @@ class SignalTrapVerificationTest {
         pool.stepAll(
             dt = 0.05f, heatLevel = 1, playerX = 0f, playerZ = 100f,
             playerSpeedMph = 85f, playerNitro = false, playerLateralVel = 0f,
-            onTakedown = {}, onPlayerImpact = { _, _, _ -> }, onEvadedAll = {}
+            onTakedown = {}, onPlayerImpact = { _, _, _, _ -> }, onEvadedAll = {}
         )
         assertEquals(1, pool.currentList().size)
 
@@ -509,7 +509,7 @@ class SignalTrapVerificationTest {
             pool.stepAll(
                 dt = stepDt, heatLevel = 3, playerX = 0f, playerZ = testPlayerZ,
                 playerSpeedMph = 95f, playerNitro = false, playerLateralVel = 0f,
-                onTakedown = {}, onPlayerImpact = { _, _, _ -> }, onEvadedAll = {}
+                onTakedown = {}, onPlayerImpact = { _, _, _, _ -> }, onEvadedAll = {}
             )
         }
         assertEquals(3, pool.currentList().size)
@@ -520,7 +520,7 @@ class SignalTrapVerificationTest {
         pool.stepAll(
             dt = 0.02f, heatLevel = 3, playerX = targetUnit.x, playerZ = targetUnit.z,
             playerSpeedMph = 148f, playerNitro = true, playerLateralVel = 0.9f,
-            onTakedown = { takedowns++ }, onPlayerImpact = { _, _, _ -> }, onEvadedAll = {}
+            onTakedown = { takedowns++ }, onPlayerImpact = { _, _, _, _ -> }, onEvadedAll = {}
         )
         assertTrue("Nitro ramming a police unit must score a takedown", takedowns >= 1)
         assertTrue(
@@ -692,7 +692,7 @@ class SignalTrapVerificationTest {
         pool.stepAll(
             dt = 0.05f, heatLevel = 1, playerX = 0f, playerZ = 200f,
             playerSpeedMph = 85f, playerNitro = false, playerLateralVel = 0f,
-            onTakedown = {}, onPlayerImpact = { _, _, _ -> }, onEvadedAll = {}
+            onTakedown = {}, onPlayerImpact = { _, _, _, _ -> }, onEvadedAll = {}
         )
         val unit = pool.currentList().first()
         val spawnDist = abs(unit.z - 200f)
@@ -706,7 +706,7 @@ class SignalTrapVerificationTest {
         pool.stepAll(
             dt = 0.02f, heatLevel = 1, playerX = unit.x, playerZ = unit.z,
             playerSpeedMph = 85f, playerNitro = false, playerLateralVel = 0f,
-            onTakedown = {}, onPlayerImpact = { _, _, _ -> impactCalls++ }, onEvadedAll = {}
+            onTakedown = {}, onPlayerImpact = { _, _, _, _ -> impactCalls++ }, onEvadedAll = {}
         )
         assertEquals("Impact cooldown must prevent instant graze hit during spawn grace", 0, impactCalls)
 
@@ -715,14 +715,14 @@ class SignalTrapVerificationTest {
         pool.stepAll(
             dt = 0.02f, heatLevel = 1, playerX = unit.x, playerZ = unit.z,
             playerSpeedMph = 148f, playerNitro = true, playerLateralVel = 0.8f,
-            onTakedown = { takedowns++ }, onPlayerImpact = { _, _, _ -> }, onEvadedAll = {}
+            onTakedown = { takedowns++ }, onPlayerImpact = { _, _, _, _ -> }, onEvadedAll = {}
         )
         assertEquals(1, takedowns)
         repeat(15) {
             pool.stepAll(
                 dt = 0.20f, heatLevel = 1, playerX = 0f, playerZ = 300f + it * 8f,
                 playerSpeedMph = 95f, playerNitro = false, playerLateralVel = 0f,
-                onTakedown = {}, onPlayerImpact = { _, _, _ -> }, onEvadedAll = {}
+                onTakedown = {}, onPlayerImpact = { _, _, _, _ -> }, onEvadedAll = {}
             )
         }
         assertTrue(

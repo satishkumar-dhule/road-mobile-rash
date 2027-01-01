@@ -309,6 +309,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var wreckSlowMoBeat = 0f
     private var wreckFlashAlpha = 0f
     private var rngState = 0x9E3779B9.toInt()
+    private val frameMonitor = com.satishkumardhule.apexrash.rash.AdaptiveFrameMonitor()
+    private var autoDowngradedShadowsOff = false
 
     private fun nextRand01(): Float {
         var x = rngState
@@ -549,8 +551,15 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         updateParticles(fxDt, speedMps)
         updateLensShatters(dt)
 
+        // Adaptive P95 frame-time watchdog: gently disable shadow pass on sustained <45 fps devices
+        frameMonitor.recordFrameMs(dt * 1000f)?.let { ev ->
+            if (ev.toTier == com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier.BALANCED) {
+                autoDowngradedShadowsOff = true
+            }
+        }
+
         // 1) SHADOW DEPTH PASS (PCF soft shadows from warm afternoon directional sun; skipped in BATTERY saver mode)
-        val allowShadows = state.graphicsQuality != com.satishkumardhule.apexrash.rash.RashGraphicsQuality.BATTERY
+        val allowShadows = !autoDowngradedShadowsOff && state.graphicsQuality != com.satishkumardhule.apexrash.rash.RashGraphicsQuality.BATTERY
         if (shadowsReady && depthProg != 0 && allowShadows) {
             renderShadowPass(state)
         }
@@ -1049,7 +1058,9 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         if (state.wreckSlowMo) {
             if (!wasPlayerWrecked) {
                 wasPlayerWrecked = true
-                spawnImpactBurst(playerWorldX, 0.75f, 0f, 1f, Color(0xFFE63946))
+                val playerColor = RashCatalog.bikeById(state.playerBikeId).primaryColor
+                val pushSign = if (state.crashSpin >= 0f) 1f else -1f
+                spawnImpactBurst(playerWorldX, 0.75f, 0f, pushSign, playerColor)
             }
         } else {
             wasPlayerWrecked = false
@@ -1191,9 +1202,31 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         }
     }
 
+    private fun resetFxAndDirectorPools() {
+        for (p in puffPool) p.active = false
+        for (d in debrisPool) d.active = false
+        for (l in lensPool) l.active = false
+        puffCursor = 0
+        debrisCursor = 0
+        lensCursor = 0
+        activePuffCount = 0
+        activeDebrisCount = 0
+        activeLensCount = 0
+        wreckCamTimer = 0f
+        wreckSlowMoBeat = 0f
+        wreckFlashAlpha = 0f
+        microShake = 0f
+        prevShakeAmp = 0f
+        damageSmokeCooldown = 0f
+        brakeSmokeCooldown = 0f
+        driftSparkCooldown = 0f
+        wasPlayerWrecked = false
+    }
+
     private fun updateTrafficAnimStates(state: RashUiState, dt: Float) {
         if (prevPlayerZ >= 0f && state.playerZ < prevPlayerZ - 5f) {
             resetCarAnimPool()
+            resetFxAndDirectorPools()
         }
         prevPlayerZ = state.playerZ
 
@@ -1266,7 +1299,6 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 if (!anim.wasWrecked) {
                     anim.wasWrecked = true
                     val pushDir = if (car.x >= state.playerX) 1f else -1f
-                    anim.spinVelX = if (abs(car.vx) > 0.1f) car.vx * 2.8f else pushDir * 5.8f
                     val wx = sampleRoadX(dz) + car.x * GameConstants.ROAD_HALF_WIDTH
                     val wy = sampleRoadY(dz) + 0.8f
                     val wz = -dz
@@ -1571,13 +1603,18 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
 
     private fun triggerWreckDirectorBeat(x: Float, y: Float, z: Float, dir: Float, distToCam: Float, carColor: Color) {
         val proximity = (1f - (distToCam / 44f)).coerceIn(0.32f, 1f)
-        wreckCamDuration = 0.85f + proximity * 0.45f
-        wreckCamTimer = wreckCamDuration
-        wreckCamFocusX = x
-        wreckCamFocusY = y + 0.4f
-        wreckCamFocusZ = z
-        wreckCamSide = if (x >= camX) -1f else 1f
-        wreckSlowMoBeat = (0.16f + proximity * 0.14f).coerceAtMost(0.30f)
+        val candDuration = 0.85f + proximity * 0.45f
+        // Let the closest/most dramatic wreck own the camera beat rather than a distant secondary blast cutting it short
+        if (candDuration >= wreckCamTimer || wreckCamTimer <= 0.12f) {
+            wreckCamDuration = candDuration
+            wreckCamTimer = candDuration
+            wreckCamFocusX = x
+            wreckCamFocusY = y + 0.4f
+            wreckCamFocusZ = z
+            wreckCamSide = if (x >= camX) -1f else 1f
+        }
+        val candSlowMo = (0.16f + proximity * 0.14f).coerceAtMost(0.30f)
+        if (candSlowMo > wreckSlowMoBeat) wreckSlowMoBeat = candSlowMo
         wreckFlashAlpha = (wreckFlashAlpha + 0.48f * proximity).coerceAtMost(0.75f)
         microShake = (microShake + 0.34f * proximity).coerceAtMost(0.62f)
 
@@ -2178,6 +2215,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glUniform3f(uPbrFogColor, biomeFogColor[0], biomeFogColor[1], biomeFogColor[2])
         GLES30.glUniform1f(uPbrFogDensity, biomeFogDensity)
         GLES30.glUniform1f(uPbrUsePackedRough, 0f)
+        GLES30.glUniform1f(uPbrDamage, 0f)
+        GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
         GLES30.glUniform1f(uPbrAlpha, 1f)
         GLES30.glUniform1f(uPbrTime, elapsedSec)
         GLES30.glUniform1f(uPbrWetRoad, if (biomeIsWet) 1f else 0f)
@@ -3827,45 +3866,53 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
             GLES30.glDepthMask(true)
             GLES30.glDisable(GLES30.GL_BLEND)
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
             GLES30.glUseProgram(pbrProg)
             GLES30.glUniformMatrix4fv(uPbrViewProj, 1, false, projMat, 0)
             GLES30.glUniform3f(uPbrCamPos, 0f, 0f, 0f)
+            // Isolate camera-space spares from world-space fog & shadow projection
+            GLES30.glUniform1f(uPbrFogDensity, 0f)
+            GLES30.glUniform1f(uPbrShadowsEnabled, 0f)
             GLES30.glUniform1f(uPbrDamage, 0.58f)
+            GLES30.glUniform3f(uPbrEmissive, 0.09f, 0.055f, 0.025f)
             for (l in lensPool) {
                 if (!l.active || !l.is3dHero) continue
                 val t = (l.age / l.life).coerceIn(0f, 1f)
-                // Keep hero spares big enough to dramatize the screen, then pull off past camera edge cleanly
-                val heroZ = l.z + t * 0.45f
+                // l.z is already smoothly integrated by updateLensShatters(dt)
+                val heroZ = l.z
                 if (heroZ > -0.35f) continue
                 GlMath.identity(modelMat)
                 GlMath.translate(modelMat, l.x, l.y, heroZ)
                 GlMath.rotateX(modelMat, l.rx)
                 GlMath.rotateY(modelMat, l.ry)
                 GlMath.rotateZ(modelMat, l.rz)
-                val s = l.scale * (1f - t * 0.18f) * (if (state.calmMode) 0.65f else 1f)
+                val s = l.scale * (1f - t * 0.16f) * (if (state.calmMode) 0.65f else 1f)
                 GlMath.scale(modelMat, s, s, s)
                 GLES30.glUniformMatrix4fv(uPbrModel, 1, false, modelMat, 0)
                 when (l.partKind) {
                     PART_TIRE -> {
-                        setMaterial(useTint = false, metalness = 0.25f, roughness = 0.58f, clearcoat = 0.20f, ccRough = 0.35f, env = 0.25f, useTex = false)
+                        setMaterial(useTint = false, metalness = 0.25f, roughness = 0.58f, clearcoat = 0.20f, ccRough = 0.35f, env = 0.32f, useTex = false, ambientBoost = 1.25f)
                         spareTire.draw()
                     }
                     PART_HOOD -> {
-                        setMaterial(useTint = true, metalness = 0.42f, roughness = 0.30f, clearcoat = 0.85f, ccRough = 0.18f, env = 0.48f, useTex = false)
+                        setMaterial(useTint = true, metalness = 0.42f, roughness = 0.30f, clearcoat = 0.85f, ccRough = 0.18f, env = 0.55f, useTex = false, ambientBoost = 1.25f)
                         GLES30.glUniform3f(uPbrTint, l.r, l.g, l.b)
                         spareHood.draw()
                     }
                     else -> {
-                        setMaterial(useTint = true, metalness = 0.40f, roughness = 0.32f, clearcoat = 0.80f, ccRough = 0.20f, env = 0.45f, useTex = false)
+                        setMaterial(useTint = true, metalness = 0.40f, roughness = 0.32f, clearcoat = 0.80f, ccRough = 0.20f, env = 0.52f, useTex = false, ambientBoost = 1.25f)
                         GLES30.glUniform3f(uPbrTint, l.r, l.g, l.b)
                         spareDoor.draw()
                     }
                 }
             }
             GLES30.glUniform1f(uPbrDamage, 0f)
+            GLES30.glUniform3f(uPbrEmissive, 0f, 0f, 0f)
+            GLES30.glUniform1f(uPbrFogDensity, biomeFogDensity)
+            GLES30.glEnable(GLES30.GL_CULL_FACE)
         }
 
-        // 2) Windshield Glass Shards, Soot Smears & Warm Shockwave Flash in clip space
+        // 2) Windshield Glass Shards, Soot Smears & Warm Shockwave Flash in aspect-corrected clip space
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(false)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -3874,6 +3921,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
 
         if (activeLensCount > 0) {
+            val invAspect = (height.toFloat() / width.toFloat().coerceAtLeast(1f)).coerceIn(0.45f, 2.2f)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             GLES30.glUniform1f(uSpriteUseTex, 1f)
             for (l in lensPool) {
@@ -3886,6 +3934,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     GLES30.glUniform4f(uSpriteColor, l.r, l.g, l.b, alpha)
                     GlMath.identity(mvpMat)
                     GlMath.translate(mvpMat, l.x, l.y, 0f)
+                    GlMath.scale(mvpMat, invAspect, 1f, 1f)
                     GlMath.rotateZ(mvpMat, l.rz)
                     // Sharp elongated diagonal crystal streak mimicking flying windshield shard!
                     GlMath.scale(mvpMat, l.scale * 1.45f, l.scale * 0.34f, 1f)
@@ -3894,6 +3943,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                     GLES30.glUniform4f(uSpriteColor, l.r, l.g, l.b, alpha)
                     GlMath.identity(mvpMat)
                     GlMath.translate(mvpMat, l.x, l.y, 0f)
+                    GlMath.scale(mvpMat, invAspect, 1f, 1f)
                     GlMath.rotateZ(mvpMat, l.rz)
                     GlMath.scale(mvpMat, l.scale, l.scale * 0.85f, 1f)
                 }

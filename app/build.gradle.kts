@@ -57,6 +57,7 @@ android {
     targetSdk = 36
     versionCode = appVersionCode
     versionName = appVersionName
+    buildConfigField("boolean", "ENABLE_LIVE_MONETIZATION", "false")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

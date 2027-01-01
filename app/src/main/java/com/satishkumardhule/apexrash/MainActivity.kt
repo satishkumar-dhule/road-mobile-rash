@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ApexRashTheme {
                 val vm: RashViewModel = viewModel()
+                val analytics = androidx.compose.runtime.remember { com.satishkumardhule.apexrash.growth.LocalAnalyticsGateway() }
                 val state by vm.state.collectAsStateWithLifecycle()
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner, vm) {
@@ -106,7 +107,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = vm::openSettings,
                                 onOpenControls = vm::openControls,
                                 onToggleMusic = vm::toggleMusic,
-                                onSelectDifficulty = vm::setDifficulty
+                                onSelectDifficulty = vm::setDifficulty,
+                                onLaunchDaily = { idx -> vm.startRace(idx) }
                             )
 
                             RashScreen.TRACKS -> RashTracksScreen(
@@ -225,7 +227,12 @@ class MainActivity : ComponentActivity() {
                         replaySnapshotProvider = vm::replayHudSnapshot,
                         onRestartReplay = vm::restartReplay,
                         onToggleReplayPause = { vm.toggleReplayPause() },
-                        onCycleReplayAngle = { vm.cycleReplayAngle() }
+                        onCycleReplayAngle = { vm.cycleReplayAngle() },
+                        exportClipProvider = { vm.directorCut.snapshotClipForExport() },
+                        onReplayShared = {
+                            val hl = vm.directorCut.hudSnapshot().highlight?.eventType ?: "GENERAL"
+                            analytics.log(com.satishkumardhule.apexrash.growth.FunnelEvent.ReplayShared(hl))
+                        }
                     )
                 }
             }

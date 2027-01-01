@@ -172,7 +172,11 @@ fun RashOverlayHost(
     replaySnapshotProvider: () -> com.satishkumardhule.apexrash.rash.DirectorCutHudSnapshot = { com.satishkumardhule.apexrash.rash.DirectorCutHudSnapshot() },
     onRestartReplay: () -> Unit = {},
     onToggleReplayPause: () -> Unit = {},
-    onCycleReplayAngle: () -> Unit = {}
+    onCycleReplayAngle: () -> Unit = {},
+    exportClipProvider: () -> com.satishkumardhule.apexrash.rash.ReplayClipExportData = {
+        com.satishkumardhule.apexrash.rash.ReplayClipExportData(emptyList(), null, "HIGHWAY CIRCUIT", 0f)
+    },
+    onReplayShared: () -> Unit = {}
 ) {
     val overlay = state.overlay
     if (overlay is RashOverlay.None) return
@@ -193,7 +197,9 @@ fun RashOverlayHost(
                 onOpenTracks = onOpenTracks,
                 onOpenProfile = onOpenProfile,
                 onGoHome = onGoHome,
-                onRequestDoubleReward = onRequestDoubleReward
+                onRequestDoubleReward = onRequestDoubleReward,
+                exportClipProvider = exportClipProvider,
+                onReplayShared = onReplayShared
             )
             val pendingDialog = state.monetization.pendingDialog
             if (pendingDialog != null) {

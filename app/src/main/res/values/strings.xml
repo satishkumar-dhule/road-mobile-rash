@@ -11,7 +11,16 @@
     <string name="cd_tilt_calibrate">Calibrate tilt zero angle</string>
     <string name="rash_action_profile">PROFILE</string>
     <string name="rash_action_shop">SHOP</string>
-    <string name="cd_open_shop">Open Pro Shop and VIP Pass</string>
+    <string name="cd_open_shop">Open Pro Shop and Season Pass</string>
     <string name="cd_restore_purchases">Restore Google Play purchases</string>
     <string name="cd_double_reward_ad">Double race reward with sponsor video</string>
+    <string name="share_clip_label">SHARE CLIP</string>
+    <string name="share_clip_exporting">RENDERING…</string>
+    <string name="share_clip_chooser">Share Road Slam Replay</string>
+    <string name="share_clip_watermark">ROAD SLAM • Outsmart the Traffic</string>
+    <string name="ftue_hint_steer">STEER LEFT OR RIGHT TO WEAVE TRAFFIC</string>
+    <string name="ftue_hint_signal">TAP RIGHT SIGNAL TO BAIT THE BLOCKER</string>
+    <string name="ftue_hint_cut">BRAKE &amp; CUT THE EXIT RAMP FOR +$375!</string>
+    <string name="ftue_hint_escape">HIT NITRO TO SHAKE THE INTERCEPTOR</string>
+    <string name="daily_challenge_label">DAILY CIRCUIT</string>
 </resources>
