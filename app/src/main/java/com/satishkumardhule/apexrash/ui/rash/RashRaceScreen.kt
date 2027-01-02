@@ -135,7 +135,9 @@ fun RashRaceScreen(
     onSetGas: (Boolean) -> Unit = {},
     onToggleMute: () -> Unit = {},
     renderStateProvider: (() -> RashUiState)? = null,
-    directorCutAngleProvider: (() -> com.satishkumardhule.apexrash.rash.DirectorCutAngle?)? = null
+    directorCutAngleProvider: (() -> com.satishkumardhule.apexrash.rash.DirectorCutAngle?)? = null,
+    onSkipFtue: () -> Unit = {},
+    onGraphicsAutoDowngraded: (String, String, Float) -> Unit = { _, _, _ -> }
 ) {
     BackHandler(onBack = onTogglePause)
     val curTrack = remember(state.selectedTrackIndex) { RashCatalog.trackByIndex(state.selectedTrackIndex) }
@@ -167,7 +169,8 @@ fun RashRaceScreen(
             onSteerRelease = onSteerRelease,
             modifier = Modifier.fillMaxSize(),
             renderStateProvider = renderStateProvider,
-            directorCutAngleProvider = directorCutAngleProvider
+            directorCutAngleProvider = directorCutAngleProvider,
+            onGraphicsAutoDowngraded = onGraphicsAutoDowngraded
         )
 
         // Cinema Post-Pass: Subtle optical lens vignette pulling focus to hero car & vanishing point
@@ -584,6 +587,64 @@ fun RashRaceScreen(
                     color = if (state.countdownTimer < 0.35f) Color(0xFF4ADE80) else Color(0xFFFACC15),
                     modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp)
                 )
+            }
+        }
+
+        // ── FIRST-60-SECONDS FTUE COACH BANNER ──
+        if (state.isFtueActive && !overlayActive) {
+            Surface(
+                shape = CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+                color = Color(0xCC0B1320),
+                border = BorderStroke(1.2.dp, RashCyan),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    .padding(top = 56.dp, start = 16.dp, end = 16.dp)
+                    .testTag("ftue_hud_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = state.ftueStep.hintText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = RashCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        onClick = onSkipFtue,
+                        shape = CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp),
+                        color = Color(0x33FFFFFF),
+                        border = BorderStroke(0.8.dp, GlassBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("ftue_skip_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "SKIP",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = DisplayFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
 

@@ -1,5 +1,6 @@
 package com.satishkumardhule.apexrash.rash
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import androidx.compose.ui.graphics.Color
@@ -9,6 +10,13 @@ import com.satishkumardhule.apexrash.game.MusicIntensity
 import com.satishkumardhule.apexrash.game.RashMusicEngine
 import com.satishkumardhule.apexrash.game.SoundEffects
 import com.satishkumardhule.apexrash.game.TrackMusicProfiles
+import com.satishkumardhule.apexrash.growth.FunnelEvent
+import com.satishkumardhule.apexrash.growth.HighwayLeaderboard
+import com.satishkumardhule.apexrash.growth.LocalAnalyticsGateway
+import com.satishkumardhule.apexrash.growth.PlayGamesCatalog
+import com.satishkumardhule.apexrash.growth.PlayGamesV2Gateway
+import com.satishkumardhule.apexrash.growth.PlayerCareerStats
+import com.satishkumardhule.apexrash.growth.ReviewVelocityManager
 import com.satishkumardhule.apexrash.monetization.AdPlacement
 import com.satishkumardhule.apexrash.monetization.MediationRewardedAdGateway
 import com.satishkumardhule.apexrash.monetization.MissionKind
@@ -45,7 +53,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         application.getSharedPreferences("apex_rash_monetization_v1", Context.MODE_PRIVATE)
     )
     private val billingGateway = PlayBillingGateway(application.applicationContext, monetizationRepo)
-    private val rewardedAdGateway = MediationRewardedAdGateway()
+    private val rewardedAdGateway = MediationRewardedAdGateway(application.applicationContext)
+    private val analytics = LocalAnalyticsGateway(application.applicationContext)
+    private val playGames = PlayGamesV2Gateway()
+    private var ftueController = FtueController(initiallyCompleted = true)
+    private var isDailyChallengeRun: Boolean = false
+    private var isFtueRun: Boolean = false
+    @Volatile
+    private var pendingFtueNitroRefill: Boolean = false
     private val sfx = SoundEffects(application.applicationContext)
     private val music = RashMusicEngine(application.applicationContext)
 
@@ -90,6 +105,69 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleReplayPause(): Boolean = directorCut.togglePause()
     fun cycleReplayAngle(): DirectorCutAngle = directorCut.cycleAngle()
     fun replayHudSnapshot(): DirectorCutHudSnapshot = directorCut.hudSnapshot()
+
+    fun bindHostActivity(activity: Activity?) {
+        billingGateway.attachActivity(activity)
+        rewardedAdGateway.attachActivity(activity)
+        playGames.attachActivity(activity)
+    }
+
+    fun consumePendingInAppReview() {
+        if (_state.value.pendingInAppReview) {
+            _state.update { it.copy(pendingInAppReview = false) }
+        }
+    }
+
+    fun onReplayShared() {
+        prefsRepo.incrementClipsShared()
+        val hl = directorCut.hudSnapshot().highlight?.eventType ?: "GENERAL"
+        analytics.log(FunnelEvent.ReplayShared(hl))
+        val cur = _state.value
+        val stats = buildCareerStats(
+            profile = cur.riderProfile,
+            totalTakedowns = cur.totalTakedowns,
+            topSpeedEver = cur.topSpeedEver,
+            streakDays = cur.monetization.dailyStreakDay
+        )
+        val evaluated = PlayGamesCatalog.evaluateAchievements(stats)
+        playGames.unlockAchievement("ach_share_1")
+        _state.update { it.copy(achievements = evaluated) }
+    }
+
+    fun onGraphicsAutoDowngraded(fromTier: String, toTier: String, p95Ms: Float) {
+        analytics.log(FunnelEvent.GraphicsTierAutoDowngrade(fromTier, toTier, p95Ms))
+    }
+
+    internal fun recentAnalyticsEventsForTest(): List<FunnelEvent> = analytics.recentEvents()
+
+    private fun buildDailyChallengeFromPrefs(): DailyCircuitChallenge {
+        val today = DailyChallengeEngine.currentEpochDay()
+        return DailyChallengeEngine.buildForDay(
+            epochDay = today,
+            lastAttemptedEpochDay = prefsRepo.getDailyChallengeEpochDay(),
+            bestScoreForSavedDay = prefsRepo.getDailyChallengeBestScore()
+        )
+    }
+
+    private fun buildCareerStats(
+        profile: RashRiderProfile,
+        totalTakedowns: Int,
+        topSpeedEver: Int,
+        streakDays: Int
+    ): PlayerCareerStats = PlayerCareerStats(
+        totalWins = profile.totalWins,
+        totalRaces = profile.totalRaces,
+        totalBaits = prefsRepo.getTotalBaits(),
+        totalTakedowns = totalTakedowns,
+        totalExitsCleared = prefsRepo.getTotalExitsCleared(),
+        totalNearMisses = profile.totalNearMisses,
+        bestSpeedMph = topSpeedEver,
+        maxHeatEvaded = prefsRepo.getMaxHeatEvaded(),
+        garageUpgrades = prefsRepo.getGarageUpgradeCount(),
+        dailyChallengesDone = prefsRepo.getDailyChallengesDone(),
+        clipsShared = prefsRepo.getClipsShared(),
+        loginStreakDays = streakDays
+    )
 
     private val appPausedFlow = MutableStateFlow(false)
 
@@ -280,6 +358,17 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val controlConfig = prefsRepo.loadControlConfig()
         val riderProfile = prefsRepo.loadRiderProfile()
         val monState = monetizationRepo.loadState()
+        val ftueDone = prefsRepo.isFtueCompleted()
+        ftueController = FtueController(initiallyCompleted = ftueDone)
+        val dailyChallenge = buildDailyChallengeFromPrefs()
+        val achievements = PlayGamesCatalog.evaluateAchievements(
+            buildCareerStats(
+                profile = riderProfile,
+                totalTakedowns = econ.totalTakedowns,
+                topSpeedEver = econ.topSpeedEver,
+                streakDays = monState.dailyStreakDay
+            )
+        )
 
         _state.update {
             it.copy(
@@ -319,7 +408,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 trackLength = curTrack.lengthMeters,
                 controlConfig = controlConfig,
                 riderProfile = riderProfile,
-                monetization = monState
+                monetization = monState,
+                isFtueActive = !ftueDone,
+                ftueStep = ftueController.step,
+                dailyChallenge = dailyChallenge,
+                achievements = achievements
             )
         }
         billingGateway.connect { bState, bNote ->
@@ -333,6 +426,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         sfx.setEngineSpec(RashCatalog.bikeById(econ.bikeId).engine)
+        if (!ftueDone) {
+            analytics.log(FunnelEvent.FtueStart)
+            startRace(trackIndex = 0, isDailyChallenge = false, isFtueRun = true)
+        }
         viewModelScope.launch {
             delay(220L)
             sfx.playAppBoot()
@@ -458,7 +555,12 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         var speed = s.playerSpeed
         var lean = s.playerLean
         var hp = s.playerHp
-        var nitroFuel = s.nitroFuel
+        var nitroFuel = if (pendingFtueNitroRefill) {
+            pendingFtueNitroRefill = false
+            max(s.nitroFuel, 0.78f)
+        } else {
+            s.nitroFuel
+        }
         var crashTimer = s.crashTimer
         var crashSpin = s.crashSpin
         var attackAnim = (s.attackAnim - realDt * (if (inSlowMo) 1.15f else 2.25f)).coerceAtLeast(0f)
@@ -1187,6 +1289,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                             priority = 4
                         )
                     }
+                    if (isFtueRun && !ftueController.isCompleted) {
+                        ftueController.onExitCutOrBaitLanded()
+                        pendingFtueNitroRefill = true
+                        syncFtueState()
+                    }
                 }
                 exitStamp = ExitResultStamp(quality, ex.exitName, cashDelta, 2.0f)
                 signalTrapBus.emit(
@@ -1299,6 +1406,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                     accentArgb = 0xFF22D3EE,
                     priority = 3
                 )
+                if (isFtueRun && !ftueController.isCompleted) {
+                    ftueController.onExitCutOrBaitLanded()
+                    pendingFtueNitroRefill = true
+                    syncFtueState()
+                }
             },
             onCollisionEvent = { ev ->
                 val car = ev.car
@@ -2070,6 +2182,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 sfx.playPoliceRadio(0)
                 emitPopup("PURSUIT EVADED", "+$${GameConstants.POLICE_EVADED_BONUS_CASH}", Color(0xFF4ADE80))
                 pushBanner("PURSUIT EVADED!", "+$${GameConstants.POLICE_EVADED_BONUS_CASH} • CLEAR", Color(0xFF4ADE80), 1.50f)
+                if (isFtueRun && !ftueController.isCompleted) {
+                    ftueController.onNitroOrPoliceEscape()
+                    syncFtueState()
+                }
             },
             isSpawnClear = { sx, sz, shw, shl ->
                 VehicleSeparation.isSpotClear(
@@ -2440,7 +2556,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             draftCharge = draftCharge,
             rearPoliceAlertM = rearPoliceAlertM,
             upcomingTurnLabel = upcomingTurnLabel,
-            oilSlipTimer = oilSlipTimer
+            oilSlipTimer = oilSlipTimer,
+            isFtueActive = curHud.isFtueActive,
+            ftueStep = curHud.ftueStep,
+            isDailyChallengeRun = curHud.isDailyChallengeRun,
+            dailyChallenge = curHud.dailyChallenge,
+            achievements = curHud.achievements,
+            newlyUnlockedAchievements = curHud.newlyUnlockedAchievements,
+            pendingInAppReview = curHud.pendingInAppReview
         )
         // Always update 60 Hz OpenGL render state immediately
         liveRenderState = nextState
@@ -2485,7 +2608,14 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                         engineVolume = cur.engineVolume,
                         musicVolume = cur.musicVolume,
                         hapticsEnabled = cur.hapticsEnabled,
-                        hapticIntensity = cur.hapticIntensity
+                        hapticIntensity = cur.hapticIntensity,
+                        isFtueActive = cur.isFtueActive,
+                        ftueStep = cur.ftueStep,
+                        isDailyChallengeRun = cur.isDailyChallengeRun,
+                        dailyChallenge = cur.dailyChallenge,
+                        achievements = cur.achievements,
+                        newlyUnlockedAchievements = cur.newlyUnlockedAchievements,
+                        pendingInAppReview = cur.pendingInAppReview
                     )
                 }
             }
@@ -2666,10 +2796,34 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val curS = _state.value
         val baseTotalPrize = (basePrize * op.cashMult * curS.difficulty.payoutMult).toInt() + streakBonus + bossBonus
         val vipBonus = if (curS.monetization.entitlements.hasDoubleCash) baseTotalPrize + combatCash else 0
-        val prize = baseTotalPrize
-        val totalEarned = baseTotalPrize + combatCash + vipBonus
-        val newCash = curS.cash + totalEarned
         val topSpd = raceTopSpeedMph.coerceAtLeast(curS.playerSpeed.toInt())
+
+        prefsRepo.addTotalBaits(baitedCount)
+        prefsRepo.addTotalExitsCleared(exitsCleared)
+        prefsRepo.updateMaxHeatEvaded(maxHeatReached)
+
+        var dailyBonusCash = 0
+        var updatedDailyChallenge = curS.dailyChallenge ?: buildDailyChallengeFromPrefs()
+        if (isDailyChallengeRun) {
+            val today = DailyChallengeEngine.currentEpochDay()
+            val runScore = DailyChallengeEngine.computeRunScore(
+                topSpeedMph = topSpd,
+                baitedCount = baitedCount,
+                exitsCleared = exitsCleared,
+                takedowns = takedowns,
+                finishedFirst = place == 1
+            )
+            if (!updatedDailyChallenge.attemptedToday && runScore >= updatedDailyChallenge.parScore) {
+                dailyBonusCash = updatedDailyChallenge.bonusCash
+            }
+            prefsRepo.saveDailyChallengeResult(today, runScore)
+            prefsRepo.incrementDailyChallengesDone()
+            updatedDailyChallenge = buildDailyChallengeFromPrefs()
+        }
+
+        val prize = baseTotalPrize + dailyBonusCash
+        val totalEarned = baseTotalPrize + combatCash + vipBonus + dailyBonusCash
+        val newCash = curS.cash + totalEarned
         val passXpEarned = (
             (if (place == 1) 140 else if (place <= 3) 105 else 75) +
                 takedowns * 22 +
@@ -2709,6 +2863,44 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         )
         persistRiderProfile(nextProfile)
 
+        val highwayScore = DailyChallengeEngine.computeRunScore(
+            topSpeedMph = topSpd,
+            baitedCount = baitedCount,
+            exitsCleared = exitsCleared,
+            takedowns = takedowns,
+            finishedFirst = place == 1
+        ).toLong()
+        playGames.submitScore(HighwayLeaderboard.WEEKLY_HIGHWAY_SCORE, highwayScore)
+        playGames.submitScore(HighwayLeaderboard.MOST_BLOCKERS_BAITED, prefsRepo.getTotalBaits().toLong())
+        playGames.submitScore(HighwayLeaderboard.LONGEST_POLICE_EVASION, maxHeatReached.toLong())
+
+        val prevUnlocked = curS.achievements.filter { it.unlocked }.map { it.id }.toSet()
+        val evaluatedAchievements = PlayGamesCatalog.evaluateAchievements(
+            buildCareerStats(
+                profile = nextProfile,
+                totalTakedowns = totalTakedowns,
+                topSpeedEver = topSpeedEver,
+                streakDays = updatedMon.dailyStreakDay
+            )
+        )
+        val newlyUnlocked = evaluatedAchievements.filter { it.unlocked && it.id !in prevUnlocked }
+        newlyUnlocked.forEach { playGames.unlockAchievement(it.id) }
+
+        analytics.log(FunnelEvent.RaceComplete(curTrack.index, place, baitedCount, takedowns))
+
+        val nowMs = System.currentTimeMillis()
+        val triggerReview = (place == 1 || exitsCleared > 0 || maxHeatReached > 0) &&
+            ReviewVelocityManager.shouldRequestReview(
+                cleanWinsOrEvasions = prefsRepo.incrementCleanWinsOrEvasions(),
+                garageUpgrades = prefsRepo.getGarageUpgradeCount(),
+                lastPromptEpochMs = prefsRepo.getLastReviewPromptMs(),
+                nowEpochMs = nowMs,
+                justLostOrCrashed = false
+            )
+        if (triggerReview) {
+            prefsRepo.saveLastReviewPromptMs(nowMs)
+        }
+
         val breakdown = RaceStatsBreakdown(
             place = place,
             totalRacers = curTrack.rivalCount + 1,
@@ -2735,6 +2927,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 trackRecords = updatedRecords,
                 riderProfile = nextProfile,
                 monetization = updatedMon,
+                dailyChallenge = updatedDailyChallenge,
+                achievements = evaluatedAchievements,
+                newlyUnlockedAchievements = newlyUnlocked,
+                pendingInAppReview = it.pendingInAppReview || triggerReview,
                 overlay = RashOverlay.RaceFinish(
                     trackIndex = curTrack.index,
                     trackName = curTrack.name,
@@ -2773,6 +2969,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val kept = combatCash / 2
         val newCash = (curS.cash + kept).coerceAtLeast(0)
         val topSpd = raceTopSpeedMph.coerceAtLeast(liveS.playerSpeed.toInt())
+
+        prefsRepo.addTotalBaits(baitedCount)
+        prefsRepo.addTotalExitsCleared(exitsCleared)
+
         val passXpEarned = (25 + liveS.raceTakedowns * 14 + liveS.raceNearMisses * 4 + baitedCount * 10).coerceAtLeast(25)
         val updatedMon = recordRaceMonetizationProgress(
             cur = curS.monetization,
@@ -2796,6 +2996,19 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             totalCashEarnedCareer = prevProfile.totalCashEarnedCareer + kept
         )
         persistRiderProfile(nextProfile)
+
+        val prevUnlocked = curS.achievements.filter { it.unlocked }.map { it.id }.toSet()
+        val evaluatedAchievements = PlayGamesCatalog.evaluateAchievements(
+            buildCareerStats(
+                profile = nextProfile,
+                totalTakedowns = curS.totalTakedowns,
+                topSpeedEver = max(curS.topSpeedEver, topSpd),
+                streakDays = updatedMon.dailyStreakDay
+            )
+        )
+        val newlyUnlocked = evaluatedAchievements.filter { it.unlocked && it.id !in prevUnlocked }
+        newlyUnlocked.forEach { playGames.unlockAchievement(it.id) }
+        analytics.log(FunnelEvent.RaceComplete(curTrack.index, 0, baitedCount, liveS.raceTakedowns))
 
         val breakdown = RaceStatsBreakdown(
             place = 0,
@@ -2824,6 +3037,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 cash = newCash,
                 riderProfile = nextProfile,
                 monetization = updatedMon,
+                achievements = evaluatedAchievements,
+                newlyUnlockedAchievements = newlyUnlocked,
                 wreckSlowMo = false,
                 bustedSlowMo = false,
                 overlay = RashOverlay.RaceFail(
@@ -2854,16 +3069,28 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         if (!_state.value.controlConfig.roadDragEnabled) return
         draggingSteer = true
         steerInput = normalizedOffset.coerceIn(-1f, 1f)
+        if (isFtueRun && abs(steerInput) > 0.12f) {
+            ftueController.onSteerInput()
+            syncFtueState()
+        }
     }
 
     fun onSteerDirect(normalizedX: Float) {
         if (!_state.value.controlConfig.roadDragEnabled) return
         draggingSteer = true
         steerInput = normalizedX.coerceIn(-1f, 1f)
+        if (isFtueRun && abs(steerInput) > 0.12f) {
+            ftueController.onSteerInput()
+            syncFtueState()
+        }
     }
 
     fun setSteerButton(dir: Float) {
         steerBtnInput = dir.coerceIn(-1f, 1f)
+        if (isFtueRun && abs(steerBtnInput) > 0.1f) {
+            ftueController.onSteerInput()
+            syncFtueState()
+        }
     }
 
     fun onSteerRelease() {
@@ -2883,6 +3110,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 joystickDeflectionY = joystickInputY,
                 isBraking = brakeHeld || joystickBraking
             )
+        }
+        if (isFtueRun && abs(joystickInputX) > 0.15f) {
+            ftueController.onSteerInput()
+            syncFtueState()
         }
     }
 
@@ -2915,6 +3146,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             sfx.playRashNitro()
         }
         nitroHeld = active
+        if (active && isFtueRun && !ftueController.isCompleted) {
+            ftueController.onNitroOrPoliceEscape()
+            syncFtueState()
+        }
     }
 
     fun setGas(active: Boolean) {
@@ -3100,11 +3335,75 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Navigation & Garage Actions ---
 
-    fun startRace(trackIndex: Int = _state.value.selectedTrackIndex) {
+    fun startDailyChallenge(trackIndex: Int = _state.value.dailyChallenge?.trackIndex ?: 0) {
+        startRace(trackIndex = trackIndex, isDailyChallenge = true, isFtueRun = false)
+    }
+
+    fun skipFtueToHome() {
+        isFtueRun = false
+        pendingFtueNitroRefill = false
+        if (!ftueController.isCompleted) {
+            ftueController = FtueController(initiallyCompleted = true)
+        }
+        prefsRepo.markFtueCompleted()
+        _state.update {
+            it.copy(
+                isFtueActive = false,
+                ftueStep = FtueStep.COMPLETE
+            )
+        }
+        liveRenderState = liveRenderState.copy(isFtueActive = false, ftueStep = FtueStep.COMPLETE)
+        goHome()
+    }
+
+    private fun syncFtueState() {
+        val completedNow = ftueController.isCompleted
+        val rewardCash = if (completedNow) ftueController.consumeCompletionReward() else 0
+        if (rewardCash > 0) {
+            isFtueRun = false
+            prefsRepo.markFtueCompleted()
+            analytics.log(FunnelEvent.FtueFirstBaitComplete)
+            sfx.playGaragePurchase()
+            pushBanner(
+                "SIGNAL TRAP MASTERED!",
+                "GARAGE UNLOCKED • +$$rewardCash BONUS",
+                Color(0xFF4ADE80),
+                2.2f
+            )
+        }
+        val activeFlag = isFtueRun && !completedNow
+        val step = ftueController.step
+        _state.update { cur ->
+            cur.copy(
+                cash = cur.cash + rewardCash,
+                isFtueActive = activeFlag,
+                ftueStep = step
+            )
+        }
+        liveRenderState = liveRenderState.copy(
+            isFtueActive = activeFlag,
+            ftueStep = step
+        )
+        if (rewardCash > 0) {
+            persistEconomy()
+        }
+    }
+
+    fun startRace(
+        trackIndex: Int = _state.value.selectedTrackIndex,
+        isDailyChallenge: Boolean = false,
+        isFtueRun: Boolean = false
+    ) {
         val safeIdx = trackIndex.coerceIn(0, RashCatalog.tracks.lastIndex)
         val targetTrack = RashCatalog.tracks[safeIdx]
         val curS = _state.value
         directorCut.clear()
+        this.isDailyChallengeRun = isDailyChallenge
+        this.isFtueRun = isFtueRun && !ftueController.isCompleted
+        pendingFtueNitroRefill = false
+        if (!this.isFtueRun) {
+            analytics.log(FunnelEvent.RaceStart(safeIdx, isDailyChallenge))
+        }
 
         curTrack = targetTrack
         val trackMusic = if (cachedTrackMusicIdx == safeIdx && cachedTrackMusic != null) {
@@ -3216,9 +3515,9 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val rivalPalette = TrafficAI.STYLIZED_CAR_PALETTE
         val playerStartX = if (curTrack.isLeftHandTraffic) -0.22f else 0.22f
         val gridLanes = if (curTrack.isLeftHandTraffic) {
-            floatArrayOf(-0.65f, -0.22f, 0.22f, 0.65f)
+            floatArrayOf(-0.65f, -0.22f)
         } else {
-            floatArrayOf(0.22f, 0.65f, -0.22f, -0.65f)
+            floatArrayOf(0.22f, 0.65f)
         }
         val rivalCount = curTrack.rivalCount.coerceIn(3, 7)
         val initialTraffic = trafficPool.currentList()
@@ -3472,7 +3771,11 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 maxHeatReached = 0,
                 policeUnits = emptyList(),
                 bestSpeedThisRaceMph = 0,
-                stealthGraceSec = 0f
+                stealthGraceSec = 0f,
+                isFtueActive = this.isFtueRun,
+                ftueStep = ftueController.step,
+                isDailyChallengeRun = this.isDailyChallengeRun,
+                newlyUnlockedAchievements = emptyList()
             )
         liveRenderState = raceStartState
         _state.value = raceStartState
@@ -3589,6 +3892,10 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 reactionPip = reactionPip
             )
         )
+        if (next != SignalDirection.NONE && isFtueRun && !ftueController.isCompleted) {
+            ftueController.onSignalTapped()
+            syncFtueState()
+        }
     }
 
     fun toggleMuteAll() {
@@ -3701,7 +4008,17 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is PurchaseOutcome.Verified -> {
                     sfx.playGaragePurchase()
-                    showMonetizationToast("${product.title} verified!")
+                    val refreshedEnt = monetizationRepo.loadEntitlements()
+                    _state.update { cur ->
+                        cur.copy(
+                            cash = cur.cash + product.cashGrant,
+                            monetization = cur.monetization.copy(
+                                entitlements = refreshedEnt,
+                                toastMessage = "${product.title} unlocked!"
+                            )
+                        )
+                    }
+                    persistEconomy()
                 }
                 is PurchaseOutcome.Cancelled -> Unit
                 is PurchaseOutcome.Failed -> {
@@ -3729,41 +4046,108 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     fun requestRewardedAd(placement: AdPlacement) {
         val mon = _state.value.monetization
         val nowSec = System.currentTimeMillis() / 1000L
-        when (val res = rewardedAdGateway.requestRewardedAd(
+        rewardedAdGateway.requestRewardedAd(
             placement = placement,
             watchedToday = mon.rewardedAdsWatchedToday,
             lastWatchedEpochSec = monetizationRepo.loadLastAdEpochSec(),
             nowEpochSec = nowSec
-        )) {
-            is RewardedAdOutcome.Unavailable -> {
-                sfx.playModalOpen()
-                _state.update { cur ->
-                    cur.copy(
-                        monetization = cur.monetization.copy(
-                            pendingDialog = StoreNoticeDialog(
-                                title = placement.title,
-                                skuOrPlacement = res.unitIdPlaceholder,
-                                priceBadge = "SPONSOR AD",
-                                body = "${placement.rewardSummary}\n\n${res.reason}",
-                                perks = listOf(
-                                    "Daily cap: ${MonetizationConfig.MAX_REWARDED_ADS_PER_DAY} rewarded clips / day",
-                                    "No forced ads for VIP & Remove Ads owners"
-                                ),
-                                footerNote = "No fake ad playback or unearned rewards are granted in preview mode."
+        ) { res ->
+            when (res) {
+                is RewardedAdOutcome.Loading -> {
+                    showMonetizationToast("Loading sponsor clip…")
+                }
+                is RewardedAdOutcome.Unavailable -> {
+                    sfx.playModalOpen()
+                    _state.update { cur ->
+                        cur.copy(
+                            monetization = cur.monetization.copy(
+                                pendingDialog = StoreNoticeDialog(
+                                    title = placement.title,
+                                    skuOrPlacement = res.unitIdPlaceholder,
+                                    priceBadge = "SPONSOR AD",
+                                    body = "${placement.rewardSummary}\n\n${res.reason}",
+                                    perks = listOf(
+                                        "Daily cap: ${MonetizationConfig.MAX_REWARDED_ADS_PER_DAY} rewarded clips / day",
+                                        "No forced ads for VIP & Remove Ads owners"
+                                    ),
+                                    footerNote = "No fake ad playback or unearned rewards are granted in preview mode."
+                                )
                             )
                         )
-                    )
+                    }
+                }
+                is RewardedAdOutcome.CapReached -> {
+                    sfx.playErrorSoft()
+                    showMonetizationToast("Daily sponsor cap reached. Come back tomorrow!")
+                }
+                is RewardedAdOutcome.Cooldown -> {
+                    sfx.playErrorSoft()
+                    showMonetizationToast("Next sponsor clip ready in ${res.secondsLeft}s.")
+                }
+                is RewardedAdOutcome.RewardEarned -> {
+                    val today = monetizationRepo.currentEpochDay()
+                    val earnedSec = System.currentTimeMillis() / 1000L
+                    val curMon = _state.value.monetization
+                    val nextAdsToday = curMon.rewardedAdsWatchedToday + 1
+                    monetizationRepo.recordAdWatched(today, nextAdsToday, earnedSec)
+                    sfx.playGaragePurchase()
+                    _state.update { cur ->
+                        when (placement) {
+                            AdPlacement.FREE_CASH_DROP -> cur.copy(
+                                cash = cur.cash + MonetizationConfig.FREE_AD_CASH_DROP,
+                                monetization = cur.monetization.copy(
+                                    rewardedAdsWatchedToday = nextAdsToday,
+                                    toastMessage = "+$${MonetizationConfig.FREE_AD_CASH_DROP} sponsor drop delivered!"
+                                )
+                            )
+                            AdPlacement.DAILY_MISSION_BOOST -> {
+                                val nextXp = cur.monetization.roadPassXp + MonetizationConfig.FREE_AD_PASS_XP
+                                monetizationRepo.saveRoadPass(nextXp, cur.monetization.claimedFreeTiers, cur.monetization.claimedVipTiers)
+                                cur.copy(
+                                    monetization = cur.monetization.copy(
+                                        roadPassXp = nextXp,
+                                        rewardedAdsWatchedToday = nextAdsToday,
+                                        toastMessage = "+${MonetizationConfig.FREE_AD_PASS_XP} Road Pass XP!"
+                                    )
+                                )
+                            }
+                            AdPlacement.DOUBLE_RACE_REWARD -> {
+                                val ov = cur.overlay as? RashOverlay.RaceFinish
+                                if (ov != null && !ov.isCashDoubled) {
+                                    val extra = ov.totalCashEarned
+                                    cur.copy(
+                                        cash = cur.cash + extra,
+                                        overlay = ov.copy(
+                                            totalCashEarned = ov.totalCashEarned + extra,
+                                            isCashDoubled = true,
+                                            adDoubleAvailable = false
+                                        ),
+                                        monetization = cur.monetization.copy(
+                                            rewardedAdsWatchedToday = nextAdsToday,
+                                            toastMessage = "Race payout doubled (+$$extra)!"
+                                        )
+                                    )
+                                } else {
+                                    cur.copy(
+                                        monetization = cur.monetization.copy(rewardedAdsWatchedToday = nextAdsToday)
+                                    )
+                                }
+                            }
+                            AdPlacement.SECOND_CHANCE_REVIVE -> {
+                                cur.copy(
+                                    playerHp = cur.playerMaxHp,
+                                    overlay = RashOverlay.None,
+                                    monetization = cur.monetization.copy(
+                                        rewardedAdsWatchedToday = nextAdsToday,
+                                        toastMessage = "Second chance activated!"
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    persistEconomy()
                 }
             }
-            is RewardedAdOutcome.CapReached -> {
-                sfx.playErrorSoft()
-                showMonetizationToast("Daily sponsor cap reached. Come back tomorrow!")
-            }
-            is RewardedAdOutcome.Cooldown -> {
-                sfx.playErrorSoft()
-                showMonetizationToast("Next sponsor clip ready in ${res.secondsLeft}s.")
-            }
-            is RewardedAdOutcome.RewardEarned -> Unit
         }
     }
 
@@ -3813,6 +4197,7 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
         val nextCash = curS.cash + target.cashReward
         monetizationRepo.persistMissions(mon.missionsEpochDay, updatedMissions)
         monetizationRepo.saveRoadPass(nextXp, mon.claimedFreeTiers, mon.claimedVipTiers)
+        analytics.log(FunnelEvent.DailyMissionClaimed(missionId))
         sfx.playUpgrade()
         _state.update { cur ->
             cur.copy(
@@ -4133,14 +4518,36 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         sfx.playUpgrade()
+        val upgradesCount = prefsRepo.incrementGarageUpgradeCount()
+        val nowMs = System.currentTimeMillis()
+        val curMon = s.monetization
+        val evaluated = PlayGamesCatalog.evaluateAchievements(
+            buildCareerStats(
+                profile = s.riderProfile,
+                totalTakedowns = s.totalTakedowns,
+                topSpeedEver = s.topSpeedEver,
+                streakDays = curMon.dailyStreakDay
+            )
+        )
+        playGames.unlockAchievement("ach_tuner")
+        val triggerReview = ReviewVelocityManager.shouldRequestReview(
+            cleanWinsOrEvasions = prefsRepo.getCleanWinsOrEvasions(),
+            garageUpgrades = upgradesCount,
+            lastPromptEpochMs = prefsRepo.getLastReviewPromptMs(),
+            nowEpochMs = nowMs,
+            justLostOrCrashed = false
+        )
+        if (triggerReview) {
+            prefsRepo.saveLastReviewPromptMs(nowMs)
+        }
         _state.update {
             when (stat) {
-                "engine" -> it.copy(cash = it.cash - cost, engineLevel = cur + 1)
-                "tires" -> it.copy(cash = it.cash - cost, tiresLevel = cur + 1)
-                "handling" -> it.copy(cash = it.cash - cost, handlingLevel = cur + 1)
-                "brakes" -> it.copy(cash = it.cash - cost, brakesLevel = cur + 1)
-                "armor" -> it.copy(cash = it.cash - cost, armorLevel = cur + 1)
-                else -> it.copy(cash = it.cash - cost, nitroLevel = cur + 1)
+                "engine" -> it.copy(cash = it.cash - cost, engineLevel = cur + 1, achievements = evaluated, pendingInAppReview = it.pendingInAppReview || triggerReview)
+                "tires" -> it.copy(cash = it.cash - cost, tiresLevel = cur + 1, achievements = evaluated, pendingInAppReview = it.pendingInAppReview || triggerReview)
+                "handling" -> it.copy(cash = it.cash - cost, handlingLevel = cur + 1, achievements = evaluated, pendingInAppReview = it.pendingInAppReview || triggerReview)
+                "brakes" -> it.copy(cash = it.cash - cost, brakesLevel = cur + 1, achievements = evaluated, pendingInAppReview = it.pendingInAppReview || triggerReview)
+                "armor" -> it.copy(cash = it.cash - cost, armorLevel = cur + 1, achievements = evaluated, pendingInAppReview = it.pendingInAppReview || triggerReview)
+                else -> it.copy(cash = it.cash - cost, nitroLevel = cur + 1, achievements = evaluated, pendingInAppReview = it.pendingInAppReview || triggerReview)
             }
         }
         persistEconomy()
@@ -4511,6 +4918,8 @@ class RashViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         loopJob?.cancel()
+        bindHostActivity(null)
+        analytics.clear()
         billingGateway.disconnect()
         music.onAudioFocusStateChanged = null
         sfx.onImpactDuck = null

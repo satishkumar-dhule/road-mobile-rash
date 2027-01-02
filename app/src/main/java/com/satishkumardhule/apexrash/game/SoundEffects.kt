@@ -32,9 +32,9 @@ import kotlin.math.tanh
  * Single THREAD_PRIORITY_AUDIO stereo stream (24 kHz, 512 frames ≈ 21 ms latency) mixing:
  * - Up to 12 concurrent voices supporting BOTH true-stereo interleaved Foley/stingers
  *   (from [SfxRenderer]) and mono crank-angle engine blips with equal-power panning.
- * - Real-time crank-angle combustion synthesizer for 10 distinct motorcycle architectures
- *   (1-cyl CVT, 450 single thumper, 270°/360° parallel twins, 2-stroke twin, 120° inline-3,
- *   45° V-twin big-bang lope, flat-6 boxer, 90° V4 crossplane, and 16.5K inline-4 screamer).
+ * - Real-time crank-angle combustion synthesizer across automotive engine architectures
+ *   (turbocharged inline-4, flat-6, twin-turbo V6, crossplane V8, NA V10, exotic V12,
+ *   heavy diesel V8/18-speed rig, and dual/tri electric drivetrains).
  * - Continuous environmental & surface Foley beds: asphalt roar, gravel/dirt rattle, wet spray,
  *   monsoon rainfall, tire scrub/drift howl, airborne wind whistle, chopper rotor wash,
  *   and visceral low-HP heartbeat.

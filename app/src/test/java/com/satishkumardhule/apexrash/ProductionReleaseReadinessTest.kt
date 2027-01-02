@@ -1,5 +1,8 @@
 package com.satishkumardhule.apexrash
 
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.satishkumardhule.apexrash.growth.FunnelEvent
 import com.satishkumardhule.apexrash.growth.HighwayLeaderboard
 import com.satishkumardhule.apexrash.growth.LocalAnalyticsGateway
@@ -11,13 +14,21 @@ import com.satishkumardhule.apexrash.rash.DailyChallengeEngine
 import com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier
 import com.satishkumardhule.apexrash.rash.FtueController
 import com.satishkumardhule.apexrash.rash.FtueStep
+import com.satishkumardhule.apexrash.rash.RashScreen
+import com.satishkumardhule.apexrash.rash.RashViewModel
+import com.satishkumardhule.apexrash.rash.SignalDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class ProductionReleaseReadinessTest {
 
     @Test
@@ -136,5 +147,63 @@ class ProductionReleaseReadinessTest {
         assertEquals(EffectiveGraphicsTier.BALANCED, ev2?.toTier)
         repeat(240) { assertNull(monitor.recordFrameMs(35.0f)) }
         assertEquals(EffectiveGraphicsTier.BALANCED, monitor.currentTier)
+    }
+
+    @Test
+    fun freshViewModelStartsFtueAndPersistsCompletionAcrossRestarts() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("apex_rash_v1", Context.MODE_PRIVATE).edit().clear().commit()
+        app.getSharedPreferences("apex_rash_monetization_v1", Context.MODE_PRIVATE).edit().clear().commit()
+
+        val vm = RashViewModel(app)
+        vm.pauseLoopForTest()
+
+        assertEquals(RashScreen.RACE, vm.state.value.screen)
+        assertTrue(vm.state.value.isFtueActive)
+        assertEquals(FtueStep.STEER, vm.state.value.ftueStep)
+        assertNotNull(vm.state.value.dailyChallenge)
+        assertEquals(16, vm.state.value.achievements.size)
+        assertTrue(vm.recentAnalyticsEventsForTest().any { it.name == "ftue_start" })
+
+        vm.setSteerButton(1f)
+        assertEquals(FtueStep.SIGNAL_BAIT, vm.state.value.ftueStep)
+        vm.toggleTurnSignal(SignalDirection.RIGHT)
+        assertEquals(FtueStep.EXIT_CUT, vm.state.value.ftueStep)
+
+        // Skip finishes persistence cleanly and a second ViewModel boots straight into HOME
+        vm.skipFtueToHome()
+        assertFalse(vm.state.value.isFtueActive)
+        assertEquals(RashScreen.HOME, vm.state.value.screen)
+
+        val reloaded = RashViewModel(app)
+        reloaded.pauseLoopForTest()
+        assertEquals(RashScreen.HOME, reloaded.state.value.screen)
+        assertFalse(reloaded.state.value.isFtueActive)
+    }
+
+    @Test
+    fun dailyChallengeLaunchAndGarageUpgradeReviewTriggerWorkEndToEnd() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("apex_rash_v1", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .putBoolean("ftue_completed", true)
+            .commit()
+
+        val vm = RashViewModel(app)
+        vm.pauseLoopForTest()
+        vm.setCashForTest(10_000)
+
+        vm.upgradeStat("engine")
+        assertTrue("First garage upgrade should queue peak-satisfaction review flow", vm.state.value.pendingInAppReview)
+        assertTrue(vm.state.value.achievements.first { it.id == "ach_tuner" }.unlocked)
+        vm.consumePendingInAppReview()
+        assertFalse(vm.state.value.pendingInAppReview)
+
+        val dailyIdx = vm.state.value.dailyChallenge!!.trackIndex
+        vm.startDailyChallenge(dailyIdx)
+        assertEquals(RashScreen.RACE, vm.state.value.screen)
+        assertTrue(vm.state.value.isDailyChallengeRun)
+        assertTrue(vm.recentAnalyticsEventsForTest().any { it.name == "race_start" })
     }
 }

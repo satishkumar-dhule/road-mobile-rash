@@ -1,5 +1,10 @@
 package com.satishkumardhule.apexrash.growth
 
+import android.app.Activity
+import com.google.android.gms.games.PlayGames
+import com.satishkumardhule.apexrash.BuildConfig
+import java.lang.ref.WeakReference
+
 /**
  * Google Play Games Services v2 leaderboard & achievement contract.
  * Replace placeholder IDs with live Play Console IDs once Play Games is linked.
@@ -54,11 +59,41 @@ object PlayGamesCatalog {
 }
 
 interface PlayGamesGateway {
+    fun attachActivity(activity: Activity?)
     fun submitScore(leaderboard: HighwayLeaderboard, score: Long)
     fun unlockAchievement(achievementId: String)
 }
 
 class NoOpPlayGamesGateway : PlayGamesGateway {
+    override fun attachActivity(activity: Activity?) = Unit
     override fun submitScore(leaderboard: HighwayLeaderboard, score: Long) = Unit
     override fun unlockAchievement(achievementId: String) = Unit
+}
+
+/**
+ * Google Play Games Services v2 gateway wired for leaderboards and achievements.
+ * Submits cleanly only when [BuildConfig.ENABLE_LIVE_MONETIZATION] is true and a host [Activity] is bound.
+ */
+class PlayGamesV2Gateway : PlayGamesGateway {
+    private var activityRef = WeakReference<Activity?>(null)
+
+    override fun attachActivity(activity: Activity?) {
+        activityRef = WeakReference(activity)
+    }
+
+    override fun submitScore(leaderboard: HighwayLeaderboard, score: Long) {
+        if (!BuildConfig.ENABLE_LIVE_MONETIZATION || score <= 0L) return
+        val activity = activityRef.get() ?: return
+        runCatching {
+            PlayGames.getLeaderboardsClient(activity).submitScore(leaderboard.idPlaceholder, score)
+        }
+    }
+
+    override fun unlockAchievement(achievementId: String) {
+        if (!BuildConfig.ENABLE_LIVE_MONETIZATION || achievementId.isBlank()) return
+        val activity = activityRef.get() ?: return
+        runCatching {
+            PlayGames.getAchievementsClient(activity).unlock(achievementId)
+        }
+    }
 }

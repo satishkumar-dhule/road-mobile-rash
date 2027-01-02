@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
@@ -52,10 +53,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             ApexRashTheme {
                 val vm: RashViewModel = viewModel()
-                val analytics = androidx.compose.runtime.remember { com.satishkumardhule.apexrash.growth.LocalAnalyticsGateway() }
                 val state by vm.state.collectAsStateWithLifecycle()
                 val lifecycleOwner = LocalLifecycleOwner.current
+                LaunchedEffect(state.pendingInAppReview) {
+                    if (state.pendingInAppReview) {
+                        com.satishkumardhule.apexrash.growth.ReviewVelocityManager.launchPlayReviewFlow(this@MainActivity) {
+                            vm.consumePendingInAppReview()
+                        }
+                    }
+                }
                 DisposableEffect(lifecycleOwner, vm) {
+                    vm.bindHostActivity(this@MainActivity)
                     val observer = LifecycleEventObserver { _, event ->
                         when (event) {
                             Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> vm.setAppPaused(true)
@@ -78,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     )
                     lifecycleOwner.lifecycle.addObserver(observer)
                     onDispose {
+                        vm.bindHostActivity(null)
                         lifecycleOwner.lifecycle.removeObserver(observer)
                         try {
                             unregisterReceiver(noisyReceiver)
@@ -108,7 +117,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenControls = vm::openControls,
                                 onToggleMusic = vm::toggleMusic,
                                 onSelectDifficulty = vm::setDifficulty,
-                                onLaunchDaily = { idx -> vm.startRace(idx) }
+                                onLaunchDaily = { idx -> vm.startDailyChallenge(idx) }
                             )
 
                             RashScreen.TRACKS -> RashTracksScreen(
@@ -169,7 +178,9 @@ class MainActivity : ComponentActivity() {
                                 onToggleSignal = vm::toggleTurnSignal,
                                 onToggleMute = vm::toggleMuteAll,
                                 renderStateProvider = vm::provideRenderState,
-                                directorCutAngleProvider = vm::provideDirectorCutAngle
+                                directorCutAngleProvider = vm::provideDirectorCutAngle,
+                                onSkipFtue = vm::skipFtueToHome,
+                                onGraphicsAutoDowngraded = vm::onGraphicsAutoDowngraded
                             )
                         }
                     }
@@ -229,10 +240,7 @@ class MainActivity : ComponentActivity() {
                         onToggleReplayPause = { vm.toggleReplayPause() },
                         onCycleReplayAngle = { vm.cycleReplayAngle() },
                         exportClipProvider = { vm.directorCut.snapshotClipForExport() },
-                        onReplayShared = {
-                            val hl = vm.directorCut.hudSnapshot().highlight?.eventType ?: "GENERAL"
-                            analytics.log(com.satishkumardhule.apexrash.growth.FunnelEvent.ReplayShared(hl))
-                        }
+                        onReplayShared = vm::onReplayShared
                     )
                 }
             }

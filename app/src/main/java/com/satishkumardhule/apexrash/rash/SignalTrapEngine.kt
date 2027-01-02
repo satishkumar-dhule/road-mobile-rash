@@ -236,7 +236,7 @@ object SignalTrapAiEngine {
         if (car.aiState == PettyAiState.WRECKED) {
             return car.copy(
                 speed = (car.speed - 65f * dt).coerceAtLeast(0f),
-                x = (car.x + (if (car.x >= 0f) 0.55f else -0.55f) * dt).coerceIn(-1.18f, 1.18f)
+                x = (car.x + (if (car.x >= 0f) 0.55f else -0.55f) * dt).coerceIn(-1.04f, 1.04f)
             )
         }
 

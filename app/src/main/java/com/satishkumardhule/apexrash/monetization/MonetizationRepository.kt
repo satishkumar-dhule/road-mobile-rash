@@ -104,6 +104,14 @@ class MonetizationRepository(private val prefs: SharedPreferences) {
 
     fun loadLastAdEpochSec(): Long = prefs.getLong(KEY_LAST_AD_EPOCH_SEC, 0L)
 
+    fun recordAdWatched(epochDay: Long, countToday: Int, epochSec: Long) {
+        prefs.edit()
+            .putLong(KEY_ADS_EPOCH_DAY, epochDay)
+            .putInt(KEY_ADS_COUNT_TODAY, countToday.coerceAtLeast(0))
+            .putLong(KEY_LAST_AD_EPOCH_SEC, epochSec)
+            .apply()
+    }
+
     private fun missionProgKey(id: String) = "mission_prog_$id"
     private fun missionClaimKey(id: String) = "mission_claim_$id"
 

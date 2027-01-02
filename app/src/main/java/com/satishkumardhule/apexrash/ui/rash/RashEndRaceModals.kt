@@ -269,8 +269,31 @@ fun RashRaceFinishModal(
             }
         }
 
-        // ── Optional Rewarded Sponsor 2× Payout Button ──
-        if (overlay.adDoubleAvailable && !overlay.isCashDoubled && !state.monetization.entitlements.hasDoubleCash) {
+        // ── Newly Unlocked Badges & Daily Mission Delta ──
+        val nextMission = state.monetization.dailyMissions.firstOrNull { !it.claimed }
+        if (state.newlyUnlockedAchievements.isNotEmpty() || nextMission != null) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                state.newlyUnlockedAchievements.take(2).forEach { badge ->
+                    ModalBadgeChip("BADGE: ${badge.title.uppercase()}", EndGold, RashGoldSurface.copy(alpha = 0.94f))
+                }
+                if (nextMission != null) {
+                    val left = (nextMission.target - nextMission.progress).coerceAtLeast(0)
+                    val missionMsg = if (left == 0) "${nextMission.title}: READY TO CLAIM" else "$left MORE FOR ${nextMission.title} (+$${nextMission.cashReward})"
+                    ModalBadgeChip(missionMsg, EndCyan, RashCyanSurface.copy(alpha = 0.94f))
+                }
+            }
+        }
+
+        // ── Optional Rewarded Sponsor 2× Payout Button (hidden until live AdMob IDs are configured) ──
+        if (com.satishkumardhule.apexrash.BuildConfig.ENABLE_LIVE_MONETIZATION &&
+            overlay.adDoubleAvailable &&
+            !overlay.isCashDoubled &&
+            !state.monetization.entitlements.hasDoubleCash
+        ) {
             OutlinedButton(
                 onClick = onRequestDoubleReward,
                 modifier = Modifier

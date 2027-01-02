@@ -658,10 +658,12 @@ private fun DailyOpsTabContent(
             }
         }
 
-        StoreInlineSponsorAndRestoreBar(
-            remainingAds = mon.remainingDailyAds,
-            onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
-            onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) }
-        )
+        if (BuildConfig.ENABLE_LIVE_MONETIZATION) {
+            StoreInlineSponsorAndRestoreBar(
+                remainingAds = mon.remainingDailyAds,
+                onWatchCashDrop = { onWatchAd(AdPlacement.FREE_CASH_DROP) },
+                onWatchXpBoost = { onWatchAd(AdPlacement.DAILY_MISSION_BOOST) }
+            )
+        }
     }
 }

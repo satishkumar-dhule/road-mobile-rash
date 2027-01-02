@@ -1,16 +1,15 @@
-# Apex Rash — Current Product & Technical Specification
+# Road Slam — Current Product & Technical Specification
 
-> **Status:** Active Prototype / Pre-Release (`compile_applet` passing)  
-> **Package / Namespace:** `com.satishkumardhule.apexrash`  
+> **Status:** Pre-Release Hardening (`com.satishkumardhule.apexrash`)  
 > **Platform:** Android (`minSdk 24`, `targetSdk 36`, `compileSdk 37`)  
-> **Stack:** Kotlin, Jetpack Compose (Material Design 3), AGSL Runtime Shaders (API 33+), Coroutines & `StateFlow`, SharedPreferences, Procedural Audio Engine  
+> **Stack:** Kotlin, Jetpack Compose (Material Design 3), OpenGL ES 3.0 (`SignalTrap3dView`), Coroutines & `StateFlow`, SharedPreferences, Procedural Audio Engine  
 > **Architecture:** Single-activity MVVM (`MainActivity` → `RashViewModel` → Immutable `RashUiState`)
 
 ---
 
 ## 1. Product Vision & Visual Direction
 
-**Apex Rash** is a high-speed arcade-sim motorcycle combat racer set across 56 global circuits with a **gritty, grounded Realistic Motorsport** aesthetic (weathered wet asphalt, galvanized steel guardrails, sodium-vapor lamps, blue-hour dusk skies, concrete jersey barriers, and authentic tactical gear).
+**Road Slam** is a high-speed 3D 4-lane sedan highway chase & Signal Trap blinker-baiting game set across 56 global circuits with a grounded motorsport aesthetic, gradual 4-stage car wrecking, shattering spare parts, and multi-angle Director's Cut slow-motion replays.
 
 - **Zero-scroll UI philosophy:** All primary screens (`HOME`, `TRACKS`, `GARAGE`, `PROFILE`, `RACE`) and overlays fit cleanly inside the viewport without vertical sprawl.
 - **UI grammar:** Radical **Acid-Brutalist Street Motorsport** system pairing **Anton** ultra-condensed display typography with **Space Mono** telemetry, razor-sharp **`CutCornerShape`** chamfered surfaces, hard offset shadow plates on primary CTAs (`pulseSheen`), minimum `48.dp` interactive touch targets, and extreme high-contrast Volt-on-Carbon legibility (`~16:1`).
@@ -156,9 +155,9 @@ Every `10.5–23s` during live racing (difficulty-weighted), the simulation disp
 | `AUTO` / `ULTRA` | `AGSL ULTRA` (Road PBR, Post-FX, Showroom, Blur, Volumetrics) | `BLUR HIGH` | `BALANCED` | Downgrades `ULTRA` → `HIGH` to soften post-FX pulses |
 | `LIGHT` (Battery) | `BALANCED` | `BALANCED` | `BALANCED` | Unchanged |
 
-### 5.2 Visual Modules (`ui/rash/` & `ui/rash/canvas2d/`)
+### 5.2 Visual Modules (`ui/rash/gl3d/` & `ui/rash/canvas2d/`)
 
-- **`ApexRashCanvas.kt`:** Zero-allocation `DepthQueue` (`DEPTH_PROP=0, DEPTH_CHEVRON=1, DEPTH_GANTRY=2, DEPTH_CAR=3, DEPTH_RIVAL=4, DEPTH_HAZARD=5, DEPTH_PICKUP=6`) with inverse-perspective road projection, natural biome skybox presentation (subtle neutral horizon vignette only — purple/magenta wash removed), weathered asphalt tones, painted white shoulder & dashed lane dividers, double solid centerlines (amber/white per region), galvanized steel guardrails with amber/white reflectors, tar expansion seams, warm brass bullet tracers, and muzzle flashes.
+- **`SignalTrap3dView.kt` / `SignalTrapGlRenderer.kt`:** Production OpenGL ES 3.0 4-lane highway engine rendering 1,480 kg sedans, SUVs, trucks, and pursuit interceptors with gradual 4-stage car wrecking, 28-piece shattering spare-part physics, billowing smoke/fire, and 4 Director's Cut camera angles. (Obsolete `ApexRashCanvas.kt` removed.)
 - **`RashRenderShaders.kt` (API 33+ AGSL):** `ROAD_PBR_AGSL` (aggregate asphalt micro-grain, tar crack seams, rubbered tire tracks, Schlick Fresnel rain puddle sky/sun/sodium-lamp reflections), `FILMIC_POST_AGSL` (subtle natural vignette, optical nitro/redline edge glow, photographic dither), `SHOWROOM_STAGE_AGSL` (dark sealed concrete bay with warm/cool overhead softboxes).
 - **`RashFrostShaders.kt`:** Native GPU blur (API 31+) & wet/frost shimmer shader (API 33+).
 - **`RashAtmosphericOptics.kt`:** Natural twilight/daylight aerial haze and subtle neutral aerodynamic speed streaks (starting above `78 mph`, intensified on nitro).
@@ -185,7 +184,7 @@ Every `10.5–23s` during live racing (difficulty-weighted), the simulation disp
 
 ### 6.1 Audio (`game/`)
 
-- **`SoundEffects.kt`:** Procedural tone synthesis + priority-scaled haptics, plus live procedural motorcycle engine note (RPM, gear, nitro, tunnel reverb, chopper rotor mix). Includes dedicated SFX for combat, countdown, upshift pop, horn, slipstream, splash, air launch, tire screech, radar flash, thunder, police radio/evade, **nitro pickup chime** (`playNitroPickup`), **gunshot crack/hit** (`playGunshot`), and **coincidence roll chime** (`playCoincidenceRoll`).
+- **`SoundEffects.kt`:** Procedural tone synthesis + priority-scaled haptics, plus live procedural multi-cylinder automotive engine synthesis (RPM, gear, nitro, tunnel reverb, chopper rotor mix). Includes dedicated SFX for combat, countdown, upshift pop, horn, slipstream, splash, air launch, tire screech, radar flash, thunder, police radio/evade, **nitro pickup chime** (`playNitroPickup`), **gunshot crack/hit** (`playGunshot`), and **coincidence roll chime** (`playCoincidenceRoll`).
 - **`RashMusicEngine.kt` & `TrackMusicProfiles.kt`:** Dynamic procedural music engine with 7 genres (`SYNTHWAVE_NIGHT`, `OUTRUN_COAST`, `DESERT_ROCK`, `ALPINE_TRANCE`, `MONSOON_PERCUSSION`, `INDUSTRIAL_FINALS`, `GARAGE_GROOVE`), 4 intensity states (`MENU`, `RACE`, `PURSUIT`, `FINAL_STRETCH`), slow-mo modulation, and single AudioFocus owner coordinating music & SFX ducking.
 
 ### 6.2 Mobile Controls & Accessibility

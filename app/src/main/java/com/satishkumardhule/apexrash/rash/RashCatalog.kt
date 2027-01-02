@@ -348,11 +348,11 @@ object RashCatalog {
             id = 0,
             callsign = "GHOST-03",
             codename = "AEGIS LVL-3",
-            perkSummary = "+20 ARMOR • HEAVY IMPACT",
+            perkSummary = "STANDARD ISSUE • BALANCED RIG",
             price = 0,
             suitColor = Color(0xFF3E4A3D),
             accentColor = Color(0xFFFFB74D),
-            armorBonus = 20
+            armorBonus = 0
         ),
         RashOperatorSpec(
             id = 1,

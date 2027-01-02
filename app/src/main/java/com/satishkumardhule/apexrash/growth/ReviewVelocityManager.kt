@@ -1,5 +1,8 @@
 package com.satishkumardhule.apexrash.growth
 
+import android.app.Activity
+import com.google.android.play.core.review.ReviewManagerFactory
+
 /**
  * Peak-satisfaction Google Play In-App Review trigger gate.
  * Rules:
@@ -23,5 +26,27 @@ object ReviewVelocityManager {
         if (!satisfiedMilestone) return false
         if (lastPromptEpochMs > 0L && (nowEpochMs - lastPromptEpochMs) < COOLDOWN_MS) return false
         return true
+    }
+
+    /**
+     * Launches Google Play In-App Review flow cleanly; silently ignores preview/sideload hosts
+     * without Google Play Store so gameplay never interrupts.
+     */
+    fun launchPlayReviewFlow(activity: Activity, onComplete: () -> Unit = {}) {
+        runCatching {
+            val manager = ReviewManagerFactory.create(activity)
+            manager.requestReviewFlow().addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val info = task.result
+                    manager.launchReviewFlow(activity, info).addOnCompleteListener {
+                        onComplete()
+                    }
+                } else {
+                    onComplete()
+                }
+            }
+        }.onFailure {
+            onComplete()
+        }
     }
 }

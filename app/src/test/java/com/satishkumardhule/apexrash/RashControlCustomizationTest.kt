@@ -1,9 +1,11 @@
 package com.satishkumardhule.apexrash
 
 import android.app.Application
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import android.content.Context
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.satishkumardhule.apexrash.rash.RashControlPreset
 import com.satishkumardhule.apexrash.rash.RashHandedness
@@ -21,11 +23,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w840dp-h412dp-land")
 class RashControlCustomizationTest {
 
     @get:Rule
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val composeRule = createEmptyComposeRule()
 
     @Test
     fun joystickResponseCurveDeadzoneBrakePullTiltAndPersistenceWorkEndToEnd() {
@@ -90,33 +92,41 @@ class RashControlCustomizationTest {
 
     @Test
     fun controlsStudioSwitchesBetweenJoystickAndSteerPadsInRaceHud() {
-        composeRule.waitForIdle()
-        // Open Control Studio directly from Home top bar
-        composeRule.onNodeWithTag("rash_controls_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("controls_preview_sandbox").assertExists()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("apex_rash_v1", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("ftue_completed", true)
+            .commit()
 
-        // Switch to Arcade Dual Pads -> start race -> confirm dual pads exist
-        composeRule.onNodeWithTag("steer_mode_buttons").performClick()
-        composeRule.onNodeWithTag("ctrl_done_button").performClick()
-        composeRule.waitForIdle()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            composeRule.waitForIdle()
+            // Open Control Studio directly from Home top bar
+            composeRule.onNodeWithTag("rash_controls_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("controls_preview_sandbox").assertExists()
 
-        composeRule.onNodeWithTag("rash_race_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("rash_steer_left").assertExists()
-        composeRule.onNodeWithTag("rash_steer_right").assertExists()
+            // Switch to Arcade Dual Pads -> start race -> confirm dual pads exist
+            composeRule.onNodeWithTag("steer_mode_buttons").performClick()
+            composeRule.onNodeWithTag("ctrl_done_button").performClick()
+            composeRule.waitForIdle()
 
-        // Pause -> Controls -> Switch to Analog Joystick -> Resume -> confirm joystick exists
-        composeRule.onNodeWithTag("rash_pause_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("pause_controls_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("steer_mode_joystick").performClick()
-        composeRule.onNodeWithTag("ctrl_done_button").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("rash_resume_button").performClick()
-        composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rash_race_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rash_steer_left").assertExists()
+            composeRule.onNodeWithTag("rash_steer_right").assertExists()
 
-        composeRule.onNodeWithTag("rash_analog_joystick").assertExists()
+            // Pause -> Controls -> Switch to Analog Joystick -> Resume -> confirm joystick exists
+            composeRule.onNodeWithTag("rash_pause_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("pause_controls_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("steer_mode_joystick").performClick()
+            composeRule.onNodeWithTag("ctrl_done_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rash_resume_button").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("rash_analog_joystick").assertExists()
+        }
     }
 }

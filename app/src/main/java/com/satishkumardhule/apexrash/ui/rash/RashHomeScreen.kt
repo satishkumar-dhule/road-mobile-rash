@@ -29,7 +29,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
@@ -135,7 +137,7 @@ fun RashHomeScreen(
     onSelectDifficulty: (RashDifficulty) -> Unit = {},
     onLaunchDaily: (Int) -> Unit = {}
 ) {
-    val dailyChallenge = remember {
+    val dailyChallenge = state.dailyChallenge ?: remember {
         com.satishkumardhule.apexrash.rash.DailyChallengeEngine.buildForDay(
             com.satishkumardhule.apexrash.rash.DailyChallengeEngine.currentEpochDay()
         )
@@ -232,13 +234,15 @@ fun RashHomeScreen(
                 else -> 14.dp
             }
 
+            val portraitScroll = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .let { if (!isLandscapeSplit) it.verticalScroll(portraitScroll) else it }
                     .widthIn(max = if (isLandscapeSplit) 1080.dp else 580.dp)
                     .align(Alignment.Center)
                     .padding(horizontal = hPad, vertical = vPad),
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = if (isLandscapeSplit) Arrangement.SpaceBetween else Arrangement.spacedBy(10.dp)
             ) {
                 // TOP HEADER STRIP: Operator + Active Rig pill on left | Cash + Audio + Controls on right
                 Row(
@@ -429,9 +433,8 @@ fun RashHomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
                 if (isLandscapeSplit) {
+                    Spacer(modifier = Modifier.weight(1f))
                     // LANDSCAPE TWO-ZONE SPLIT: Bottom-Left Editorial Title + Telemetry | Bottom-Right Launch Deck
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -467,6 +470,8 @@ fun RashHomeScreen(
                                 challenge = dailyChallenge,
                                 claimBadgeCount = claimBadgeCount,
                                 streakDays = state.monetization.dailyStreakDay,
+                                passTier = state.monetization.currentPassTier,
+                                nextMission = state.monetization.dailyMissions.firstOrNull { !it.claimed },
                                 onLaunchDaily = { onLaunchDaily(dailyChallenge.trackIndex) },
                                 onOpenStore = onOpenStore
                             )
@@ -536,6 +541,8 @@ fun RashHomeScreen(
                             challenge = dailyChallenge,
                             claimBadgeCount = claimBadgeCount,
                             streakDays = state.monetization.dailyStreakDay,
+                            passTier = state.monetization.currentPassTier,
+                            nextMission = state.monetization.dailyMissions.firstOrNull { !it.claimed },
                             onLaunchDaily = { onLaunchDaily(dailyChallenge.trackIndex) },
                             onOpenStore = onOpenStore
                         )
@@ -584,6 +591,8 @@ private fun HomeDailyLoopPill(
     challenge: com.satishkumardhule.apexrash.rash.DailyCircuitChallenge,
     claimBadgeCount: Int,
     streakDays: Int,
+    passTier: Int,
+    nextMission: com.satishkumardhule.apexrash.monetization.DailyMission?,
     onLaunchDaily: () -> Unit,
     onOpenStore: () -> Unit
 ) {
@@ -613,7 +622,11 @@ private fun HomeDailyLoopPill(
                 )
                 Column {
                     Text(
-                        text = "DAILY • ${challenge.biomeBadge}",
+                        text = if (challenge.attemptedToday) {
+                            "DAILY • BEST ${challenge.bestScoreToday}/${challenge.parScore}"
+                        } else {
+                            "DAILY • PAR ${challenge.parScore}"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = BodyFontFamily,
                             fontSize = 8.5.sp,
@@ -652,7 +665,7 @@ private fun HomeDailyLoopPill(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "DAY ${streakDays.coerceIn(1, 7)}/7",
+                    text = "DAY ${streakDays.coerceIn(1, 7)}/7 • PASS T$passTier",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = BodyFontFamily,
                         fontSize = 8.5.sp,
@@ -662,14 +675,19 @@ private fun HomeDailyLoopPill(
                     maxLines = 1
                 )
                 Text(
-                    text = if (claimBadgeCount > 0) "$claimBadgeCount CLAIM" else "PASS",
+                    text = when {
+                        claimBadgeCount > 0 -> "$claimBadgeCount READY • CLAIM"
+                        nextMission != null -> "${nextMission.progress}/${nextMission.target} ${nextMission.title}"
+                        else -> "PASS T$passTier"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = DisplayFontFamily,
-                        fontSize = 10.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = if (claimBadgeCount > 0) RashGold else TextPrimary,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

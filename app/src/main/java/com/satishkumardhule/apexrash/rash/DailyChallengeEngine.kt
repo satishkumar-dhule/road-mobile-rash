@@ -35,7 +35,7 @@ object DailyChallengeEngine {
         val idx = (mix % safeTracks.size).toInt()
         val track = safeTracks[idx]
         val arch = TerrainArchetype.forTrack(track)
-        val par = 1800 + (idx % 7) * 350 + (track.difficultyTier * 150)
+        val par = 1200 + (idx % 5) * 150 + (track.difficultyTier.coerceIn(1, 8) * 60)
         val attemptedToday = lastAttemptedEpochDay == epochDay
         return DailyCircuitChallenge(
             epochDay = epochDay,

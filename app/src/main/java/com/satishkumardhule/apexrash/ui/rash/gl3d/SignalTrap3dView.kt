@@ -28,12 +28,14 @@ fun SignalTrap3dView(
     onSteerRelease: () -> Unit,
     modifier: Modifier = Modifier,
     renderStateProvider: (() -> RashUiState)? = null,
-    directorCutAngleProvider: (() -> com.satishkumardhule.apexrash.rash.DirectorCutAngle?)? = null
+    directorCutAngleProvider: (() -> com.satishkumardhule.apexrash.rash.DirectorCutAngle?)? = null,
+    onGraphicsAutoDowngraded: ((String, String, Float) -> Unit)? = null
 ) {
     val renderer = remember { SignalTrapGlRenderer() }
     renderer.latestState = state
     renderer.renderStateProvider = renderStateProvider
     renderer.directorCutAngleProvider = directorCutAngleProvider
+    renderer.onGraphicsAutoDowngraded = onGraphicsAutoDowngraded
     val lifecycleOwner = LocalLifecycleOwner.current
     val glViewRef = remember { arrayOfNulls<GLSurfaceView>(1) }
 

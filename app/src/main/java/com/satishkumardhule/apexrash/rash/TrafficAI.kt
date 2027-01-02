@@ -105,12 +105,13 @@ object TrafficAI {
 
             // Clean, generously spaced opening highway traffic leaving wide starting lanes for player & rivals
             val initialSpecs = arrayOf(
-                InitialVehicleSpec(rightOuter, 26f, baseSpeedForKind(TrafficKind.MUSCLE, 0), TrafficKind.MUSCLE, isRival = true),
-                InitialVehicleSpec(innerLeft, 52f, baseSpeedForKind(TrafficKind.SUV, 1), TrafficKind.SUV),
-                InitialVehicleSpec(leftOuter, 82f, baseSpeedForKind(TrafficKind.PICKUP, 2), TrafficKind.PICKUP),
-                InitialVehicleSpec(rightOuter, 114f, baseSpeedForKind(TrafficKind.TAXI, 3), TrafficKind.TAXI),
-                InitialVehicleSpec(innerRight, 146f, baseSpeedForKind(TrafficKind.HEAVY_TRUCK, 4), TrafficKind.HEAVY_TRUCK),
-                InitialVehicleSpec(innerLeft, 178f, baseSpeedForKind(TrafficKind.VAN, 5), TrafficKind.VAN)
+                InitialVehicleSpec(rightOuter, 6f, baseSpeedForKind(TrafficKind.MUSCLE, 0), TrafficKind.MUSCLE, isRival = true),
+                InitialVehicleSpec(innerLeft, 18f, baseSpeedForKind(TrafficKind.SUV, 1), TrafficKind.SUV),
+                InitialVehicleSpec(rightOuter, 38f, baseSpeedForKind(TrafficKind.HEAVY_TRUCK, 2), TrafficKind.HEAVY_TRUCK),
+                InitialVehicleSpec(rightOuter, 62f, baseSpeedForKind(TrafficKind.TAXI, 3), TrafficKind.TAXI),
+                InitialVehicleSpec(innerRight, 88f, baseSpeedForKind(TrafficKind.HEAVY_TRUCK, 4), TrafficKind.HEAVY_TRUCK),
+                InitialVehicleSpec(innerLeft, 116f, baseSpeedForKind(TrafficKind.VAN, 5), TrafficKind.VAN),
+                InitialVehicleSpec(leftOuter, 140f, baseSpeedForKind(TrafficKind.PICKUP, 6), TrafficKind.PICKUP)
             )
 
             for (idx in initialSpecs.indices) {
@@ -276,8 +277,8 @@ object TrafficAI {
                 if (raw.aiState == PettyAiState.WRECKED) {
                     nextSpinAngle += nextSpinVel * dt
                     nextSpinVel *= (1f - 1.15f * dt).coerceAtLeast(0.15f)
-                    if (steppedX < -1.10f || steppedX > 1.10f) {
-                        steppedX = steppedX.coerceIn(-1.10f, 1.10f)
+                    if (steppedX < -1.04f || steppedX > 1.04f) {
+                        steppedX = steppedX.coerceIn(-1.04f, 1.04f)
                         nextVx = -nextVx * 0.42f
                         nextSpinVel *= 0.85f
                     }

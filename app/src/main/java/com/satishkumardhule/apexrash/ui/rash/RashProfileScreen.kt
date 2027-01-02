@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
@@ -114,6 +116,8 @@ fun RashProfileScreen(
     }
 
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showAchievementsDialog by remember { mutableStateOf(false) }
+    val unlockedBadgesCount = remember(state.achievements) { state.achievements.count { it.unlocked } }
 
     Box(
         modifier = Modifier
@@ -194,7 +198,43 @@ fun RashProfileScreen(
                                 .background(RashMagenta)
                         )
                     }
-                    RashCashPill(formattedCash = fmt.format(state.cash))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            onClick = { showAchievementsDialog = true },
+                            shape = CutCornerShape(topEnd = 9.dp, bottomStart = 9.dp),
+                            color = RashSurfaceElevated,
+                            border = BorderStroke(1.dp, RashGold.copy(alpha = 0.72f)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("profile_achievements_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEvents,
+                                    contentDescription = "Highway achievements and leaderboards",
+                                    tint = RashGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "$unlockedBadgesCount/${state.achievements.size.coerceAtLeast(16)}",
+                                    style = MaterialTheme.typography.labelMedium.merge(NumericTextStyle).copy(
+                                        fontFamily = DisplayFontFamily,
+                                        fontSize = 12.sp
+                                    ),
+                                    color = RashGold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        RashCashPill(formattedCash = fmt.format(state.cash))
+                    }
                 }
 
                 if (isLandscapeSplit) {
@@ -353,6 +393,88 @@ fun RashProfileScreen(
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text("CANCEL", color = TextSecondary, fontFamily = DisplayFontFamily)
+                    }
+                }
+            )
+        }
+
+        if (showAchievementsDialog) {
+            val badges = state.achievements.ifEmpty {
+                com.satishkumardhule.apexrash.growth.PlayGamesCatalog.evaluateAchievements(
+                    com.satishkumardhule.apexrash.growth.PlayerCareerStats(
+                        totalWins = profile.totalWins,
+                        totalRaces = profile.totalRaces,
+                        totalTakedowns = state.totalTakedowns,
+                        totalNearMisses = profile.totalNearMisses,
+                        bestSpeedMph = state.topSpeedEver
+                    )
+                )
+            }
+            AlertDialog(
+                onDismissRequest = { showAchievementsDialog = false },
+                shape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp),
+                containerColor = RashSurfaceElevated,
+                title = {
+                    Text(
+                        text = "LEADERBOARDS & BADGES (${badges.count { it.unlocked }}/${badges.size})",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = DisplayFontFamily,
+                            letterSpacing = 1.2.sp
+                        ),
+                        color = RashGold
+                    )
+                },
+                text = {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(com.satishkumardhule.apexrash.growth.HighwayLeaderboard.entries) { lb ->
+                            Surface(
+                                shape = CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp),
+                                color = RashSurface,
+                                border = BorderStroke(0.8.dp, RashCyan.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "BOARD • ${lb.title}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
+                                    color = RashCyan,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        items(badges, key = { it.id }) { ach ->
+                            Surface(
+                                shape = CutCornerShape(topEnd = 7.dp, bottomStart = 7.dp),
+                                color = if (ach.unlocked) RashGreen.copy(alpha = 0.14f) else RashSurface,
+                                border = BorderStroke(0.8.dp, if (ach.unlocked) RashGreen else RashBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = if (ach.unlocked) "✓ ${ach.title}" else ach.title,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = DisplayFontFamily, fontSize = 11.sp),
+                                        color = if (ach.unlocked) RashGreen else TextPrimary
+                                    )
+                                    Text(
+                                        text = ach.description,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = { showAchievementsDialog = false },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("CLOSE", color = RashCyan, fontFamily = DisplayFontFamily)
                     }
                 }
             )

@@ -1094,17 +1094,19 @@ internal fun StoreRoadPassTierColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f)
             )
 
-            PassSlotChip(
-                trackLabel = if (tier.vipHighlight != null) "VIP ★" else "VIP",
-                rewardText = tier.vipLabel,
-                accent = RashGold,
-                unlocked = unlocked && vipUnlocked,
-                claimed = vipClaimed,
-                lockedByVip = !vipUnlocked,
-                onClick = onClaimVip,
-                tag = "pass_claim_vip_${tier.tier}",
-                modifier = Modifier.fillMaxWidth().weight(1f)
-            )
+            if (vipUnlocked || com.satishkumardhule.apexrash.BuildConfig.ENABLE_LIVE_MONETIZATION) {
+                PassSlotChip(
+                    trackLabel = if (tier.vipHighlight != null) "VIP ★" else "VIP",
+                    rewardText = tier.vipLabel,
+                    accent = RashGold,
+                    unlocked = unlocked && vipUnlocked,
+                    claimed = vipClaimed,
+                    lockedByVip = !vipUnlocked,
+                    onClick = onClaimVip,
+                    tag = "pass_claim_vip_${tier.tier}",
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                )
+            }
         }
     }
 }

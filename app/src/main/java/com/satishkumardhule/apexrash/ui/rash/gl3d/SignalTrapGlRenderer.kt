@@ -311,6 +311,8 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
     private var rngState = 0x9E3779B9.toInt()
     private val frameMonitor = com.satishkumardhule.apexrash.rash.AdaptiveFrameMonitor()
     private var autoDowngradedShadowsOff = false
+    @Volatile
+    var onGraphicsAutoDowngraded: ((String, String, Float) -> Unit)? = null
 
     private fun nextRand01(): Float {
         var x = rngState
@@ -556,6 +558,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
             if (ev.toTier == com.satishkumardhule.apexrash.rash.EffectiveGraphicsTier.BALANCED) {
                 autoDowngradedShadowsOff = true
             }
+            onGraphicsAutoDowngraded?.invoke(ev.fromTier.name, ev.toTier.name, ev.p95Ms)
         }
 
         // 1) SHADOW DEPTH PASS (PCF soft shadows from warm afternoon directional sun; skipped in BATTERY saver mode)
@@ -4001,8 +4004,7 @@ class SignalTrapGlRenderer : GLSurfaceView.Renderer {
                 return baseRoadYaw + spinAngleRad
             }
             val clampedSteer = laneSteerRad.coerceIn(-MAX_LANE_STEER_RAD, MAX_LANE_STEER_RAD)
-            val clampedBumpWobble = spinAngleRad.coerceIn(-0.44f, 0.44f)
-            return baseRoadYaw + clampedSteer + clampedBumpWobble
+            return baseRoadYaw + clampedSteer
         }
     }
 }

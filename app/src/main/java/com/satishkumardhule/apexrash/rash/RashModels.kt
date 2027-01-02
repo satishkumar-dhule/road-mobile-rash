@@ -244,7 +244,7 @@ enum class VehicleClass(
     QUAD_ATV("QUAD", Color(0xFFF4A261)),
     SUPER_SCOOTER("SCOOT", Color(0xFF62F5A8)),
     BICYCLE("CYCLE", Color(0xFF4ADE80)),
-    E_BIKE("E-BIKE", Color(0xFF22D3EE)),
+    E_BIKE("EV GT", Color(0xFF22D3EE)),
     TRUCK("TRUCK", Color(0xFFF97316))
 }
 
@@ -943,7 +943,16 @@ data class RashUiState(
 
     // Monetization: Pro Shop, VIP Pass, Road Pass, Daily Check-In & Bounties
     val monetization: com.satishkumardhule.apexrash.monetization.MonetizationUiState =
-        com.satishkumardhule.apexrash.monetization.MonetizationUiState()
+        com.satishkumardhule.apexrash.monetization.MonetizationUiState(),
+
+    // First-60-Seconds Playable FTUE, Daily Seeded Circuit, Achievements & Review Velocity
+    val isFtueActive: Boolean = false,
+    val ftueStep: FtueStep = FtueStep.COMPLETE,
+    val isDailyChallengeRun: Boolean = false,
+    val dailyChallenge: DailyCircuitChallenge? = null,
+    val achievements: List<com.satishkumardhule.apexrash.growth.HighwayAchievement> = emptyList(),
+    val newlyUnlockedAchievements: List<com.satishkumardhule.apexrash.growth.HighwayAchievement> = emptyList(),
+    val pendingInAppReview: Boolean = false
 ) {
     val lapProgress: Float
         get() = ((playerZ % GameConstants.LAP_LENGTH_M) / GameConstants.LAP_LENGTH_M).coerceIn(0f, 1f)

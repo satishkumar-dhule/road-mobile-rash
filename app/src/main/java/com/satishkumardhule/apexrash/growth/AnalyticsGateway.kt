@@ -1,6 +1,11 @@
 package com.satishkumardhule.apexrash.growth
 
+import android.content.Context
+import android.os.Bundle
 import android.util.Log
+import com.google.firebase.FirebaseApp
+import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.satishkumardhule.apexrash.BuildConfig
 
 /**
@@ -47,23 +52,45 @@ sealed class FunnelEvent(val name: String, val params: Map<String, String> = emp
 
 interface AnalyticsGateway {
     fun log(event: FunnelEvent)
+    fun recordNonFatal(throwable: Throwable) = Unit
 }
 
 /**
- * Safe zero-dependency analytics sink used when Firebase google-services.json is not attached.
- * Records recent events in a bounded ring buffer for testing & closed-test diagnostics.
+ * Safe hybrid analytics & Crashlytics sink: records recent events in a bounded ring buffer
+ * (verifiable in pure-JVM tests) and forwards live events to Firebase Analytics + Crashlytics
+ * automatically whenever `google-services.json` is attached.
  */
-class LocalAnalyticsGateway : AnalyticsGateway {
+class LocalAnalyticsGateway(private val context: Context? = null) : AnalyticsGateway {
     private val lock = Any()
     private val history = ArrayDeque<FunnelEvent>(MAX_HISTORY)
+
+    private fun isFirebaseReady(): Boolean {
+        val ctx = context ?: return false
+        return runCatching { FirebaseApp.getApps(ctx).isNotEmpty() }.getOrDefault(false)
+    }
 
     override fun log(event: FunnelEvent) {
         synchronized(lock) {
             if (history.size >= MAX_HISTORY) history.removeFirst()
             history.addLast(event)
         }
+        val ctx = context
+        if (ctx != null && isFirebaseReady()) {
+            runCatching {
+                val bundle = Bundle().apply {
+                    event.params.forEach { (k, v) -> putString(k, v) }
+                }
+                FirebaseAnalytics.getInstance(ctx).logEvent(event.name, bundle)
+            }
+        }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "event=${event.name} params=${event.params}")
+            runCatching { Log.d(TAG, "event=${event.name} params=${event.params}") }
+        }
+    }
+
+    override fun recordNonFatal(throwable: Throwable) {
+        if (isFirebaseReady()) {
+            runCatching { FirebaseCrashlytics.getInstance().recordException(throwable) }
         }
     }
 

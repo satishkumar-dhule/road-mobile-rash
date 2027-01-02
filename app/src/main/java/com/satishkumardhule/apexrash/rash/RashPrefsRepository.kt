@@ -263,4 +263,39 @@ internal class RashPrefsRepository(private val prefs: SharedPreferences) {
             .putInt("daily_challenge_best_score", best)
             .apply()
     }
+
+    fun getTotalBaits(): Int = prefs.getInt("career_total_baits", 0).coerceAtLeast(0)
+    fun addTotalBaits(delta: Int): Int {
+        val next = getTotalBaits() + delta.coerceAtLeast(0)
+        prefs.edit().putInt("career_total_baits", next).apply()
+        return next
+    }
+
+    fun getTotalExitsCleared(): Int = prefs.getInt("career_total_exits", 0).coerceAtLeast(0)
+    fun addTotalExitsCleared(delta: Int): Int {
+        val next = getTotalExitsCleared() + delta.coerceAtLeast(0)
+        prefs.edit().putInt("career_total_exits", next).apply()
+        return next
+    }
+
+    fun getMaxHeatEvaded(): Int = prefs.getInt("career_max_heat_evaded", 0).coerceAtLeast(0)
+    fun updateMaxHeatEvaded(heat: Int): Int {
+        val next = maxOf(getMaxHeatEvaded(), heat)
+        prefs.edit().putInt("career_max_heat_evaded", next).apply()
+        return next
+    }
+
+    fun getDailyChallengesDone(): Int = prefs.getInt("career_daily_done", 0).coerceAtLeast(0)
+    fun incrementDailyChallengesDone(): Int {
+        val next = getDailyChallengesDone() + 1
+        prefs.edit().putInt("career_daily_done", next).apply()
+        return next
+    }
+
+    fun getClipsShared(): Int = prefs.getInt("career_clips_shared", 0).coerceAtLeast(0)
+    fun incrementClipsShared(): Int {
+        val next = getClipsShared() + 1
+        prefs.edit().putInt("career_clips_shared", next).apply()
+        return next
+    }
 }
