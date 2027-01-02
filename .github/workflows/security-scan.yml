@@ -33,12 +33,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Validate Gradle wrapper JAR checksum
-        uses: gradle/actions/wrapper-validation@v4
+        uses: gradle/actions/wrapper-validation@v6
 
       - name: Append wrapper validation summary
         if: success()
@@ -59,13 +59,13 @@ jobs:
 
     steps:
       - name: Checkout repository with full history
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # Full history is required so gitleaks audits past commits, not only HEAD.
           fetch-depth: 0
 
       - name: Cache gitleaks binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/apex-ci/gitleaks
           key: ${{ runner.os }}-gitleaks-${{ env.GITLEAKS_VERSION }}
@@ -137,7 +137,7 @@ jobs:
 
       - name: Upload gitleaks SARIF artifact
         if: always() && hashFiles('gitleaks.sarif') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gitleaks-sarif
           path: gitleaks.sarif
@@ -147,7 +147,7 @@ jobs:
       - name: Upload gitleaks results to Code Scanning (if GHAS enabled)
         if: always() && hashFiles('gitleaks.sarif') != ''
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gitleaks.sarif
           category: gitleaks
@@ -163,7 +163,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -173,13 +173,13 @@ jobs:
         run: echo "day=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
 
       - name: Cache Trivy binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/apex-ci/trivy
           key: ${{ runner.os }}-trivy-bin-${{ env.TRIVY_VERSION }}
 
       - name: Cache Trivy vulnerability DB
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/trivy
           key: ${{ runner.os }}-trivy-db-${{ steps.trivy-date.outputs.day }}
@@ -245,7 +245,7 @@ jobs:
 
       - name: Upload Trivy report artifact
         if: always() && hashFiles('trivy-report.txt') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: trivy-report
           path: trivy-report.txt

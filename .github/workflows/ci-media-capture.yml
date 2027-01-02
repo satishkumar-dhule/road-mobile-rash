@@ -35,7 +35,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
@@ -113,14 +113,14 @@ jobs:
 
       - name: Set up JDK 21
         if: steps.kvm.outputs.available == 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
 
       - name: Set up Gradle
         if: steps.kvm.outputs.available == 'true'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
@@ -147,7 +147,7 @@ jobs:
 
       - name: Cache AVD image
         if: steps.kvm.outputs.available == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.android/avd/*
@@ -195,7 +195,7 @@ jobs:
 
       - name: Upload screenshots and gameplay video artifact
         if: always() && steps.kvm.outputs.available == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-screenshots-and-gameplay-video
           if-no-files-found: warn
